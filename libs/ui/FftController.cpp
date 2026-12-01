@@ -25,9 +25,9 @@ const char *const kSensorKey = "fft-panel-sensor";
 constexpr int kDrawMs = 100;       // 60 s across the plot: about 1 px of scroll a step
 constexpr int kTextEvery = 5;      // the texts every 500 ms
 
-const QColor kInkSecondary(0xc3, 0xc2, 0xb7), kInkMuted(0x89, 0x87, 0x81);
-const QColor kGrid(255, 255, 255, 18), kAxis(255, 255, 255, 56);
-const QColor kLineColor(0x39, 0x87, 0xe5), kPeakColor(0xc9, 0x85, 0x00);
+const QColor kInkSecondary(0x94, 0xA3, 0xB8), kInkMuted(0x64, 0x74, 0x8B);
+const QColor kGrid(255, 255, 255, 15), kAxis(255, 255, 255, 42);
+const QColor kLineColor(0x4C, 0x9A, 0xFF), kPeakColor(0xF5, 0x9E, 0x0B);
 constexpr double kWfDbLo = -100, kWfDbHi = 0;   // fixed colour scale of the waterfall
 
 QString fmtDb(double v) { return (v < 0 ? u"−"_s : QString()) + QString::number(std::abs(v), 'f', 0); }
@@ -102,13 +102,13 @@ std::vector<std::pair<int, int>> binRanges(const FreqAxis &a, const SpectrumGrid
 
 QFont tickFont()
 {
-    QFont f(u"Roboto Mono"_s);
+    QFont f(u"IBM Plex Mono"_s);
     f.setPixelSize(10);
     return f;
 }
 QFont labelFont()
 {
-    QFont f(u"Rajdhani"_s);
+    QFont f(u"IBM Plex Sans"_s);
     f.setPixelSize(11);
     f.setWeight(QFont::DemiBold);
     return f;

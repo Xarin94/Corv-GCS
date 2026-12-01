@@ -57,7 +57,7 @@ struct OverlayFrame {
     std::vector<LabelInst> labels;
     bool vehicle = false;
     QMatrix4x4 model;
-    QVector3D sunDir{0.3f, 0.8f, 0.2f};
+    QVector3D lightDir{-0.35f, 0.75f, 0.45f};   // fixed key light of the vehicle model
     // Water surface grid around the vehicle
     bool water = false;
     float waterX = 0, waterZ = 0, waterLevel = 0, waterRadius = 500, waterCell = 25, waterOpacity = 0.6f;

@@ -1,63 +1,92 @@
-// .data-cell of the tapes: label over the value column (right-aligned), the
-// unit in a fixed gutter beside the value, baseline-aligned. Primary cells use
-// --fs-2xl in white, the others --fs-xl in --hud-text-sub with a hairline on top.
+// Telemetry cell of the FLIGHT card (right column): the label on top (full width, never
+// squeezed by the unit), the value below in tabular figures with its unit right after it;
+// primary cells (the two main fields, one over the other) are larger with a blue edge, compact
+// ones (the 2x2 grid of the other four) smaller. The figures grow with the cell's width.
 import QtQuick
 
-Item {
+Rectangle {
     id: cell
     property string label
     property string value
     property string unit
     property bool primary: false
+    property bool compact: false
+    property bool alignRight: false
     property color valueColor: primary ? Theme.hudText : Theme.hudTextSub
-    property bool topBorder: !primary
+    property bool topBorder: false
 
-    readonly property real pad: Theme.clamp(2, 0.6 * Theme.vh, 8)
-    readonly property real unitW: Theme.fsSm * 3.1
-    implicitHeight: pad * 2 + lbl.implicitHeight + val.implicitHeight * 0.92
+    // Windows shorter than 1080 px get slightly tighter cells, so the telemetry column fits
+    readonly property real dens: Math.max(0.75, Math.min(1, Theme.winH / 1080))
+    readonly property real padH: primary ? 12 : 10
+    readonly property real padV: Math.round((primary ? 9 : (compact ? 7 : 8)) * dens)
+    readonly property int valuePx: Math.round(dens * (primary ? Math.max(26, Math.min(40, width * 0.16))
+                                                             : Math.max(17, Math.min(compact ? 24 : 26, width * 0.145))))
+    implicitHeight: padV * 2 + lbl.implicitHeight + valRow.height + (primary ? 2 : 0)
+
+    radius: Theme.radiusSm
+    color: primary ? Theme.glassCellPrimary : Theme.glassCell
+    border.width: 1
+    border.color: primary ? Qt.rgba(Theme.accentBlue.r, Theme.accentBlue.g, Theme.accentBlue.b, 0.32) : Theme.borderSubtle
 
     Rectangle {
-        visible: cell.topBorder
-        width: parent.width
-        height: Theme.hairline
-        color: Theme.borderSubtle
+        visible: cell.primary
+        x: cell.alignRight ? parent.width - width : 0
+        y: 6
+        width: 2.5
+        height: parent.height - 12
+        radius: 1.25
+        color: Theme.accentBlue
     }
 
-    OutlinedText {
+    Text {
         id: lbl
-        y: cell.pad
-        width: parent.width - cell.unitW - 0.4 * Theme.fsSm
-        horizontalAlignment: Text.AlignRight
+        x: cell.padH
+        y: cell.padV
+        width: parent.width - cell.padH * 2
+        elide: Text.ElideRight
+        horizontalAlignment: cell.alignRight ? Text.AlignRight : Text.AlignLeft
         text: Theme.tr(cell.label).toUpperCase()
         color: Theme.hudTextLbl
         font.family: Theme.fontUi
-        font.pixelSize: Theme.fsSm
-        font.weight: Font.DemiBold
-        font.letterSpacing: 0.09 * Theme.fsSm
+        font.pixelSize: cell.primary ? 11 : 10
+        font.weight: Font.Bold
+        font.letterSpacing: 0.7
     }
-    OutlinedText {
-        id: val
+
+    Item {
+        id: valRow
+        x: cell.padH
         anchors.top: lbl.bottom
-        anchors.topMargin: -0.08 * font.pixelSize
-        width: lbl.width
-        horizontalAlignment: Text.AlignRight
-        text: cell.value
-        color: cell.valueColor
-        font.family: Theme.fontData
-        font.pixelSize: cell.primary ? Theme.fs2xl : Theme.fsXl
-        font.features: { "tnum": 1 }
-        lineHeight: 1.05
-    }
-    OutlinedText {
-        anchors.left: val.right
-        anchors.leftMargin: 0.4 * Theme.fsSm
-        anchors.baseline: val.baseline
-        width: cell.unitW
-        text: cell.unit
-        color: Theme.hudTextLbl
-        font.family: Theme.fontUi
-        font.pixelSize: Theme.fsSm
-        font.weight: Font.DemiBold
-        font.letterSpacing: 0.06 * Theme.fsSm
+        anchors.topMargin: cell.primary ? 2 : 0
+        width: parent.width - cell.padH * 2
+        height: Math.round(val.implicitHeight * 0.92)
+
+        Row {
+            anchors.left: cell.alignRight ? undefined : parent.left
+            anchors.right: cell.alignRight ? parent.right : undefined
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
+            Text {
+                id: val
+                width: Math.min(implicitWidth, valRow.width - (unitTxt.visible ? unitTxt.implicitWidth + 4 : 0))
+                elide: Text.ElideRight
+                text: cell.value
+                color: cell.valueColor
+                font.family: Theme.fontDisplay
+                font.weight: cell.primary ? Font.Bold : Font.DemiBold
+                font.pixelSize: cell.valuePx
+                font.features: { "tnum": 1 }
+            }
+            Text {
+                id: unitTxt
+                visible: cell.unit.length > 0
+                anchors.baseline: val.baseline
+                text: cell.unit
+                color: Theme.textMuted
+                font.family: Theme.fontData
+                font.pixelSize: cell.primary ? 12 : 11
+                font.weight: Font.Medium
+            }
+        }
     }
 }

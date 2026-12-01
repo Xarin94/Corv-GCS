@@ -130,12 +130,12 @@ void MagCalView::paint(QPainter *p)
     const QPointF c0(W * 0.5, H * 0.45);
     const double far = std::hypot(std::max(c0.x(), W - c0.x()), std::max(c0.y(), H - c0.y()));
     QRadialGradient bg(c0, far);
-    bg.setColorAt(0, QColor(0x13, 0x20, 0x2d));
-    bg.setColorAt(0.75, QColor(0x07, 0x0b, 0x10));
-    bg.setColorAt(1, QColor(0x07, 0x0b, 0x10));
+    bg.setColorAt(0, QColor(0x13, 0x1A, 0x26));
+    bg.setColorAt(0.75, QColor(0x08, 0x0B, 0x10));
+    bg.setColorAt(1, QColor(0x08, 0x0B, 0x10));
     p->setPen(QPen(QColor(255, 255, 255, 20), 1));
     p->setBrush(bg);
-    p->drawRoundedRect(QRectF(0.5, 0.5, W - 1, H - 1), 4, 4);
+    p->drawRoundedRect(QRectF(0.5, 0.5, W - 1, H - 1), 8, 8);
     if (!m_cal) return;
     const MagSamples &s = m_cal->samples();
     p->setClipRect(QRectF(1, 1, W - 2, H - 2));
@@ -258,7 +258,7 @@ void MagCalView::paint(QPainter *p)
     for (const Axis &a : axes) {
         const auto at = cam.project(toScene(a.dir * 1.45f * 1.12f));
         if (!at) continue;
-        QFont f(u"Rajdhani"_s);
+        QFont f(u"IBM Plex Sans"_s);
         f.setBold(true);
         f.setPixelSize(std::clamp(int(std::lround(0.103 * cam.focal / at->second)), 8, 30));
         p->setFont(f);

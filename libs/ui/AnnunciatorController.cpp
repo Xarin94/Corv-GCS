@@ -2,6 +2,7 @@
 
 #include "core/Clock.h"
 #include "core/DebugLog.h"
+#include "core/Settings.h"
 #include "vehicle/VehicleHub.h"
 
 #include <QRandomGenerator>
@@ -282,7 +283,13 @@ QSet<QString> AnnunciatorController::evaluate(std::int64_t now)
         if (s.gnssSpoofing >= 2) on.insert(u"gpsSpoof"_s);
     }
     if (s.magCalTime && now - s.magCalTime < kStaleMs) on.insert(u"magCal"_s);
-    if (s.batteryVoltage > 0 && s.batteryRemaining >= 0 && s.batteryRemaining <= kBattLowPct) on.insert(u"battLow"_s);
+    if (s.batteryVoltage > 0) {
+        const double vWarn = Settings::instance().value(u"bat-cell-vwarn"_s, 3.50).toDouble();
+        const double vCrit = Settings::instance().value(u"bat-cell-vcrit"_s, 3.30).toDouble();
+        const double vCell = s.batteryCells > 0 ? s.batteryVoltage / s.batteryCells : 0.0;
+        if (vCell > 0 && vCell <= vCrit) on.insert(u"batt"_s);
+        else if ((vCell > 0 && vCell <= vWarn) || (s.batteryRemaining >= 0 && s.batteryRemaining <= kBattLowPct)) on.insert(u"battLow"_s);
+    }
     // Link quality only exists where SYS_STATUS does (MSP never sends it)
     const bool lqWeak = now - s.sysStatusTime < kStaleMs && s.linkQuality < kLinkWeakPct;
     if (hbFresh && (lqWeak || (s.rssi && *s.rssi < kRssiWeak))) on.insert(u"linkWeak"_s);

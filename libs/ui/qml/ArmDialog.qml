@@ -1,8 +1,5 @@
-// The ARM / DISARM confirmation of the command bar (showConfirmDialog of
-// CommandBarController.js): the question, what the normal command does, what
-// the force variant does (param2 = 21196) and three buttons: CANCEL, ARM /
-// DISARM, FORCE ARM / FORCE DISARM. Enter confirms, Escape or a click outside
-// cancels.
+// ARM / DISARM mission-critical confirmation modal: clear semantic hierarchy
+// separating normal MAV_CMD_COMPONENT_ARM_DISARM from param2=21196 force override.
 import QtQuick
 
 Rectangle {
@@ -27,72 +24,123 @@ Rectangle {
     }
 
     visible: open
-    color: Qt.rgba(0, 0, 0, 0.6)
-    MouseArea { anchors.fill: parent; onPressed: dlg.close(null) }   // a click outside cancels
+    color: Qt.rgba(0, 0, 0, 0.72)
+    MouseArea { anchors.fill: parent; onPressed: dlg.close(null) }
 
     Rectangle {
         anchors.centerIn: parent
-        width: 420
-        height: col.implicitHeight + 32
-        radius: 6
-        color: "#1a1f2e"
-        border.color: Theme.accentCyan
+        width: 448
+        height: col.implicitHeight + 40
+        radius: Theme.radiusLg
+        color: Theme.bgModal
+        border.color: Theme.borderHover
         border.width: 1
-        MouseArea { anchors.fill: parent }   // clicks on the box stay in it
+        MouseArea { anchors.fill: parent }
 
         Column {
             id: col
-            x: 20; y: 16
-            width: parent.width - 40
-            spacing: 8
+            x: 24; y: 20
+            width: parent.width - 48
+            spacing: 10
+
             Text {
                 width: parent.width
                 wrapMode: Text.Wrap
                 text: Theme.tr(dlg.disarm ? "DISARM the vehicle?" : "ARM the vehicle?")
                 color: Theme.textMain
-                font.family: Theme.fontUi; font.pixelSize: 14; font.weight: Font.DemiBold
+                font.family: Theme.fontDisplay
+                font.pixelSize: 15
+                font.weight: Font.Bold
+                font.letterSpacing: 0.6
             }
             Text {
                 width: parent.width
                 wrapMode: Text.Wrap
-                lineHeight: 1.2
+                lineHeight: 1.35
                 text: dlg.disarm
                       ? qsTr("Sends MAV_CMD_COMPONENT_ARM_DISARM (400) with param1=0. The autopilot refuses a normal disarm while the vehicle is flying or not landed.")
                         + (dlg.flying ? qsTr(" The vehicle currently looks airborne — a normal disarm will most likely be rejected.") : "")
                       : qsTr("Ensure the area is clear. Sends MAV_CMD_COMPONENT_ARM_DISARM (400) with param1=1. The autopilot runs all pre-arm checks (GPS, EKF, compass, battery, safety switch) and refuses if any fails.")
                         + (dlg.prearmOk ? "" : qsTr(" Pre-arm checks are currently NOT passing."))
-                color: "#cccccc"
-                font.family: Theme.fontUi; font.pixelSize: 12
+                color: Theme.textMutedBright
+                font.family: Theme.fontUi
+                font.pixelSize: 12
             }
-            Text {
+
+            Rectangle {
                 width: parent.width
-                wrapMode: Text.Wrap
-                lineHeight: 1.2
-                text: Theme.tr(dlg.disarm
-                      ? "FORCE DISARM sends param2=21196: it bypasses the disarm checks and cuts the motors immediately, in flight too. The vehicle will fall."
-                      : "FORCE ARM sends param2=21196: it skips every pre-arm check. The props can spin with a bad EKF, no GPS fix or a failing sensor. Use only if you know exactly which check is failing and why.")
-                color: "#ff9f43"
-                font.family: Theme.fontUi; font.pixelSize: 11
+                height: warnTxt.implicitHeight + 16
+                radius: Theme.radiusSm
+                color: Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.08)
+                border.color: Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.30)
+                border.width: 1
+                Text {
+                    id: warnTxt
+                    x: 10; y: 8
+                    width: parent.width - 20
+                    wrapMode: Text.Wrap
+                    lineHeight: 1.3
+                    text: Theme.tr(dlg.disarm
+                          ? "FORCE DISARM sends param2=21196: it bypasses the disarm checks and cuts the motors immediately, in flight too. The vehicle will fall."
+                          : "FORCE ARM sends param2=21196: it skips every pre-arm check. The props can spin with a bad EKF, no GPS fix or a failing sensor. Use only if you know exactly which check is failing and why.")
+                    color: Theme.accentOrange
+                    font.family: Theme.fontUi
+                    font.pixelSize: 11
+                }
             }
-            Item { width: 1; height: 6 }
+
+            Item { width: 1; height: 4 }
             Row {
                 anchors.right: parent.right
                 spacing: 8
                 component DlgButton: Rectangle {
+                    id: db
                     property alias text: t.text
-                    property color ink: "white"
+                    property color fill: Theme.gcsButton
+                    property color fillHover: Theme.gcsButtonHover
+                    property color frameColor: Theme.borderInput
+                    property color ink: Theme.textMain
                     signal clicked()
                     width: t.implicitWidth + 28
-                    height: 26
-                    radius: 3
-                    border.width: activeFocus ? 1 : 0
-                    border.color: "white"
-                    Text { id: t; anchors.centerIn: parent; color: parent.ink; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.5 }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: parent.clicked() }
+                    height: 30
+                    radius: Theme.radiusSm
+                    color: dm.containsMouse ? fillHover : fill
+                    border.width: 1
+                    border.color: activeFocus ? "#FFFFFF" : frameColor
+                    Text {
+                        id: t
+                        anchors.centerIn: parent
+                        color: db.ink
+                        font.family: Theme.fontUi
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 0.7
+                    }
+                    MouseArea { id: dm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: db.clicked() }
                 }
-                DlgButton { text: qsTr("CANCEL"); color: "#333333"; ink: "#cccccc"; onClicked: dlg.close(null) }
-                DlgButton { id: okBtn; text: Theme.tr(dlg.disarm ? "DISARM" : "ARM"); color: Theme.accentCyan; ink: "black"; onClicked: dlg.close("confirm") }
-                DlgButton { text: Theme.tr(dlg.disarm ? "FORCE DISARM" : "FORCE ARM"); color: "#c0392b"; onClicked: dlg.close("force") }
+
+                DlgButton {
+                    text: qsTr("CANCEL")
+                    ink: Theme.textMutedBright
+                    onClicked: dlg.close(null)
+                }
+                DlgButton {
+                    id: okBtn
+                    text: Theme.tr(dlg.disarm ? "DISARM" : "ARM")
+                    fill: Theme.accentBlue
+                    fillHover: "#5CA5FF"
+                    frameColor: Theme.accentBlue
+                    ink: Theme.inkOnAccent
+                    onClicked: dlg.close("confirm")
+                }
+                DlgButton {
+                    text: Theme.tr(dlg.disarm ? "FORCE DISARM" : "FORCE ARM")
+                    fill: Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.16)
+                    fillHover: Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.28)
+                    frameColor: Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.55)
+                    ink: Theme.statusRed
+                    onClicked: dlg.close("force")
+                }
             }
         }
     }

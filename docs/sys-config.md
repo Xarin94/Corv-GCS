@@ -18,7 +18,7 @@ The page is three columns, one theme each, read top to bottom:
 | VEHICLE & LINK | DISPLAY | DATA & TOOLS |
 |----------------|---------|--------------|
 | [FLIGHT STACK](#flight-stack) — ArduPilot, INAV or Betaflight | [3D VIEW](#3d-view) — model, terrain, light, quality and range | [AIRSPACE](#airspace) — ADS-B traffic, UAS geo zones |
-| [NAVIGATION](#navigation) — absolute (GPS) or relative position | [HUD DATA FIELDS](#hud-data-fields) — the six data cells beside the HUD | [BATTERY GAUGE](#battery-gauge) — cells and voltage per cell for the percentage |
+| [NAVIGATION](#navigation) — absolute (GPS) or relative position | [HUD DATA FIELDS](#hud-data-fields) — the six data cells of the FLIGHT card | [BATTERY GAUGE](#battery-gauge) — cells and voltage per cell for the percentage |
 | [ROTOR LOAD](#rotor-load) — the motor output schematic | [SIYI CAMERA STREAM](#siyi-camera-stream) — the FPV video address | [OFFLINE DATA DOWNLOAD](#offline-data-download) — imagery and elevation ahead of time |
 | [MAVLINK STREAM RATES](#mavlink-stream-rates) — how often the vehicle sends each group | | [FFT FROM LOGS](#fft-from-logs) — resolution of the spectra computed from a `.bin` |
 | | | [APPLICATION](#application) — language, debug log |
@@ -59,7 +59,7 @@ GPS — is in [navigation without GPS](3D-NAVIGATION.md#5-navigation-without-gps
 <p align="center"><img src="images/syscfg-rotor-load.png" width="300" alt="The ROTOR LOAD panel"/></p>
 
 The schematic at the bottom right of the flight screen, each motor coloured by its output, and the
-FLAPS indicator over it when the vehicle has flaps or flaperons. On a sailboat, the wing and rudder dials (see [flight screen](flight-screen.md#bottom-right-rotor-load-position-traffic)).
+FLAPS indicator over it when the vehicle has flaps or flaperons. On a sailboat, the wing and rudder dials (see [flight screen](flight-screen.md#rotor-load)).
 
 | Field | Default | |
 |-------|---------|---|
@@ -136,8 +136,7 @@ Three groups: the model, the terrain and its light, the rendering quality and ra
 | TERRAIN & LIGHT · **TERRAIN (HGT FOLDER)** → **SELECT HGT FOLDER** | | Load SRTM `.hgt` elevation tiles from a folder of your own (offline, or a better DEM). The line under it shows what is loaded (`NO DATA` before any terrain). Tiles are otherwise downloaded automatically — see [terrain and imagery](getting-started.md#terrain-and-imagery). |
 | TERRAIN & LIGHT · **VEHICLE TERRAIN DATA** | | Read only: the blocks of terrain sent to an autopilot that keeps its own database (`TERRAIN_ENABLE`), and what it reports pending and loaded — see [terrain following](mission-planning.md). |
 | **ALTITUDE OFFSET (M)** | 0 | Added to every vehicle altitude in the 3D view and the altitude cell, to line the reported altitude up with the terrain model when they disagree (a barometer drift, a different geoid). Not remembered: it is a correction for the flight at hand. |
-| **TIME OF DAY (DEBUG)** | the clock | Moves the sun to any time (00:00–24:00) for the sunlight shading — to check a shadow or simply see better. **CLOCK** goes back to the time of the computer. Not remembered. |
-| **MAP BRIGHTNESS** | 0.85 | 0.3 to 1.6. Shown only when the sunlight is off or the satellite imagery is off: the brightness of the flat-lit imagery, or of the whole schematic chart. |
+| **MAP BRIGHTNESS** | 0.85 | 0.3 to 1.6: the brightness of the satellite imagery, evenly lit, or of the whole schematic chart. |
 | QUALITY & RANGE · **FRAME RATE** | 60 FPS | *60 FPS* or *30 FPS (ECO)*: 30 halves the rendering work — use it on battery or on a weak GPU. |
 | **RESOLUTION** | BALANCED | *NATIVE*, *BALANCED* (at most 1.5 pixels per point) or *ECO* (1): the resolution the 3D scene is rendered at. HUD and text keep the display's resolution whatever is chosen. On a display at 100 % scaling the three are the same. |
 | **SATELLITE DETAIL** | zoom 18 · 0.4 m | The sharpest imagery drawn around the aircraft: zoom 16 (off) to 20 (0.1 m per pixel). Each step doubles the detail and the download — see [satellite detail](flight-screen.md#satellite-detail). |
@@ -146,8 +145,10 @@ Three groups: the model, the terrain and its light, the rendering quality and ra
 
 ## HUD DATA FIELDS
 
-The six data cells beside the HUD: **LEFT 1–3** and **RIGHT 1–3**, top to bottom. Each row is the
-field, the multiplier and the unit label:
+The six data cells of the FLIGHT card, at the top of the flight screen's right column: **LEFT 1** and
+**RIGHT 1** are the two large fields, one over the other; under them a 2×2 grid, **LEFT 2** and
+**RIGHT 2** on its first row, **LEFT 3** and **RIGHT 3** on the second. Each row is the field, the
+multiplier and the unit label:
 
 | Control | |
 |---------|---|

@@ -1,5 +1,5 @@
-// #ekf-panel / #fft-panel: the black bar down the left side of the flight view
-// (the flight view moves over to make room). Content stacked in a column.
+// Left slide-out telemetry drawer shell (EKF STATUS & VIBRATION FFT):
+// obsidian surface, Space Grotesk header, and clean time-window pill badge.
 import QtQuick
 import QtQuick.Layouts
 
@@ -9,28 +9,42 @@ Rectangle {
     property string title
     property string window
     width: Theme.ekfBarW
-    color: "#05080c"
-    Rectangle { anchors.right: parent.right; width: Theme.hairline; height: parent.height; color: Theme.borderAccent }
+    color: Theme.bgDrawer
+    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.borderAccent }
 
     ColumnLayout {
         id: col
-        x: 12
-        y: 8
-        width: parent.width - 24
-        height: parent.height - 16
-        spacing: 6
+        x: 14
+        y: 12
+        width: parent.width - 28
+        height: parent.height - 24
+        spacing: 8
         RowLayout {
             Layout.fillWidth: true
             Text {
                 text: Theme.tr(bar.title)
-                color: Theme.accentCyan
-                font.family: Theme.fontUi; font.pixelSize: Theme.fsSm; font.weight: Font.Bold; font.letterSpacing: 0.16 * Theme.fsSm
+                color: Theme.textMain
+                font.family: Theme.fontDisplay
+                font.pixelSize: 13
+                font.weight: Font.Bold
+                font.letterSpacing: 1.6
             }
             Item { Layout.fillWidth: true }
-            Text {
-                text: Theme.tr(bar.window)
-                color: "#898781"
-                font.family: Theme.fontUi; font.pixelSize: Theme.fsXs; font.weight: Font.DemiBold; font.letterSpacing: 0.12 * Theme.fsXs
+            Rectangle {
+                implicitWidth: winTxt.implicitWidth + 12
+                implicitHeight: 20
+                radius: Theme.radiusPill
+                color: Theme.bgControl
+                border.color: Theme.borderSubtle
+                border.width: 1
+                Text {
+                    id: winTxt
+                    anchors.centerIn: parent
+                    text: Theme.tr(bar.window)
+                    color: Theme.textMuted
+                    font.family: Theme.fontData
+                    font.pixelSize: 10
+                }
             }
         }
     }

@@ -23,7 +23,6 @@ layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform Buf {
     mat4 viewProj;
     vec4 camPos;
-    vec4 sunDir;
     vec4 params;
     vec4 extra;
     vec4 zone;

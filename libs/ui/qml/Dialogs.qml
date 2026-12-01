@@ -1,14 +1,12 @@
-// The in-page alert / confirm / prompt of index.html and MissionLibrary.js:
-// toasts at the top centre (4 s, click to dismiss), a modal confirm (Enter =
-// OK, Escape = Cancel, a click outside cancels) and a modal text prompt.
-// Fed by Plan (confirmRequested, promptRequested, toast) and SysConfig (toast).
+// Global toast stack and modal confirm / prompt dialogs: SpaceX Mission Control
+// obsidian-graphite cards with clean typography and crisp keyboard ergonomics.
 import QtQuick
 import QtQuick.Controls.Basic
 import Corv.Ui
 
 Item {
     id: host
-    objectName: "dialogs"   // the test commands answer a question with close(true)
+    objectName: "dialogs"
     anchors.fill: parent
 
     property int token: -1
@@ -27,7 +25,7 @@ Item {
         target: SysConfig
         function onToast(text) { host.toast(text) }
     }
-    // Every other view model asks through DialogHub
+
     property bool hubQuestion: false
     Connections {
         target: DialogHub
@@ -47,11 +45,11 @@ Item {
         else Plan.answer(t, ok, text)
     }
 
-    // ── Toasts ──
+    // ── Floating notification toasts ──
     ListModel { id: toasts }
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 48
+        y: Theme.chromeTop + 12
         spacing: 8
         z: 2
         Repeater {
@@ -61,23 +59,23 @@ Item {
                 required property string text
                 required property int index
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(500, tt.implicitWidth + 40)
-                height: tt.implicitHeight + 20
-                radius: 6
-                color: "#1a1a2e"
-                border.color: "#444444"
+                width: Math.min(520, tt.implicitWidth + 36)
+                height: tt.implicitHeight + 18
+                radius: Theme.radiusMd
+                color: Theme.bgPopup
+                border.color: Theme.borderHover
                 border.width: 1
                 opacity: 0
                 Component.onCompleted: opacity = 1
-                Behavior on opacity { NumberAnimation { duration: 200 } }
+                Behavior on opacity { NumberAnimation { duration: 180 } }
                 Text {
                     id: tt
                     anchors.centerIn: parent
-                    width: Math.min(460, implicitWidth)
+                    width: Math.min(480, implicitWidth)
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                     text: Theme.tr(t.text)
-                    color: "#e0e0e0"
+                    color: Theme.textMain
                     font.family: Theme.fontUi
                     font.pixelSize: 13
                 }
@@ -89,11 +87,11 @@ Item {
         }
     }
 
-    // ── Modal ──
+    // ── Modal dialog ──
     Rectangle {
         visible: host.mode.length > 0
         anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.55)
+        color: Qt.rgba(0, 0, 0, 0.68)
         z: 1
         MouseArea { anchors.fill: parent; onClicked: host.close(false) }
         Keys.onEscapePressed: host.close(false)
@@ -101,30 +99,32 @@ Item {
         Rectangle {
             id: box
             anchors.centerIn: parent
-            width: host.mode === "prompt" ? Math.max(320, Math.min(440, msg.implicitWidth + 48)) : Math.max(260, Math.min(420, msg.implicitWidth + 56))
-            height: col.implicitHeight + 40
-            radius: 8
-            color: "#1a1a2e"
-            border.color: "#555555"
+            width: host.mode === "prompt" ? Math.max(340, Math.min(450, msg.implicitWidth + 48))
+                                          : Math.max(300, Math.min(430, msg.implicitWidth + 56))
+            height: col.implicitHeight + 44
+            radius: Theme.radiusLg
+            color: Theme.bgModal
+            border.color: Theme.borderHover
             border.width: 1
-            MouseArea { anchors.fill: parent }   // clicks inside stay inside
+            MouseArea { anchors.fill: parent }
+
             Column {
                 id: col
-                x: host.mode === "prompt" ? 24 : 28
-                y: 20
-                width: box.width - 2 * x
+                x: 24
+                y: 22
+                width: box.width - 48
                 Text {
                     id: msg
                     width: parent.width
                     wrapMode: Text.Wrap
                     horizontalAlignment: host.mode === "prompt" ? Text.AlignLeft : Text.AlignHCenter
                     text: Theme.tr(host.message)
-                    color: "#e0e0e0"
-                    font.family: Theme.fontData
+                    color: Theme.textMain
+                    font.family: Theme.fontUi
                     font.pixelSize: 13
-                    lineHeight: host.mode === "prompt" ? 1 : 1.5
+                    lineHeight: 1.4
                 }
-                Item { width: 1; height: host.mode === "prompt" ? 12 : 18 }
+                Item { width: 1; height: host.mode === "prompt" ? 12 : 20 }
                 TextField {
                     id: input
                     objectName: "dialogInput"
@@ -132,45 +132,70 @@ Item {
                     width: parent.width
                     height: visible ? 32 : 0
                     leftPadding: 10
+                    rightPadding: 10
                     color: Theme.textMain
+                    selectionColor: Qt.rgba(76 / 255, 154 / 255, 1, 0.32)
+                    selectedTextColor: Theme.textMain
                     font.family: Theme.fontData
                     font.pixelSize: 13
                     selectByMouse: true
-                    background: Rectangle { radius: 4; color: Theme.inputBg; border.color: input.activeFocus ? Theme.accentCyan : Theme.borderInput; border.width: 1 }
+                    background: Rectangle {
+                        radius: Theme.radiusSm
+                        color: Theme.inputBg
+                        border.color: input.activeFocus ? Theme.borderAccentMid : Theme.borderInput
+                        border.width: 1
+                    }
                     onAccepted: host.close(true)
                     Keys.onShortcutOverride: (e) => e.accepted = (e.key === Qt.Key_Escape)
                     Keys.onEscapePressed: host.close(false)
                 }
-                Item { width: 1; height: host.mode === "prompt" ? 16 : 0 }
+                Item { width: 1; height: host.mode === "prompt" ? 18 : 0 }
                 Row {
-                    spacing: 12
+                    spacing: 10
                     anchors.horizontalCenter: host.mode === "prompt" ? undefined : parent.horizontalCenter
                     anchors.right: host.mode === "prompt" ? parent.right : undefined
                     Rectangle {
-                        width: cancelText.implicitWidth + 44
-                        height: cancelText.implicitHeight + 12
-                        radius: 4
-                        color: "#2a2a3e"
-                        border.color: "#555555"
+                        width: cancelText.implicitWidth + 36
+                        height: 30
+                        radius: Theme.radiusSm
+                        color: cancelHover.hovered ? Theme.gcsButtonHover : Theme.gcsButton
+                        border.color: cancelHover.hovered ? Theme.borderHover : Theme.borderInput
                         border.width: 1
-                        Text { id: cancelText; anchors.centerIn: parent; text: qsTr("Cancel"); color: "#cccccc"; font.pixelSize: 12 }
+                        Text {
+                            id: cancelText
+                            anchors.centerIn: parent
+                            text: qsTr("Cancel")
+                            color: Theme.textMutedBright
+                            font.family: Theme.fontUi
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
                         TapHandler { onTapped: host.close(false) }
-                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        HoverHandler { id: cancelHover; cursorShape: Qt.PointingHandCursor }
                     }
                     Rectangle {
                         id: okBtn
-                        width: okText.implicitWidth + 44
-                        height: okText.implicitHeight + 12
-                        radius: 4
-                        color: Theme.accentCyan
+                        width: okText.implicitWidth + 40
+                        height: 30
+                        radius: Theme.radiusSm
+                        color: okHover.hovered ? "#5CA5FF" : Theme.accentBlue
                         focus: host.mode === "confirm"
                         Keys.onShortcutOverride: (e) => e.accepted = (e.key === Qt.Key_Escape || e.key === Qt.Key_Return || e.key === Qt.Key_Enter)
                         Keys.onReturnPressed: host.close(true)
                         Keys.onEnterPressed: host.close(true)
                         Keys.onEscapePressed: host.close(false)
-                        Text { id: okText; anchors.centerIn: parent; text: qsTr("OK"); color: "#000000"; font.pixelSize: 12; font.bold: true }
+                        Text {
+                            id: okText
+                            anchors.centerIn: parent
+                            text: qsTr("OK")
+                            color: Theme.inkOnAccent
+                            font.family: Theme.fontUi
+                            font.pixelSize: 12
+                            font.weight: Font.Bold
+                            font.letterSpacing: 0.5
+                        }
                         TapHandler { onTapped: host.close(true) }
-                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        HoverHandler { id: okHover; cursorShape: Qt.PointingHandCursor }
                     }
                 }
             }

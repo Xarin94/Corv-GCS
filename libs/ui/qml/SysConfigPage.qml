@@ -12,20 +12,20 @@ Item {
     // The 3D view, for the settings that act on it (FlightDataView.scene)
     property var scene: null
 
-    readonly property int columns: Theme.winW >= 1220 ? 3 : Theme.winW >= 820 ? 2 : 1
+    readonly property int columns: page.width >= 1150 ? 3 : page.width >= 760 ? 2 : 1
 
     component ColumnTitle: Item {
         property alias text: t.text
-        width: 360
-        height: t.implicitHeight - 8
+        width: 366
+        height: 18
         Text {
             id: t
             x: 2
-            color: Theme.textDim
-            font.family: Theme.fontUi
-            font.pixelSize: 10
-            font.weight: Font.DemiBold
-            font.letterSpacing: 2.5
+            color: Theme.textMuted
+            font.family: Theme.fontDisplay
+            font.pixelSize: 11
+            font.weight: Font.Bold
+            font.letterSpacing: 2.2
         }
     }
     component Val: Text {
@@ -39,9 +39,9 @@ Item {
     component Status: Text {
         width: parent ? parent.width : 185
         wrapMode: Text.Wrap
-        color: Theme.accentCyan
+        color: Theme.accentBlue
         font.family: Theme.fontUi
-        font.pixelSize: 10
+        font.pixelSize: 11
         lineHeight: 1.4
     }
     component NumField: CfgInput {
@@ -68,7 +68,7 @@ Item {
         id: flick
         objectName: "sysConfigFlick"
         anchors.fill: parent
-        anchors.rightMargin: 15
+        anchors.rightMargin: 10
         contentWidth: width
         contentHeight: grid.y + grid.height + 48
         clip: true
@@ -80,13 +80,13 @@ Item {
             columns: page.columns
             columnSpacing: 24
             rowSpacing: 24
-            x: Math.max(24, (flick.width - (page.columns * 360 + (page.columns - 1) * 24)) / 2)
+            x: Math.max(24, (flick.width - (page.columns * 366 + (page.columns - 1) * 24)) / 2)
             y: 24
             verticalItemAlignment: Grid.AlignTop
 
             // ───────────── VEHICLE & LINK ─────────────
             Column {
-                width: 360
+                width: 366
                 spacing: 20
                 ColumnTitle { text: qsTr("VEHICLE & LINK") }
 
@@ -286,7 +286,7 @@ Item {
 
             // ───────────── DISPLAY ─────────────
             Column {
-                width: 360
+                width: 366
                 spacing: 20
                 ColumnTitle { text: qsTr("DISPLAY") }
 
@@ -379,34 +379,6 @@ Item {
                         }
                     }
                     SysRow {
-                        // Not remembered: the clock again at the next start
-                        label: "TIME OF DAY (DEBUG)"
-                        Row {
-                            width: parent.width
-                            spacing: 6
-                            CfgSlider {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - clockBtn.width - 6
-                                from: 0; to: 1440; stepSize: 1
-                                bound: true
-                                value: SysConfig.timeOfDay >= 0 ? SysConfig.timeOfDay : SysConfig.clockMinutes
-                                valueText: String(Math.floor(value / 60)).padStart(2, "0") + ":" + String(Math.round(value) % 60).padStart(2, "0")
-                                onMoved: (v) => SysConfig.timeOfDay = Math.round(v)
-                            }
-                            GcsButton {
-                                id: clockBtn
-                                width: 52
-                                text: "CLOCK"
-                                enabled: SysConfig.timeOfDay >= 0
-                                tip: "The sun follows the clock again"
-                                onClicked: SysConfig.timeOfDay = -1
-                            }
-                        }
-                    }
-                    SysRow {
-                        // The brightness applies whenever the sun does not light the terrain
-                        visible: !(page.scene && page.scene.sunlight && !page.scene.schematic)
-                        height: visible ? implicitHeight : 0
                         label: "MAP BRIGHTNESS"
                         CfgSlider {
                             width: parent.width
@@ -550,7 +522,7 @@ Item {
 
             // ───────────── DATA & TOOLS ─────────────
             Column {
-                width: 360
+                width: 366
                 spacing: 20
                 ColumnTitle { text: qsTr("DATA & TOOLS") }
 
@@ -621,8 +593,10 @@ Item {
                 }
 
                 SysPanel {
+                    id: batGaugePanel
                     title: "BATTERY GAUGE"
-                    SysRow { note: "For the percentage when the vehicle does not report one."; noteTop: true }
+                    readonly property int effCells: Vehicle.batteryCells > 0 ? Vehicle.batteryCells : (SysConfig.batCells !== "auto" ? parseInt(SysConfig.batCells) : 0)
+                    SysRow { note: "Cell range for percentage estimation and voltage thresholds for orange warning / red critical battery alerts."; noteTop: true }
                     SysRow {
                         label: "CELLS"
                         tip: "AUTO: the cells the vehicle measures when it sends them, else the pack voltage over 4.4 V rounded up (the highest since connecting). A pack connected nearly flat can count one cell short (a 6S under 22 V reads 5S): then choose the count"
@@ -649,6 +623,33 @@ Item {
                     SysRow {
                         label: "FULL PER CELL (V)"
                         NumField { id: vmax; text: SysConfig.batCellVMax; onCommitted: SysConfig.setCellRange(vmin.text, vmax.text) }
+                    }
+                    SysRow { sub: "CRITICAL & WARNING THRESHOLDS" }
+                    SysRow {
+                        label: "WARNING PER CELL (V)"
+                        tip: "Orange low-battery warning threshold per cell (default 3.50 V)"
+                        Row {
+                            spacing: 8
+                            Rectangle { width: 8; height: 8; radius: 4; color: Theme.accentOrange; anchors.verticalCenter: parent.verticalCenter }
+                            NumField { id: vwarn; text: SysConfig.batCellVWarn; onCommitted: SysConfig.setCellThresholds(vwarn.text, vcrit.text) }
+                        }
+                    }
+                    SysRow {
+                        label: "CRITICAL PER CELL (V)"
+                        tip: "Red critical-battery threshold per cell (default 3.30 V)"
+                        Row {
+                            spacing: 8
+                            Rectangle { width: 8; height: 8; radius: 4; color: Theme.accentRed; anchors.verticalCenter: parent.verticalCenter }
+                            NumField { id: vcrit; text: SysConfig.batCellVCrit; onCommitted: SysConfig.setCellThresholds(vwarn.text, vcrit.text) }
+                        }
+                    }
+                    SysRow {
+                        label: "PACK THRESHOLDS"
+                        Val {
+                            text: batGaugePanel.effCells > 0
+                                ? batGaugePanel.effCells + "S · Warn " + (SysConfig.batWarnV * batGaugePanel.effCells).toFixed(1) + " V · Crit " + (SysConfig.batCritV * batGaugePanel.effCells).toFixed(1) + " V"
+                                : "Warn " + SysConfig.batWarnV.toFixed(2) + " V/c · Crit " + SysConfig.batCritV.toFixed(2) + " V/c"
+                        }
                     }
                 }
 
@@ -723,11 +724,11 @@ Item {
                         height: visible ? implicitHeight : 0
                         ProgressBar {
                             width: parent.width
-                            height: 10
+                            height: 6
                             value: SysConfig.offlineProgress
-                            background: Rectangle { radius: 2; color: Qt.rgba(1, 1, 1, 0.1) }
+                            background: Rectangle { radius: 3; color: Theme.bgTrack }
                             contentItem: Item {
-                                Rectangle { width: parent.width * SysConfig.offlineProgress; height: parent.height; radius: 2; color: Theme.accentCyan }
+                                Rectangle { width: parent.width * SysConfig.offlineProgress; height: parent.height; radius: 3; color: Theme.accentBlue }
                             }
                         }
                     }
@@ -867,25 +868,25 @@ Item {
         }
     }
 
-    // The page scrollbar of the Electron version (Chromium's light classic bar)
     ScrollBar {
         id: bar
         anchors.right: parent.right
+        anchors.rightMargin: 3
         anchors.top: parent.top
+        anchors.topMargin: 8
         anchors.bottom: parent.bottom
-        width: 15
-        policy: ScrollBar.AlwaysOn
-        padding: 2
-        topPadding: 15
-        bottomPadding: 15
+        anchors.bottomMargin: 8
+        width: 6
+        policy: ScrollBar.AsNeeded
+        padding: 0
         background: Rectangle {
-            color: "#f1f1f1"
-            Text { anchors.horizontalCenter: parent.horizontalCenter; y: 2; text: "▲"; font.pixelSize: 7; color: "#505050" }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 2; text: "▼"; font.pixelSize: 7; color: "#505050" }
+            radius: 3
+            color: Qt.rgba(1, 1, 1, 0.03)
         }
         contentItem: Rectangle {
-            implicitWidth: 9
-            color: bar.pressed ? "#787878" : bar.hovered ? "#a8a8a8" : "#c1c1c1"
+            implicitWidth: 6
+            radius: 3
+            color: bar.pressed ? Theme.accentBlue : bar.hovered ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.16)
         }
     }
 

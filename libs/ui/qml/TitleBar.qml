@@ -1,62 +1,49 @@
-// Custom title bar (title-bar.css): a 40 px zone over the top of the window;
-// the 32 px bar with its three buttons fades in only while the mouse is in it.
+// Frameless window drag handle & subtle right-edge window controls integrated cleanly
+// over the unified 48 px top bar: drag anywhere on empty header space, minimal controls on right.
 import QtQuick
 
 Item {
     id: zone
     required property var window
-    height: 40
+    height: Theme.chromeTop
 
     HoverHandler { id: hover }
 
-    Rectangle {
-        id: bar
-        anchors.left: parent.left
+    Row {
         anchors.right: parent.right
-        height: 32
-        opacity: hover.hovered ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
-        gradient: Gradient {
-            GradientStop { position: 0; color: Qt.rgba(0, 0, 0, 0.95) }
-            GradientStop { position: 1; color: Qt.rgba(0, 0, 0, 0) }
-        }
+        anchors.rightMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 3
+        opacity: hover.hovered ? 1 : 0.55
+        Behavior on opacity { NumberAnimation { duration: 160 } }
 
-        MouseArea {
-            anchors.fill: parent
-            anchors.rightMargin: 138
-            enabled: hover.hovered
-            onPressed: zone.window.startSystemMove()
-            onDoubleClicked: zone.window.visibility === Window.Maximized ? zone.window.showNormal() : zone.window.showMaximized()
-        }
+        Repeater {
+            model: [{ k: "min", i: Icons.minimize }, { k: "max", i: Icons.maximize }, { k: "close", i: Icons.close }]
+            delegate: Rectangle {
+                required property var modelData
+                width: 32
+                height: 32
+                radius: Theme.radiusSm
+                color: ma.containsMouse ? (modelData.k === "close" ? "#DC2626" : Theme.hoverWash) : "transparent"
+                Behavior on color { ColorAnimation { duration: 120 } }
 
-        Row {
-            anchors.right: parent.right
-            height: parent.height
-            Repeater {
-                model: [{ k: "min", i: Icons.minimize }, { k: "max", i: Icons.maximize }, { k: "close", i: Icons.close }]
-                delegate: Rectangle {
-                    required property var modelData
-                    width: 46
-                    height: 32
-                    color: ma.containsMouse ? (modelData.k === "close" ? "#e81123" : Qt.rgba(1, 1, 1, 0.1)) : "transparent"
-                    SvgIcon {
-                        anchors.centerIn: parent
-                        width: 12
-                        height: 12
-                        viewBox: 12
-                        parts: parent.modelData.i
-                        color: "white"
-                    }
-                    MouseArea {
-                        id: ma
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        enabled: hover.hovered
-                        onClicked: {
-                            if (parent.modelData.k === "min") zone.window.showMinimized()
-                            else if (parent.modelData.k === "max") zone.window.visibility === Window.Maximized ? zone.window.showNormal() : zone.window.showMaximized()
-                            else zone.window.close()
-                        }
+                SvgIcon {
+                    anchors.centerIn: parent
+                    width: 11
+                    height: 11
+                    viewBox: 12
+                    parts: parent.modelData.i
+                    color: ma.containsMouse && parent.modelData.k === "close" ? "#FFFFFF" : (ma.containsMouse ? Theme.textMain : Theme.textMuted)
+                }
+                MouseArea {
+                    id: ma
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (parent.modelData.k === "min") zone.window.showMinimized()
+                        else if (parent.modelData.k === "max") zone.window.visibility === Window.Maximized ? zone.window.showNormal() : zone.window.showMaximized()
+                        else zone.window.close()
                     }
                 }
             }

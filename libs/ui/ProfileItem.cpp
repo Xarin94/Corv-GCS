@@ -21,13 +21,13 @@ using namespace mission;
 
 namespace {
 
-const QColor kDim(0x6e, 0x7f, 0x8d);
-const QColor kMuted(0x88, 0x99, 0x99);
-constexpr double kBandH = 6;   // the radio link band under the header
+const QColor kDim(0x64, 0x74, 0x8B);
+const QColor kMuted(0x94, 0xA3, 0xB8);
+constexpr double kBandH = 5;   // the radio link band under the header
 
 QFont mono(double px, int weight = QFont::Normal)
 {
-    QFont f(u"Roboto Mono"_s);
+    QFont f(u"IBM Plex Mono"_s);
     f.setPixelSize(int(std::round(px)));
     f.setWeight(QFont::Weight(weight));
     return f;
@@ -35,7 +35,7 @@ QFont mono(double px, int weight = QFont::Normal)
 
 QFont ui(double px, int weight = QFont::Bold)
 {
-    QFont f(u"Rajdhani"_s);
+    QFont f(u"IBM Plex Sans"_s);
     f.setPixelSize(int(std::round(px)));
     f.setWeight(QFont::Weight(weight));
     return f;
@@ -307,12 +307,12 @@ void ProfileItem::paint(QPainter *p)
 {
     p->setRenderHint(QPainter::Antialiasing);
     const double w = width(), h = height();
-    p->fillRect(QRectF(0, 0, w, h), QColor(5, 12, 20, 242));
+    p->fillRect(QRectF(0, 0, w, h), QColor(9, 12, 17, 255));
     if (!m_plan) return;
     Layout L;
     if (!layout(L) || m_samples.empty()) {
         p->setPen(kDim);
-        p->setFont(mono(11));
+        p->setFont(ui(11.5, QFont::Medium));
         text(p, w / 2, h / 2, u"Elevation profile — draw at least one segment"_s, Qt::AlignHCenter);
         return;
     }
@@ -329,10 +329,10 @@ void ProfileItem::paint(QPainter *p)
     drawPoints(p, L, sel);
     if (m_hoverDist) {
         const double x = std::round(L.X(*m_hoverDist)) + 0.5;
-        p->setPen(QPen(QColor(0, 210, 255, 204), 1));
+        p->setPen(QPen(QColor(76, 154, 255, 200), 1));
         p->drawLine(QPointF(x, L.padT), QPointF(x, L.padT + L.plotH));
-        p->setPen(Qt::NoPen);
-        p->setBrush(QColor(0x00, 0xd2, 0xff));
+        p->setPen(QPen(Qt::white, 1.5));
+        p->setBrush(QColor(0x4C, 0x9A, 0xFF));
         p->drawEllipse(QPointF(x, L.Y(m_hoverAlt)), 4, 4);
     }
     p->restore();
@@ -407,13 +407,13 @@ void ProfileItem::drawTerrain(QPainter *p, const Layout &L) const
     fill.lineTo(L.X(tPts.back()->dist), L.Y(L.lo));
     fill.closeSubpath();
     QLinearGradient g(0, L.Y(L.hi), 0, L.Y(L.lo));
-    g.setColorAt(0, QColor(96, 128, 72, 140));
-    g.setColorAt(1, QColor(40, 56, 32, 64));
+    g.setColorAt(0, QColor(56, 86, 108, 130));
+    g.setColorAt(1, QColor(18, 26, 36, 40));
     p->setPen(Qt::NoPen);
     p->setBrush(g);
     p->drawPath(fill);
     p->setBrush(Qt::NoBrush);
-    p->setPen(QPen(QColor(140, 190, 110, 178), 1.2));
+    p->setPen(QPen(QColor(116, 152, 184, 190), 1.3));
     p->drawPath(polyline(0));
 
     // Minimum-clearance floor and the stretches that dip under it
@@ -452,7 +452,7 @@ void ProfileItem::drawRoute(QPainter *p, const Layout &L, const QString &sel) co
     QPainterPath route;
     route.moveTo(at(0));
     for (qsizetype i = 1; i < nav.size(); ++i) route.lineTo(at(i));
-    p->setPen(QPen(QColor(0x44, 0xff, 0x44), 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p->setPen(QPen(QColor(0x4C, 0x9A, 0xFF), 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p->drawPath(route);
     if (sel.isEmpty()) return;
     QPainterPath part;
@@ -517,7 +517,7 @@ void ProfileItem::drawAxes(QPainter *p, const Layout &L, double altStep, double 
     for (double d = 0; d <= L.total; d += distStep)
         if (const double x = L.X(d); L.inPlot(x)) text(p, x, L.h - 8, fmtDist(d), Qt::AlignHCenter);
     // Header: title and the route figures
-    p->setPen(QColor(0x00, 0xd2, 0xff));
+    p->setPen(QColor(0xE2, 0xE8, 0xF0));
     p->setFont(ui(10));
     text(p, L.padL, 15, u"ELEVATION PROFILE"_s, Qt::AlignLeft);
     const RouteStats &st = m_plan->compiled().stats;
@@ -538,9 +538,9 @@ void ProfileItem::drawInset(QPainter *p, const QRectF &rect, const LinkEval *ev,
     p->save();
     p->setClipRect(rect);
     p->fillRect(rect, QColor(0, 0, 0, 56));
-    p->setPen(QPen(QColor(0, 210, 255, 64), 1));
+    p->setPen(QPen(QColor(255, 255, 255, 24), 1));
     p->drawLine(QPointF(rx + 0.5, ry), QPointF(rx + 0.5, ry + h));
-    p->setPen(QColor(0x00, 0xd2, 0xff));
+    p->setPen(QColor(0xE2, 0xE8, 0xF0));
     p->setFont(ui(10));
     text(p, rx + 10, ry + 15, u"LINK PROFILE"_s, Qt::AlignLeft);
     if (!title.isEmpty()) {

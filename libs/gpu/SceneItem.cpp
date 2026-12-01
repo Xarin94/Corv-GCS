@@ -22,7 +22,6 @@
 #include "terrain/HgtDownloader.h"
 #include "vehicle/VehicleHub.h"
 
-#include <QDateTime>
 #include <QFutureWatcher>
 #include <QtConcurrent>
 #include <QElapsedTimer>
@@ -147,30 +146,6 @@ double lowAltGridStrength(double h)
     return 1 - t * t * (3 - 2 * t);
 }
 
-/// Sun azimuth (from north, clockwise) and elevation, radians (SunPosition.js; low-precision almanac).
-void sunPosition(const QDateTime &utc, double lat, double lon, double *az, double *el)
-{
-    const double d = utc.toMSecsSinceEpoch() / 86400000.0 + 2440587.5 - 2451545.0;
-    const double g = (357.529 + 0.98560028 * d) * kDeg;
-    const double q = 280.459 + 0.98564736 * d;
-    const double L = (q + 1.915 * std::sin(g) + 0.020 * std::sin(2 * g)) * kDeg;
-    const double e = (23.439 - 0.00000036 * d) * kDeg;
-    const double ra = std::atan2(std::cos(e) * std::sin(L), std::cos(L));
-    const double dec = std::asin(std::sin(e) * std::sin(L));
-    const double gmst = std::fmod(18.697374558 + 24.06570982441908 * d, 24.0);
-    const double ha = (gmst * 15 + lon) * kDeg - ra;
-    const double phi = lat * kDeg;
-    *el = std::asin(std::sin(phi) * std::sin(dec) + std::cos(phi) * std::cos(dec) * std::cos(ha));
-    *az = std::atan2(-std::sin(ha), std::tan(dec) * std::cos(phi) - std::sin(phi) * std::cos(ha));
-}
-
-QColor mix(const QColor &a, const QColor &b, double t)
-{
-    t = std::clamp(t, 0.0, 1.0);
-    return QColor::fromRgbF(float(a.redF() + (b.redF() - a.redF()) * t), float(a.greenF() + (b.greenF() - a.greenF()) * t),
-                            float(a.blueF() + (b.blueF() - a.blueF()) * t));
-}
-
 QVector3D world(double lat, double lon, double y, LatLon origin)
 {
     const GroundMeters g = latLonToMeters(lat, lon, origin);
@@ -216,11 +191,11 @@ public:
                           + QString::number(haloPx) + QChar(1) + QString::number(dpr, 'f', 2);
         if (const auto it = m_slots.constFind(key); it != m_slots.cend()) return it.value();
 
-        QFont fm(u"Rajdhani"_s);
-        fm.setPixelSize(std::max(1, qRound(15 * dpr)));
+        QFont fm(u"IBM Plex Sans"_s);
+        fm.setPixelSize(std::max(1, qRound(13 * dpr)));
         fm.setWeight(QFont::DemiBold);
-        QFont fs = fm;
-        fs.setPixelSize(std::max(1, qRound(12 * dpr)));
+        QFont fs(u"IBM Plex Mono"_s);
+        fs.setPixelSize(std::max(1, qRound(11 * dpr)));
         fs.setWeight(QFont::Medium);
         const QFontMetricsF mm(fm), ms(fs);
         const qreal pad = 4 * dpr, gap = sub.isEmpty() ? 0 : 5 * dpr;
@@ -442,7 +417,6 @@ public:
         m_frame.brightness = float(it->m_brightness);
         m_frame.fovDeg = float(it->m_fov);
         m_frame.schematic = schematic;
-        m_frame.sunlight = it->m_sunlight;
         m_frame.lightTheme = it->m_lightTheme && !ar;
         m_frame.fogDensity = ar ? 0.f : float(1.75 / it->m_terrain.radius());
         m_changes = &it->m_terrain.changes();
@@ -508,9 +482,6 @@ public:
         }
         m_frame.camPos = cam;
         m_overlayFrame.camPos = cam;
-        m_sunDir = it->m_sunlight ? it->m_sunDirWorld : QVector3D(-0.35f, 0.75f, 0.45f).normalized();
-        m_overlayFrame.sunDir = m_sunDir;
-        m_frame.sunDir = m_sunDir;
 
         // ── LiDAR point cloud (LidarCloud.js): the map from its own origin, the
         // live scan riding on the vehicle (level, or turned with it in the body frame) ──
@@ -848,14 +819,7 @@ private:
     QColor skyColour(const SceneItem *it, bool schematic) const
     {
         if (schematic) return it->m_lightTheme ? QColor::fromRgbF(0.78f, 0.86f, 0.93f) : QColor(0, 0, 0);
-        const QColor day = QColor::fromRgbF(0.62f, 0.74f, 0.86f);
-        if (!it->m_sunlight) return day;
-        // Realistic sunlight: the sky follows the sun down through dusk to night
-        const double el = it->m_sunEl * kRad;
-        const QColor dusk(0xd8, 0x8a, 0x5c), night(0x0b, 0x12, 0x20);
-        if (el >= 8) return day;
-        if (el >= 0) return mix(dusk, day, el / 8);
-        return mix(dusk, night, -el / 8);
+        return QColor::fromRgbF(0.62f, 0.74f, 0.86f);
     }
 
     void buildLabels(SceneItem *it, const VehicleState &s, LatLon origin, const QVector3D &cam, double vehicleAlt, const Palette &pal)
@@ -1158,7 +1122,6 @@ private:
     TerrainFrame m_frame;
     OverlayFrame m_overlayFrame;
     QMatrix4x4 m_view;
-    QVector3D m_sunDir{0.35f, 0.75f, 0.45f};
     QColor m_sky;
     SceneItem *m_item = nullptr;
     QElapsedTimer m_statClock;
@@ -1364,15 +1327,6 @@ void SceneItem::setVideoMode(int mode)
     update();
 }
 
-void SceneItem::setTimeOfDay(int minutes)
-{
-    minutes = minutes < 0 ? -1 : std::min(minutes, 24 * 60);
-    if (minutes == m_timeOfDay) return;
-    m_timeOfDay = minutes;
-    updateSun();   // at once: tick() only moves it once a second
-    emit settingsChanged();
-    update();
-}
 
 bool SceneItem::eventFilter(QObject *o, QEvent *e)
 {
@@ -1610,11 +1564,6 @@ void SceneItem::tick()
     // render() asks for the next frame itself; this restarts the chain should a frame be
     // skipped (not while a capped frame is waiting for its vblank: that would draw off the grid)
     if (!m_frameTimer.isActive()) update();
-
-    // The sun for the time of day, once a second is plenty
-    if (m_sunClock.isValid() && m_sunClock.elapsed() < 1000) return;
-    m_sunClock.restart();
-    updateSun();
 }
 
 void SceneItem::updateLoad(double lat, double lon)
@@ -1636,20 +1585,6 @@ void SceneItem::updateLoad(double lat, double lon)
     if (load == m_load) return;
     m_load = load;
     emit loadChanged();
-}
-
-void SceneItem::updateSun()
-{
-    if (!s_hub) return;
-    const auto s = s_hub->snapshot();
-    // TIME OF DAY holds today's sun at a chosen local time
-    const QDateTime when = m_timeOfDay >= 0 ? QDate::currentDate().startOfDay().addSecs(m_timeOfDay * 60) : QDateTime::currentDateTime();
-    double az = 0, el = 0;
-    sunPosition(when.toUTC(), s->lat, s->lon, &az, &el);
-    m_sunEl = el;
-    // X east, Y up, Z south; a sun under the horizon still lights a little from above
-    const double e = std::max(el, 0.05);
-    m_sunDirWorld = QVector3D(float(std::sin(az) * std::cos(e)), float(std::sin(e)), float(-std::cos(az) * std::cos(e))).normalized();
 }
 
 void SceneItem::reportStats(const Stats &s)

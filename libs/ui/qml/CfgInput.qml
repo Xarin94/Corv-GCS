@@ -1,6 +1,5 @@
-// .failsafe-input: the dark text / number field of the configuration pages
-// (11 px Roboto Mono, 26 px tall, padding 0 8). `committed` fires on Enter or
-// when the field loses focus with a changed text (the DOM "change" event).
+// Configuration text / numeric input field: IBM Plex Mono tabular text,
+// obsidian background, and crisp electric-blue focus border.
 import QtQuick
 import QtQuick.Controls.Basic
 
@@ -21,21 +20,20 @@ TextField {
     verticalAlignment: TextInput.AlignVCenter
     color: enabled ? Theme.textMain : Theme.textDim
     placeholderTextColor: Theme.textDim
-    selectionColor: Qt.rgba(0, 210 / 255, 1, 0.35)
+    selectionColor: Qt.rgba(76 / 255, 154 / 255, 1, 0.32)
     selectedTextColor: Theme.textMain
     font.family: Theme.fontData
-    font.pointSize: (fontSize) * 0.75
+    font.pixelSize: Math.round(fontSize)
     selectByMouse: true
     inputMethodHints: numeric ? Qt.ImhFormattedNumbersOnly : Qt.ImhNone
     background: Rectangle {
-        radius: 3
+        radius: Theme.radiusSm
         color: Theme.inputBg
-        border.color: f.activeFocus ? Theme.borderAccentMid : f.frame
+        border.color: f.activeFocus ? Theme.borderAccentMid : (f.hovered && f.enabled ? Theme.borderHover : f.frame)
         border.width: Theme.hairline
     }
     Component.onCompleted: committedText = text
     onTextChanged: if (!activeFocus) committedText = text
-    // Number fields select their text on focus, as the Electron version did
     onActiveFocusChanged: {
         if (activeFocus && numeric) selectAll()
         if (!activeFocus && text !== committedText) { committedText = text; committed(text) }

@@ -44,8 +44,6 @@ struct TerrainFrame {
     float fovDeg = 60;
     float viewportHeight = 1080;
     float fogDensity = 0.00005f;
-    QVector3D sunDir{0.3f, 0.8f, 0.2f};
-    bool sunlight = true;
     float brightness = 0.85f;
     bool schematic = true;
     float schematicRadius = 30000;

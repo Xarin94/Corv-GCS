@@ -14,6 +14,7 @@
 #include "ui/GcsController.h"
 #include "ui/Language.h"
 #include "ui/PlanController.h"
+#include "ui/TextFocusGuard.h"
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -102,7 +103,7 @@ int main(int argc, char *argv[])
         if (const QString old = electronSettings::findStore(); !old.isEmpty()) imported = electronSettings::importInto(electronSettings::read(old));
     LOG_I("app") << "CORV GCS" << CORV_VERSION << "starting, data root" << DataRoot::root();
 
-    // Fonts of the Electron UI (Rajdhani for labels, Roboto Mono for data)
+    // Bundled UI fonts (Space Grotesk, IBM Plex Sans, IBM Plex Mono, Rajdhani, Roboto Mono)
     for (const QString &f : QDir(u":/fonts"_s).entryList())
         if (QFontDatabase::addApplicationFont(u":/fonts/"_s + f) < 0)
             LOG_D("app") << "font not loaded:" << f;
@@ -115,8 +116,8 @@ int main(int argc, char *argv[])
     QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
     {
         QPalette pal;
-        const QColor bg(0x0a, 0x0f, 0x16), base(0x06, 0x0a, 0x10), text(0xff, 0xff, 0xff), dim(0x6e, 0x7f, 0x8d);
-        const QColor button(0x14, 0x1e, 0x2d), accent(0x00, 0xd2, 0xff);
+        const QColor bg(0x0E, 0x11, 0x17), base(0x09, 0x0B, 0x0F), text(0xF3, 0xF5, 0xF8), dim(0x5E, 0x67, 0x78);
+        const QColor button(0x17, 0x1C, 0x26), accent(0x4C, 0x9A, 0xFF);
         for (QPalette::ColorGroup g : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
             const bool off = g == QPalette::Disabled;
             pal.setColor(g, QPalette::Window, bg);
@@ -128,15 +129,15 @@ int main(int argc, char *argv[])
             pal.setColor(g, QPalette::Button, button);
             pal.setColor(g, QPalette::ButtonText, off ? dim : text);
             pal.setColor(g, QPalette::BrightText, text);
-            pal.setColor(g, QPalette::Highlight, QColor(0x00, 0x5a, 0x70));
+            pal.setColor(g, QPalette::Highlight, QColor(0x22, 0x4A, 0x85));
             pal.setColor(g, QPalette::HighlightedText, text);
-            pal.setColor(g, QPalette::ToolTipBase, QColor(0x10, 0x18, 0x22));
+            pal.setColor(g, QPalette::ToolTipBase, QColor(0x14, 0x18, 0x21));
             pal.setColor(g, QPalette::ToolTipText, text);
             pal.setColor(g, QPalette::Link, accent);
-            pal.setColor(g, QPalette::Light, QColor(0x2a, 0x36, 0x46));
-            pal.setColor(g, QPalette::Midlight, QColor(0x1e, 0x28, 0x36));
-            pal.setColor(g, QPalette::Mid, QColor(0x16, 0x1e, 0x2a));
-            pal.setColor(g, QPalette::Dark, QColor(0x04, 0x08, 0x0e));
+            pal.setColor(g, QPalette::Light, QColor(0x28, 0x30, 0x40));
+            pal.setColor(g, QPalette::Midlight, QColor(0x1E, 0x24, 0x31));
+            pal.setColor(g, QPalette::Mid, QColor(0x16, 0x1B, 0x24));
+            pal.setColor(g, QPalette::Dark, QColor(0x06, 0x08, 0x0B));
             pal.setColor(g, QPalette::Shadow, Qt::black);
         }
         QGuiApplication::setPalette(pal);
@@ -161,6 +162,8 @@ int main(int argc, char *argv[])
                                                  {QSGRendererInterface::OpenGL, u"OpenGL"_s},
                                                  {QSGRendererInterface::Software, u"software"_s}};
         DebugLog::setHeader(u"Graphics"_s, names.value(api, u"other"_s));
+        // A tap away from a text field takes its focus: no touch keyboard on every tap (Windows tablets)
+        new TextFocusGuard(w);
     }
 
     if (imported)

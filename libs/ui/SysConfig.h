@@ -10,7 +10,7 @@
 //   motionSmoothing, mapBrightness (remembered; Electron kept them for the session),
 //   bat-cells, bat-cell-vmin, bat-cell-vmax (the pack range bat-vmin / bat-vmax of
 //   the Electron version becomes volts per cell and a fixed count, once).
-// Not remembered: ALTITUDE OFFSET and TIME OF DAY.
+// Not remembered: ALTITUDE OFFSET.
 #pragma once
 
 #include <QJsonObject>
@@ -41,6 +41,12 @@ class SysConfig : public QObject
     Q_PROPERTY(bool adsbEnabled READ adsbEnabled WRITE setAdsbEnabled NOTIFY adsbChanged)
     Q_PROPERTY(QString batCellVMin READ batCellVMin NOTIFY batteryChanged)
     Q_PROPERTY(QString batCellVMax READ batCellVMax NOTIFY batteryChanged)
+    Q_PROPERTY(QString batCellVWarn READ batCellVWarn NOTIFY batteryChanged)
+    Q_PROPERTY(QString batCellVCrit READ batCellVCrit NOTIFY batteryChanged)
+    Q_PROPERTY(double batMinV READ batMinV NOTIFY batteryChanged)
+    Q_PROPERTY(double batMaxV READ batMaxV NOTIFY batteryChanged)
+    Q_PROPERTY(double batWarnV READ batWarnV NOTIFY batteryChanged)
+    Q_PROPERTY(double batCritV READ batCritV NOTIFY batteryChanged)
     /// "auto" or the fixed count, "1" to "14"
     Q_PROPERTY(QString batCells READ batCells WRITE setBatCells NOTIFY batteryChanged)
     // 3D VIEW
@@ -55,9 +61,6 @@ class SysConfig : public QObject
     Q_PROPERTY(double smoothingTau READ smoothingTau NOTIFY displayChanged)
     Q_PROPERTY(double mapBrightness READ mapBrightness WRITE setMapBrightness NOTIFY displayChanged)
     Q_PROPERTY(QString renderQuality READ renderQuality WRITE setRenderQuality NOTIFY displayChanged)
-    /// Minutes from midnight the sun is held at, -1 follows the clock
-    Q_PROPERTY(int timeOfDay READ timeOfDay WRITE setTimeOfDay NOTIFY timeOfDayChanged)
-    Q_PROPERTY(int clockMinutes READ clockMinutes NOTIFY clockChanged)
     // APPLICATION
     Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY languageChanged)
     /// The settings of CORV GCS 1.x on this computer: when they were last used, empty when there are none.
@@ -97,10 +100,18 @@ public:
     void setAdsbEnabled(bool on);
     QString batCellVMin() const;
     QString batCellVMax() const;
+    QString batCellVWarn() const;
+    QString batCellVCrit() const;
+    double batMinV() const;
+    double batMaxV() const;
+    double batWarnV() const;
+    double batCritV() const;
     QString batCells() const;
     void setBatCells(const QString &v);
     /// Volts per cell, empty and full, as typed; invalid values fall back to 3.2 / 4.2.
     Q_INVOKABLE void setCellRange(const QString &vmin, const QString &vmax);
+    /// Volts per cell for orange warning and red critical battery thresholds (defaults 3.50 / 3.30).
+    Q_INVOKABLE void setCellThresholds(const QString &vwarn, const QString &vcrit);
     /// The gauge from the settings to the vehicle hub, at start (the Electron pack range migrated once).
     static void loadBatteryGauge(VehicleHub *hub);
 
@@ -119,9 +130,6 @@ public:
     void setMapBrightness(double v);
     QString renderQuality() const;
     void setRenderQuality(const QString &q);
-    int timeOfDay() const { return m_timeOfDay; }
-    void setTimeOfDay(int minutes);
-    int clockMinutes() const;
     /// ALTITUDE OFFSET as typed (parseFloat(...) || 0); Vehicle.altOffset is the one in use.
     Q_INVOKABLE void setAltitudeOffset(const QString &text);
 
@@ -167,10 +175,8 @@ signals:
     void hgtChanged();
     void viewChanged();
     void displayChanged();
-    void timeOfDayChanged();
     void modelChanged();
     void languageChanged();
-    void clockChanged();
     void hudCellsChanged();
     void streamRatesChanged();
     void offlineChanged();
@@ -190,8 +196,6 @@ private:
     CommandSender *m_cmd;
     QTimer m_statusTimer;
     QString m_navStatus = QStringLiteral("--");
-    int m_timeOfDay = -1;
-    int m_clockMinute = -1;
     QVariantList m_rates, m_rateState;
     QString m_ratePrefix;   // SR0_ or MAV1_, once the vehicle told
     // Offline run

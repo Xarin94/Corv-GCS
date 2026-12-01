@@ -562,8 +562,8 @@ void RtkController::updateDrone()
     const auto s = m_hub->snapshot();
     static const char *names[] = {"No GPS", "No Fix", "2D Fix", "3D Fix", "DGPS", "RTK Float", "RTK Fixed"};
     const QString fix = s->gpsFix >= 0 && s->gpsFix < 7 ? QString::fromLatin1(names[s->gpsFix]) : u"Fix %1"_s.arg(s->gpsFix);
-    const QString color = s->gpsFix == 6 ? u"#00ff7f"_s : s->gpsFix == 5 ? u"#ffcc00"_s
-                        : s->gpsFix >= 3 ? u"#00d2ff"_s : u"#ff3333"_s;
+    const QString color = s->gpsFix == 6 ? u"#22C55E"_s : s->gpsFix == 5 ? u"#F59E0B"_s
+                        : s->gpsFix >= 3 ? u"#4C9AFF"_s : u"#EF4444"_s;
     const QString sat = s->gpsNumSat ? QString::number(s->gpsNumSat) : u"---"_s;
     const QString hdop = s->gpsHdop < 99 ? QString::number(s->gpsHdop, 'f', 1) : u"---"_s;
     const QString baseline = s->rtkBaseline > 0 ? QString::number(s->rtkBaseline / 1000, 'f', 3) + u" m"_s : u"---"_s;

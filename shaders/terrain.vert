@@ -26,7 +26,6 @@ layout(location = 8) flat out float vSat;
 layout(std140, binding = 0) uniform Buf {
     mat4 viewProj;
     vec4 camPos;      // xyz camera, w fog density
-    vec4 sunDir;      // xyz towards the sun, w sunlight on
     vec4 params;      // x unused, y brightness, z schematic radius, w schematic (1) / height tint (0)
     vec4 extra;       // x triangle grid strength, yz triangle grid centre, w light theme
     vec4 zone;        // UAS zones window: world x, z of its north-west corner; 1 / width, 1 / height
@@ -78,7 +77,7 @@ void main()
 
     vec3 world = vec3(chunk.x + float(g.x) * chunk.z, h, chunk.y + float(g.y) * chunk.w);
     vXZ = world.xz;
-    vLight = sunDir.w > 0.5 ? 0.45 + 1.05 * max(0.0, dot(normal, sunDir.xyz)) : params.y;
+    vLight = params.y;   // flat light at MAP BRIGHTNESS
     // Cartographic hillshade of the schematic style: light from the north-west, 45 degrees up
     vShade = max(0.0, dot(normal, vec3(-0.5, 0.70710678, -0.5)));
     vDist = length(world - camPos.xyz);

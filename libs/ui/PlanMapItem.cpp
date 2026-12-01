@@ -140,7 +140,7 @@ void homeMarker(QPainter *p, QPointF c, bool custom)
     p->setBrush(custom ? QColor(0xff, 0xb3, 0x47) : QColor(0xff, 0x88, 0x00));
     p->drawEllipse(c, 13, 13);
     p->setPen(Qt::black);
-    p->setFont(font(u"Rajdhani"_s, 13, QFont::Bold));
+    p->setFont(font(u"IBM Plex Sans"_s, 12, QFont::Bold));
     p->drawText(QRectF(c.x() - 12, c.y() - 12, 24, 24), Qt::AlignCenter, u"H"_s);
 }
 
@@ -179,7 +179,7 @@ void vehicleMarker(QPainter *p, QPointF at, double yawDeg)
     p->setBrush(Qt::NoBrush);
     p->drawPolygon(v);
     p->setPen(QPen(Qt::white, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p->setBrush(QColor(0x00, 0xd2, 0xff));
+    p->setBrush(QColor(0x4C, 0x9A, 0xFF));
     p->drawPolygon(v);
     p->restore();
 }
@@ -211,7 +211,7 @@ PlanMapItem::PlanMapItem(QQuickItem *parent) : QQuickPaintedItem(parent)
     setAcceptTouchEvents(true);
     setAcceptHoverEvents(true);
     setAntialiasing(true);
-    setFillColor(QColor(0xdd, 0xdd, 0xdd));   // the Leaflet container before the tiles arrive
+    setFillColor(QColor(0x0B, 0x0E, 0x14));   // dark obsidian map background before tiles arrive
     setCursor(Qt::OpenHandCursor);
     connect(&TileStore::instance(), &TileStore::tileReady, this, [this](const QString &, int z) {
         if (std::abs(z - m_zoom) <= 2) update();
@@ -641,8 +641,8 @@ void PlanMapItem::drawHoveredShot(QPainter *p)
 void PlanMapItem::drawLabels(QPainter *p, const QJsonArray &segs, const QString &sel)
 {
     // Number and type chip near the first point of every segment
-    const QFont fNum = font(u"Roboto Mono"_s, 10, QFont::Bold);
-    const QFont fChip = font(u"Roboto Mono"_s, 8, QFont::Medium);
+    const QFont fNum = font(u"IBM Plex Mono"_s, 10, QFont::Bold);
+    const QFont fChip = font(u"IBM Plex Sans"_s, 8.5, QFont::DemiBold);
     for (qsizetype idx = 0; idx < segs.size(); ++idx) {
         const QJsonObject seg = segs[idx].toObject();
         const QList<LL> pts = pointsOf(seg);

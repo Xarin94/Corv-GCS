@@ -1,7 +1,4 @@
-// SETUP → TOOLS → LOG DOWNLOAD: the DataFlash logs on the vehicle's SD card
-// (Mission Planner's DataFlash Logs → Download DataFlash Log Via Mavlink):
-// list, tick, download to a folder, open in LOG REPLAY, erase the card.
-// Logic in LogsController ("Logs").
+// SETUP → TOOLS → LOG DOWNLOAD: DataFlash SD card log browser & downloader.
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
@@ -9,38 +6,37 @@ import Corv.Ui
 
 Rectangle {
     id: page
-    radius: 6
-    color: Theme.glassPanel
+    radius: Theme.radiusLg
+    color: Theme.bgSurface
     border.color: Theme.borderPanel
     border.width: Theme.hairline
 
-    // A check that only reports the click: the model holds the state
     component Tick: Rectangle {
         property bool on: false
         property bool partial: false
         signal clicked()
-        width: 14; height: 14; radius: 2
-        color: on || partial ? "#75cffa" : Qt.rgba(1, 1, 1, 0.06)
-        border.color: on || partial ? "#75cffa" : "#8a96a0"
-        border.width: on || partial ? 0 : 1
+        width: 16; height: 16; radius: 4
+        color: on || partial ? Theme.accentBlue : Theme.inputBg
+        border.color: on || partial ? Theme.accentBlue : (tm.containsMouse ? Theme.borderHover : Theme.borderInput)
+        border.width: 1
         SvgIcon {
             anchors.centerIn: parent
-            width: 12; height: 12
+            width: 11; height: 11
             visible: parent.on || parent.partial
-            parts: [{ d: parent.on ? "M5 12.5l4.2 4.2L19 7" : "M6 12h12", stroke: 3, cap: "round" }]
-            color: "#3b3b3b"
+            parts: [{ d: parent.on ? "M5 12.5l4.2 4.2L19 7" : "M6 12h12", stroke: 2.8, cap: "round" }]
+            color: "#FFFFFF"
         }
-        MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: parent.clicked() }
+        MouseArea { id: tm; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: parent.clicked() }
     }
 
     Row {
-        x: 17; y: 17
+        x: 18; y: 16
         spacing: 12
         Text {
             id: pageTitle
             text: qsTr("LOG DOWNLOAD")
-            color: Theme.accentCyan
-            font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 2
+            color: Theme.textMain
+            font.family: Theme.fontDisplay; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 1.8
         }
         Text {
             anchors.baseline: pageTitle.baseline
@@ -49,18 +45,18 @@ Rectangle {
             font.family: Theme.fontUi; font.pixelSize: 11
         }
     }
-    Rectangle { x: 17; y: 43; width: parent.width - 34; height: Theme.hairline; color: Theme.borderTab }
+    Rectangle { x: 18; y: 42; width: parent.width - 36; height: Theme.hairline; color: Theme.borderSubtle }
 
     Item {
         id: body
-        x: 17; y: 55
-        width: parent.width - 34
-        height: parent.height - 72
+        x: 18; y: 54
+        width: parent.width - 36
+        height: parent.height - 70
 
         Flow {
             id: toolbar
             width: parent.width
-            spacing: 10
+            spacing: 8
             GcsButton {
                 height: 30
                 text: Logs.listing ? "LISTING…" : "LIST LOGS"
@@ -85,7 +81,7 @@ Rectangle {
                 height: 30
                 text: "ERASE ALL LOGS"
                 enabled: Logs.linkReady && !Logs.downloading && !Logs.listing
-                frame: Qt.rgba(1, 68 / 255, 68 / 255, 0.45)
+                frame: Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.45)
                 tip: "Wipe every log from the vehicle's SD card (asks first)"
                 onClicked: Logs.eraseAll()
             }
@@ -97,7 +93,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("FOLDER")
                     color: Theme.textDim
-                    font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.5
+                    font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
@@ -105,14 +101,13 @@ Rectangle {
                     text: Logs.folder
                     elide: Text.ElideMiddle
                     color: Theme.textMutedBright
-                    font.family: Theme.fontData; font.pixelSize: 10
+                    font.family: Theme.fontData; font.pixelSize: 11
                 }
                 GcsButton { anchors.verticalCenter: parent.verticalCenter; height: 26; text: "CHANGE"; onClicked: folderDialog.open() }
                 GcsButton { anchors.verticalCenter: parent.verticalCenter; height: 26; text: "OPEN"; onClicked: Logs.openFolder() }
             }
         }
 
-        // Status: what is happening, the progress of the queue, a warning when armed
         Column {
             id: status
             y: toolbar.height + 10
@@ -124,14 +119,14 @@ Rectangle {
                 Rectangle {
                     visible: Logs.downloading
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 160; height: 6; radius: 3
-                    color: Qt.rgba(1, 1, 1, 0.08)
-                    Rectangle { width: parent.width * Logs.queueProgress; height: parent.height; radius: 3; color: Theme.accentCyan }
+                    width: 160; height: 5; radius: 2.5
+                    color: Theme.bgTrack
+                    Rectangle { width: parent.width * Logs.queueProgress; height: parent.height; radius: 2.5; color: Theme.accentBlue }
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: Theme.tr(Logs.statusText)
-                    color: Logs.statusError ? "#ff8844" : Logs.downloading || Logs.listing ? Theme.accentCyan : Theme.textMuted
+                    color: Logs.statusError ? Theme.accentOrange : Logs.downloading || Logs.listing ? Theme.accentBlue : Theme.textMuted
                     font.family: Theme.fontData; font.pixelSize: 11
                 }
             }
@@ -148,14 +143,14 @@ Rectangle {
             y: status.y + status.height + 10
             width: parent.width
             height: parent.height - y
-            color: "transparent"
-            border.color: Qt.rgba(1, 1, 1, 0.06)
+            color: Theme.bgElevated
+            border.color: Theme.borderSubtle
             border.width: Theme.hairline
-            radius: 4
+            radius: Theme.radiusMd
             clip: true
 
-            readonly property real tickW: 40
-            readonly property real idW: 70
+            readonly property real tickW: 42
+            readonly property real idW: 72
             readonly property real dateW: 200
             readonly property real sizeW: 110
             readonly property real actionsW: 210
@@ -163,10 +158,11 @@ Rectangle {
 
             Rectangle {
                 id: head
-                width: parent.width; height: 30
-                color: Theme.glassToolbar
+                width: parent.width; height: 32
+                color: Theme.bgSurface
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.borderSubtle }
                 Tick {
-                    x: 14
+                    x: 13
                     anchors.verticalCenter: parent.verticalCenter
                     on: Logs.count > 0 && Logs.selectedCount === Logs.count
                     partial: Logs.selectedCount > 0 && Logs.selectedCount < Logs.count
@@ -180,12 +176,12 @@ Rectangle {
                         model: [["#", frame.idW], ["DATE", frame.dateW], ["SIZE", frame.sizeW], ["STATUS", frame.stateW]]
                         delegate: Text {
                             required property var modelData
-                            width: modelData[1]; height: 30
+                            width: modelData[1]; height: 32
                             leftPadding: 8
                             verticalAlignment: Text.AlignVCenter
                             text: Theme.tr(modelData[0])
-                            color: Theme.accentCyan
-                            font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.5
+                            color: Theme.textMuted
+                            font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.3
                         }
                     }
                 }
@@ -199,7 +195,12 @@ Rectangle {
                 clip: true
                 model: Logs.entries
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { }
+                ScrollBar.vertical: ScrollBar {
+                    width: 5
+                    policy: ScrollBar.AsNeeded
+                    contentItem: Rectangle { radius: 2.5; color: Qt.rgba(1, 1, 1, 0.16) }
+                    background: Item {}
+                }
                 delegate: Rectangle {
                     id: row
                     required property int logId
@@ -211,13 +212,13 @@ Rectangle {
                     required property string path
                     required property string detail
                     width: list.width
-                    height: 32
-                    color: selected ? Qt.rgba(0, 210 / 255, 1, 0.07) : (hover.hovered ? Qt.rgba(0, 210 / 255, 1, 0.04) : "transparent")
+                    height: 34
+                    color: selected ? Qt.rgba(76 / 255, 154 / 255, 1, 0.10) : (hover.hovered ? Qt.rgba(1, 1, 1, 0.03) : "transparent")
                     HoverHandler { id: hover }
                     MouseArea { anchors.fill: parent; enabled: !Logs.downloading; onClicked: Logs.toggle(row.logId) }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Qt.rgba(1, 1, 1, 0.04) }
                     Tick {
-                        x: 14
+                        x: 13
                         anchors.verticalCenter: parent.verticalCenter
                         on: row.selected
                         enabled: !Logs.downloading
@@ -244,7 +245,7 @@ Rectangle {
                         leftPadding: 8
                         verticalAlignment: Text.AlignVCenter
                         text: row.sizeText
-                        color: Theme.accentCyan
+                        color: Theme.accentBlue
                         font.family: Theme.fontData; font.pixelSize: 11
                     }
                     Row {
@@ -255,23 +256,23 @@ Rectangle {
                         Rectangle {
                             visible: row.logState === "downloading" || row.logState === "queued"
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 120; height: 6; radius: 3
-                            color: Qt.rgba(1, 1, 1, 0.08)
-                            Rectangle { width: parent.width * row.progress; height: parent.height; radius: 3; color: Theme.accentCyan }
+                            width: 120; height: 5; radius: 2.5
+                            color: Theme.bgTrack
+                            Rectangle { width: parent.width * row.progress; height: parent.height; radius: 2.5; color: Theme.accentBlue }
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: row.logState === "saved" ? qsTr("SAVED") : row.logState === "failed" ? qsTr("FAILED") : row.logState === "queued" ? qsTr("QUEUED")
                                 : row.logState === "downloading" ? Math.round(row.progress * 100) + " %" : ""
-                            color: row.logState === "saved" ? Theme.accentGreen : row.logState === "failed" ? "#ff6666" : Theme.accentCyan
-                            font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1
+                            color: row.logState === "saved" ? Theme.accentGreen : row.logState === "failed" ? Theme.statusRed : Theme.accentBlue
+                            font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 0.8
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - x
                             text: Theme.tr(row.detail)
                             elide: Text.ElideMiddle
-                            color: row.logState === "failed" ? "#ff8888" : Theme.textDim
+                            color: row.logState === "failed" ? Theme.statusRed : Theme.textDim
                             font.family: Theme.fontData; font.pixelSize: 10
                         }
                     }

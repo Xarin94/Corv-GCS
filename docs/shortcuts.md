@@ -20,7 +20,6 @@ Keys act on the page in view and never while you are typing in a field.
 |-----|---|
 | **C** | First / third person |
 | **M** | Satellite imagery on / off (schematic chart) |
-| **L** | Realistic sunlight on / off |
 | **T** | Horizon lock (first-person view keeps the horizon level) |
 | **P** | Predicted trajectory corridor |
 | **Arrow keys** (hold) | Look around in the first-person view: up / down ±90°, left / right ±110°; release to return to the nose |
@@ -63,7 +62,7 @@ Keys act on the page in view and never while you are typing in a field.
 | Drag a segment card by its title | Change the flight order |
 | Hover a red photo dot | Show the photo's ground footprint |
 | Hover the elevation profile | Show that point on the map |
-| Touch screen | One finger does what the left button does, a long press opens the context menu, two fingers zoom and move the map |
+| Touch screen | One finger does what the left button does, a long press opens the context menu, two fingers zoom and move the map. A tap away from a text field ends the typing there, and the on-screen keyboard of a tablet goes away with it |
 
 ## Other pages
 

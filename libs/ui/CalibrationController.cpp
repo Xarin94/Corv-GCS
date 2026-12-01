@@ -216,7 +216,7 @@ QString fixed(double v, int d) { return QString::number(v, 'f', d); }
 
 const QStringList &CalibrationController::magColorList()
 {
-    static const QStringList c = {u"#00d2ff"_s, u"#ffa020"_s, u"#ff4fd8"_s};
+    static const QStringList c = {u"#4C9AFF"_s, u"#F59E0B"_s, u"#A855F7"_s};
     return c;
 }
 

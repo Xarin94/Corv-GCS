@@ -1,6 +1,5 @@
-// .cfg-slider-wrap: a 2 px track with a square thumb, the live value beside it
-// (11 px Roboto Mono, at least 38 px, right-aligned). bound: the value is a
-// binding that follows what onMoved sets, so a move must not replace it.
+// Precision slider control: 4 px pill track with active progress fill,
+// circular tactile thumb, and tabular IBM Plex Mono readout.
 import QtQuick
 import QtQuick.Controls.Basic
 
@@ -14,15 +13,15 @@ Item {
     property bool bound: false
     signal moved(real value)
 
-    implicitHeight: 14
+    implicitHeight: 18
     implicitWidth: 185
 
     Slider {
         id: sl
         x: 0
-        width: s.width - valueLabel.width - 8
+        width: s.width - valueLabel.width - 10
         anchors.verticalCenter: parent.verticalCenter
-        height: 14
+        height: 18
         from: s.from
         to: s.to
         stepSize: s.stepSize
@@ -33,23 +32,32 @@ Item {
             x: 0
             y: (sl.height - height) / 2
             width: sl.width
-            height: 2
-            color: "#333333"
+            height: 4
+            radius: 2
+            color: Theme.bgTrack
+            Rectangle {
+                width: sl.visualPosition * parent.width
+                height: parent.height
+                radius: 2
+                color: Theme.accentBlue
+            }
         }
         handle: Rectangle {
             x: sl.visualPosition * (sl.width - width)
             y: (sl.height - height) / 2
-            width: 12
-            height: 12
-            radius: 2
-            color: "#75cffa"
+            width: 14
+            height: 14
+            radius: 7
+            color: "#F8FAFC"
+            border.color: Theme.accentBlue
+            border.width: 2
         }
     }
     Text {
         id: valueLabel
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        width: Math.max(38, implicitWidth)
+        width: Math.max(40, implicitWidth)
         horizontalAlignment: Text.AlignRight
         text: s.valueText
         color: Theme.textMain

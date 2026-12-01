@@ -1,7 +1,5 @@
-// The bitmask editor of SETUP → PARAMETERS (Mission Planner's bitmask checklist):
-// one check per documented bit, plus the bits set in the value that the
-// documentation does not name, the value in decimal and hex while it changes,
-// APPLY puts it in the table as a typed (amber) value for WRITE CHANGED.
+// Bitmask checklist modal for SETUP → PARAMETERS: pill toggle switches per bit,
+// live decimal + hex preview, and APPLY staging into WRITE CHANGED.
 import QtQuick
 import QtQuick.Controls.Basic
 import Corv.Ui
@@ -13,7 +11,6 @@ Popup {
     property real value: 0
     readonly property var entries: {
         const bits = (info.bits || []).map(b => ({ bit: b.bit, label: b.label, known: true }))
-        // Bits set but not documented, so they can be cleared
         for (let b = 0; b < 32; ++b)
             if (pop.isSet(pop.value, b) && !bits.some(x => x.bit === b)) bits.push({ bit: b, label: "(undocumented)", known: false })
         return bits.sort((a, b) => a.bit - b.bit)
@@ -35,27 +32,27 @@ Popup {
     modal: true
     focus: true
     anchors.centerIn: Overlay.overlay
-    width: Math.min(parent ? parent.width - 40 : 720, entries.length > 12 ? 720 : 420)
-    height: Math.min(parent ? parent.height - 40 : 640, head.implicitHeight + grid.implicitHeight + foot.implicitHeight + 64)
-    padding: 18
+    width: Math.min(parent ? parent.width - 40 : 720, entries.length > 12 ? 740 : 440)
+    height: Math.min(parent ? parent.height - 40 : 640, head.implicitHeight + grid.implicitHeight + foot.implicitHeight + 68)
+    padding: 20
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.55) }
+    Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.68) }
     background: Rectangle {
-        radius: 6
-        color: Qt.rgba(8 / 255, 12 / 255, 18 / 255, 0.98)
-        border.color: Theme.borderAccentMid
-        border.width: Theme.hairline
+        radius: Theme.radiusLg
+        color: Theme.bgModal
+        border.color: Theme.borderHover
+        border.width: 1
     }
 
     contentItem: Item {
         Column {
             id: head
             width: parent.width
-            spacing: 4
+            spacing: 5
             Row {
                 spacing: 10
-                Text { id: nameText; text: pop.name; color: Theme.accentCyan; font.family: Theme.fontData; font.pixelSize: 13; font.weight: Font.Bold }
-                Text { text: qsTr("BITMASK"); anchors.baseline: nameText.baseline; color: Theme.groupAmber; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.5 }
+                Text { id: nameText; text: pop.name; color: Theme.accentBlue; font.family: Theme.fontData; font.pixelSize: 14; font.weight: Font.Bold }
+                Text { text: qsTr("BITMASK"); anchors.baseline: nameText.baseline; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.5 }
             }
             Text {
                 width: parent.width
@@ -68,39 +65,44 @@ Popup {
                 width: parent.width
                 text: pop.info.description || ""
                 visible: text.length > 0
-                color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 11
+                color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 12
                 wrapMode: Text.Wrap
                 maximumLineCount: 4
                 elide: Text.ElideRight
             }
-            Item { width: 1; height: 6 }
-            Rectangle { width: parent.width; height: Theme.hairline; color: Theme.borderTab }
+            Item { width: 1; height: 4 }
+            Rectangle { width: parent.width; height: Theme.hairline; color: Theme.borderSubtle }
         }
 
         Flickable {
             id: flick
-            y: head.height + 8
+            y: head.height + 10
             width: parent.width
             height: parent.height - y - foot.height - 10
             contentHeight: grid.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { }
+            ScrollBar.vertical: ScrollBar {
+                width: 4
+                policy: ScrollBar.AsNeeded
+                contentItem: Rectangle { radius: 2; color: Qt.rgba(1, 1, 1, 0.16) }
+                background: Item {}
+            }
             Grid {
                 id: grid
                 width: flick.width - 12
                 columns: pop.entries.length > 12 ? 2 : 1
                 columnSpacing: 18
-                rowSpacing: 0
+                rowSpacing: 2
                 Repeater {
                     model: pop.entries
                     delegate: Item {
                         required property var modelData
                         width: (grid.width - (grid.columns - 1) * grid.columnSpacing) / grid.columns
-                        height: Math.max(26, chk.implicitHeight)
+                        height: Math.max(28, chk.implicitHeight)
                         Text {
                             id: bitNo
-                            width: 26
+                            width: 24
                             anchors.verticalCenter: parent.verticalCenter
                             text: parent.modelData.bit
                             horizontalAlignment: Text.AlignRight
@@ -108,12 +110,11 @@ Popup {
                         }
                         CfgCheck {
                             id: chk
-                            x: 34
-                            width: parent.width - 34
+                            x: 32
+                            width: parent.width - 32
                             text: parent.modelData.label
                             checked: pop.isSet(pop.value, parent.modelData.bit)
                             opacity: parent.modelData.known ? 1 : 0.7
-                            // CfgCheck flips `checked` itself: bind it to the value again (ALL / NONE)
                             onToggled: (on) => {
                                 const bit = parent.modelData.bit
                                 pop.setBit(bit, on)
@@ -130,24 +131,24 @@ Popup {
             anchors.bottom: parent.bottom
             width: parent.width
             spacing: 10
-            Rectangle { width: parent.width; height: Theme.hairline; color: Theme.borderTab }
+            Rectangle { width: parent.width; height: Theme.hairline; color: Theme.borderSubtle }
             Item {
                 width: parent.width
-                height: 28
+                height: 30
                 Row {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 8
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("VALUE"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.5 }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("VALUE"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4 }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: pop.value + "   0x" + pop.value.toString(16).toUpperCase()
-                        color: Theme.accentCyan; font.family: Theme.fontData; font.pixelSize: 13
+                        color: Theme.accentBlue; font.family: Theme.fontData; font.pixelSize: 13
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: pop.info.value !== undefined && pop.info.value !== "" && Number(pop.info.value) !== pop.value
                         text: qsTr("vehicle ") + pop.info.value
-                        color: "#ffaa00"; font.family: Theme.fontData; font.pixelSize: 10
+                        color: Theme.accentOrange; font.family: Theme.fontData; font.pixelSize: 11
                     }
                 }
                 Row {

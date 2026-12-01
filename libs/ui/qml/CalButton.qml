@@ -1,7 +1,5 @@
-// .gcs-btn of the calibration pages (.cal-actions): 29 px, Rajdhani 11 px
-// semibold. primary: the green .cal-primary of a button that starts a
-// procedure; armed: orange and pulsing while the vehicle waits for the operator
-// (CONTINUE). Disabled: 40 % opacity.
+// Calibration procedure button: crisp rounded border, emerald primary CTA,
+// or breathing amber ring while waiting for operator confirmation (CONTINUE).
 import QtQuick
 import QtQuick.Controls.Basic
 
@@ -13,32 +11,34 @@ Rectangle {
     property string tip: ""
     signal clicked()
 
-    readonly property color tone: armed ? Theme.accentOrange : primary ? Theme.accentGreen : Theme.textMain
+    readonly property color tone: armed ? Theme.accentOrange : primary ? "#4ADE80" : Theme.textMain
     implicitWidth: label.implicitWidth + 22
-    implicitHeight: 29
-    radius: 3
+    implicitHeight: 30
+    radius: Theme.radiusSm
     opacity: enabled ? 1 : 0.4
-    color: hover.hovered && enabled ? Theme.gcsButtonHover : Theme.gcsButton
+    color: armed && enabled ? Qt.rgba(245 / 255, 158 / 255, 11 / 255, hover.hovered ? 0.22 : 0.12)
+         : primary && enabled ? Qt.rgba(34 / 255, 197 / 255, 94 / 255, hover.hovered ? 0.24 : 0.14)
+         : hover.hovered && enabled ? Theme.gcsButtonHover : Theme.gcsButton
     border.width: Theme.hairline
     border.color: !enabled ? Theme.borderInput
                 : armed ? Theme.accentOrange
-                : primary ? Theme.accentGreen
-                : hover.hovered ? Theme.accentCyan : Theme.borderInput
+                : primary ? (hover.hovered ? Theme.accentGreen : Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.55))
+                : hover.hovered ? Theme.borderHover : Theme.borderInput
+    Behavior on color { ColorAnimation { duration: 120 } }
 
-    // The pulse of .cal-primary.is-armed: a 3 px orange glow, 1.4 s
     Rectangle {
         anchors.fill: parent
         anchors.margins: -3
-        radius: 6
+        radius: Theme.radiusSm + 3
         color: "transparent"
-        border.width: 3
-        border.color: Qt.rgba(1, 170 / 255, 0, 0.18)
+        border.width: 2
+        border.color: Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.28)
         visible: b.armed && b.enabled
         SequentialAnimation on opacity {
             running: b.armed && b.enabled
             loops: Animation.Infinite
-            NumberAnimation { from: 0; to: 1; duration: 700; easing.type: Easing.InOutSine }
-            NumberAnimation { from: 1; to: 0; duration: 700; easing.type: Easing.InOutSine }
+            NumberAnimation { from: 0.15; to: 1; duration: 750; easing.type: Easing.InOutSine }
+            NumberAnimation { from: 1; to: 0.15; duration: 750; easing.type: Easing.InOutSine }
         }
     }
     Text {
@@ -55,5 +55,5 @@ Rectangle {
     TapHandler { enabled: b.enabled; onTapped: b.clicked() }
     ToolTip.visible: tip.length > 0 && hover.hovered
     ToolTip.text: Theme.tr(tip)
-    ToolTip.delay: 600
+    ToolTip.delay: 550
 }

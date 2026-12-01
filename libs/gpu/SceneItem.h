@@ -90,7 +90,6 @@ class SceneItem : public QQuickRhiItem, private TouchGesture::Client
     QML_ELEMENT
     Q_PROPERTY(double fovDeg READ fovDeg WRITE setFovDeg NOTIFY settingsChanged)
     Q_PROPERTY(bool schematic READ schematic WRITE setSchematic NOTIFY settingsChanged)
-    Q_PROPERTY(bool sunlight READ sunlight WRITE setSunlight NOTIFY settingsChanged)
     Q_PROPERTY(bool lightTheme READ lightTheme WRITE setLightTheme NOTIFY settingsChanged)
     Q_PROPERTY(double terrainRadius READ terrainRadius WRITE setTerrainRadius NOTIFY settingsChanged)
     Q_PROPERTY(double satelliteRadius READ satelliteRadius WRITE setSatelliteRadius NOTIFY settingsChanged)
@@ -102,16 +101,13 @@ class SceneItem : public QQuickRhiItem, private TouchGesture::Client
     Q_PROPERTY(double orbitDistance READ orbitDistance WRITE setOrbitDistance NOTIFY settingsChanged)
     /// Blend time constant of the drawn pose, s (SYS CONFIG -> MOTION SMOOTHING; 0 draws the telemetry as it arrives).
     Q_PROPERTY(double smoothing READ smoothing WRITE setSmoothing NOTIFY settingsChanged)
-    /// MAP BRIGHTNESS: the terrain the sun does not light (0.3 .. 1.6).
+    /// MAP BRIGHTNESS: of the satellite imagery or the schematic chart (0.3 .. 1.6).
     Q_PROPERTY(double brightness READ brightness WRITE setBrightness NOTIFY settingsChanged)
-    /// TIME OF DAY: minutes from midnight, local, the sun is shown at; -1 follows the clock.
-    Q_PROPERTY(int timeOfDay READ timeOfDay WRITE setTimeOfDay NOTIFY settingsChanged)
     /// RESOLUTION of the scene: native | balanced | eco.
     Q_PROPERTY(QString quality READ quality WRITE setQuality NOTIFY settingsChanged)
     /// FPV camera: 0 none, 1 the camera image alone, 2 the 3D view blended over it (AR).
     Q_PROPERTY(int videoMode READ videoMode WRITE setVideoMode NOTIFY settingsChanged)
     Q_PROPERTY(double pixelRatio READ pixelRatio NOTIFY statsChanged)
-    Q_PROPERTY(double sunElevation READ sunElevation NOTIFY statsChanged)
     Q_PROPERTY(double lookYaw READ lookYaw NOTIFY lookChanged)
     Q_PROPERTY(double lookPitch READ lookPitch NOTIFY lookChanged)
     Q_PROPERTY(int chunks READ chunks NOTIFY statsChanged)
@@ -156,8 +152,6 @@ public:
         emit settingsChanged();
         update();
     }
-    bool sunlight() const { return m_sunlight; }
-    void setSunlight(bool v) { m_sunlight = v; emit settingsChanged(); update(); }
     bool lightTheme() const { return m_lightTheme; }
     void setLightTheme(bool v) { m_lightTheme = v; emit settingsChanged(); update(); }
     double terrainRadius() const { return m_terrain.radius(); }
@@ -181,14 +175,11 @@ public:
     void setSmoothing(double v) { m_tau = std::max(0.0, v); emit settingsChanged(); update(); }
     double brightness() const { return m_brightness; }
     void setBrightness(double v) { m_brightness = std::clamp(v, 0.3, 1.6); emit settingsChanged(); update(); }
-    int timeOfDay() const { return m_timeOfDay; }
-    void setTimeOfDay(int minutes);
     QString quality() const { return m_quality; }
     void setQuality(const QString &q);
     int videoMode() const { return m_videoMode; }
     void setVideoMode(int mode);
     double pixelRatio() const { return m_pixelRatio; }
-    double sunElevation() const { return m_sunEl * 57.29577951308232; }
     double lookYaw() const { return m_look.yaw; }
     double lookPitch() const { return m_look.pitch; }
 
@@ -247,7 +238,6 @@ private:
     void advanceLook();
     void releaseKeys();
     void loadModel(const QString &name, double scale);
-    void updateSun();
     void updateResolution();
     /// The render thread drew a frame: ask for the next one now or on the cap's schedule.
     void frameDrawn();
@@ -267,7 +257,6 @@ private:
     TrajectoryPredictor m_predictor;
     double m_fov = 60;
     bool m_schematic = true;
-    bool m_sunlight = false;   // btn-sun starts off
     bool m_lightTheme = false;
     bool m_thirdPerson = false;
     bool m_horizonLock = false;
@@ -275,7 +264,6 @@ private:
     bool m_lookKeys = true;
     double m_tau = PoseSmoother::tauFor(PoseSmoother::kDefaultSmoothing);
     double m_brightness = 0.85;
-    int m_timeOfDay = -1;
     QString m_quality = QStringLiteral("balanced");
     double m_pixelRatio = 1;   // of the render target
     int m_videoMode = 0;
@@ -332,11 +320,6 @@ private:
     int m_zoneRasterSerial = 0;
     int m_zoneBuiltVersion = -1;
     bool m_zoneBuilding = false;
-
-    // The sun for the time and place (realistic sunlight)
-    QElapsedTimer m_sunClock;
-    double m_sunEl = 0.8;
-    QVector3D m_sunDirWorld{-0.35f, 0.75f, 0.45f};
 };
 
 } // namespace corv

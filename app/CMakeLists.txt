@@ -14,6 +14,7 @@ if(APPLE)
         MACOSX_BUNDLE_ICON_FILE corv-gcs.icns)
 endif()
 
+# UI font families (Space Grotesk, IBM Plex Sans, IBM Plex Mono, fallbacks) and app icons
 file(GLOB CORV_FONTS ${CMAKE_SOURCE_DIR}/resources/fonts/*)
 file(GLOB CORV_ICONS ${CMAKE_SOURCE_DIR}/resources/icons/*.png)
 # SITL default parameters and frame models (sitl-defaults of the Electron version)

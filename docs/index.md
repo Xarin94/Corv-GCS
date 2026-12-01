@@ -99,7 +99,7 @@ The mini-map swaps with the 3D view, and the EKF STATUS bar opens beside it:
 | Chapter | What it covers |
 |---------|----------------|
 | [Getting started](getting-started.md) | Installing, the first launch, terrain data, connecting a vehicle, choosing the flight stack |
-| [Flight screen](flight-screen.md) | The FLIGHT DATA tab element by element: view buttons (FPV, satellite, sunlight, 1P/3P, horizon lock, trajectory, theme), HUD, data cells, every annunciator, ADS-B traffic, command bar, mini-map, rotor load, strips, FPV, logs and replay |
+| [Flight screen](flight-screen.md) | The FLIGHT DATA tab element by element: view buttons (FPV, satellite, 1P/3P, horizon lock, trajectory, theme), HUD, the right column (flight, navigation, traffic), the rotor load, every annunciator, ADS-B traffic, command bar (state, health, commands), mini-map, strips, FPV, logs and replay |
 | [Side panel](side-panel.md) | The GCS controls on the right edge: set home, reboot, read mission, mute GCS output, ADS-B and rotor load switches, clear trail, RTL options, target, message log, log replay |
 | [Flight modes](flight-modes.md) | Every mode the GCS offers for Copter, Plane, Rover, Sub and INAV, which ones need a position, and the ArduPilot page for each |
 | [Mission planning](mission-planning.md) | Drawing a route as segments, every segment and route setting, the context menu, what each becomes on the autopilot, altitudes and terrain, camera and sonar surveys, upload, read-back, the mission library |

@@ -7,6 +7,7 @@
 #pragma once
 
 #include <QObject>
+#include <QVariantMap>
 #include <QQmlEngine>
 #include <QThread>
 #include <QVariantList>
@@ -102,8 +103,9 @@ public:
     Q_INVOKABLE void disarm(bool force = false);
     Q_INVOKABLE void setMode(const QString &mode);
     Q_INVOKABLE void takeoff(double altitude);
-    /// The TAKEOFF button: the height is asked first (the vehicle arms by itself and climbs).
-    Q_INVOKABLE void askTakeoff();
+    /// Before the slide-to-confirm of TAKEOFF / LAND ("takeoff" | "land"): {allowed, text (what it
+    /// will do)}; a TAKEOFF this vehicle cannot do says so in a toast and comes back not allowed.
+    Q_INVOKABLE QVariantMap prepareAction(const QString &action);
     Q_INVOKABLE void land();
     Q_INVOKABLE void returnToLaunch();
 

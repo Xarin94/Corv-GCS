@@ -21,7 +21,7 @@ constexpr double kMaxDeg = 30;     // full flap, down
 constexpr double kFullDeg = 30;    // the angle drawn for 100 %
 
 // Same stroke weight as the rotor gauges: arcs and ticks share it
-constexpr double kLineW = 4;
+constexpr double kLineW = 3.2;
 
 // The wing: a cambered NACA 4-digit section (a wing, not a rudder), the flap
 // the aft third of it

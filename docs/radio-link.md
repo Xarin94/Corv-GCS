@@ -47,7 +47,7 @@ planned route against it.
 The planned route gets a halo in the same colours, and a band under the elevation profile shows the
 link along the whole flight.
 
-<p align="center"><img src="images/link-profile.png" width="620" alt="Link profile"/></p>
+<p align="center"><img src="images/link-profile.png" width="424" alt="Link profile"/></p>
 
 The **LINK PROFILE** cut shows the terrain between the antenna and the point under the cursor — or
 the worst point of the route — with the Earth's bulge, the first **Fresnel zone** and its 60 % core,

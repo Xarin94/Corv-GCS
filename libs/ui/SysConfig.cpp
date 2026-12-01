@@ -109,7 +109,6 @@ SysConfig::SysConfig(VehicleHub *hub, CommandSender *cmd, QObject *parent) : QOb
                 text = u"relative · dead reckoning (%1)"_s.arg(vel.value(s->relativeVelSource, u"no velocity yet"_s));
         }
         if (text != m_navStatus) { m_navStatus = text; emit navStatusChanged(); }
-        if (const int minute = clockMinutes(); minute != m_clockMinute) { m_clockMinute = minute; emit clockChanged(); }
     });
     m_statusTimer.start();
 
@@ -266,13 +265,23 @@ void SysConfig::setAdsbEnabled(bool on)
 
 namespace {
 constexpr int kMaxCells = 14;
+constexpr double kCellWarnDefault = 3.50;
+constexpr double kCellCritDefault = 3.30;
 double cellVMin() { return Settings::instance().value(u"bat-cell-vmin"_s, StateMapper::kCellEmptyV).toDouble(); }
 double cellVMax() { return Settings::instance().value(u"bat-cell-vmax"_s, StateMapper::kCellFullV).toDouble(); }
+double cellVWarn() { return Settings::instance().value(u"bat-cell-vwarn"_s, kCellWarnDefault).toDouble(); }
+double cellVCrit() { return Settings::instance().value(u"bat-cell-vcrit"_s, kCellCritDefault).toDouble(); }
 int fixedCells() { return std::clamp(Settings::instance().value(u"bat-cells"_s, 0).toInt(), 0, kMaxCells); }
 } // namespace
 
 QString SysConfig::batCellVMin() const { return QString::number(cellVMin()); }
 QString SysConfig::batCellVMax() const { return QString::number(cellVMax()); }
+QString SysConfig::batCellVWarn() const { return QString::number(cellVWarn()); }
+QString SysConfig::batCellVCrit() const { return QString::number(cellVCrit()); }
+double SysConfig::batMinV() const { return cellVMin(); }
+double SysConfig::batMaxV() const { return cellVMax(); }
+double SysConfig::batWarnV() const { return cellVWarn(); }
+double SysConfig::batCritV() const { return cellVCrit(); }
 QString SysConfig::batCells() const
 {
     const int n = fixedCells();
@@ -300,6 +309,19 @@ void SysConfig::setCellRange(const QString &vminText, const QString &vmaxText)
     Settings::instance().setValue(u"bat-cell-vmin"_s, vmin);
     Settings::instance().setValue(u"bat-cell-vmax"_s, vmax);
     if (m_hub) m_hub->setBatteryGauge(vmin, vmax, fixedCells());
+    emit batteryChanged();
+}
+
+void SysConfig::setCellThresholds(const QString &vwarnText, const QString &vcritText)
+{
+    bool okW = false, okC = false;
+    double vwarn = QLocale::c().toDouble(vwarnText.trimmed().replace(','_L1, '.'_L1), &okW);
+    double vcrit = QLocale::c().toDouble(vcritText.trimmed().replace(','_L1, '.'_L1), &okC);
+    if (!okW || vwarn <= 0.5 || vwarn > 5.0) vwarn = kCellWarnDefault;
+    if (!okC || vcrit <= 0.5 || vcrit > 5.0) vcrit = kCellCritDefault;
+    if (vwarn <= vcrit) vwarn = std::min(5.0, vcrit + 0.05);
+    Settings::instance().setValue(u"bat-cell-vwarn"_s, vwarn);
+    Settings::instance().setValue(u"bat-cell-vcrit"_s, vcrit);
     emit batteryChanged();
 }
 
@@ -423,20 +445,6 @@ void SysConfig::setRenderQuality(const QString &q)
     if (renderQuality::normalize(q) == renderQuality()) return;
     Settings::instance().setValue(u"renderQuality"_s, renderQuality::normalize(q));
     emit displayChanged();
-}
-
-int SysConfig::clockMinutes() const
-{
-    const QTime t = QTime::currentTime();
-    return t.hour() * 60 + t.minute();
-}
-
-void SysConfig::setTimeOfDay(int minutes)
-{
-    minutes = minutes < 0 ? -1 : std::min(minutes, 24 * 60);
-    if (minutes == m_timeOfDay) return;
-    m_timeOfDay = minutes;
-    emit timeOfDayChanged();
 }
 
 void SysConfig::setAltitudeOffset(const QString &text)

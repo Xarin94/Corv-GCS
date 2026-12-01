@@ -102,7 +102,7 @@ void MountPreviewItem::paint(QPainter *g)
         g->setPen(pen);
         g->drawLine(P(a), P(b));
     };
-    QFont labelFont(u"sans-serif"_s);
+    QFont labelFont(u"IBM Plex Sans"_s);
     labelFont.setPixelSize(10);
     labelFont.setWeight(QFont::DemiBold);
     auto label = [&](const V3 &p, const QString &text, const QColor &color, double dx = 4, double dy = -4) {
@@ -200,14 +200,14 @@ void MountPreviewItem::paint(QPainter *g)
             }
         }
         std::sort(faces.begin(), faces.end(), [](const Face &p, const Face &q) { return p.z > q.z; });
-        for (const Face &f : faces) poly(f.pts, QColor(32, 210, 200, int(std::round(f.alpha * 255))), QColor(), 0);
+        for (const Face &f : faces) poly(f.pts, QColor(76, 154, 255, int(std::round(f.alpha * 255))), QColor(), 0);
         for (const auto &o : outline) {
             QPainterPath path;
             for (std::size_t i = 0; i < o.size(); ++i) {
                 if (i) path.lineTo(P(o[i]));
                 else path.moveTo(P(o[i]));
             }
-            g->strokePath(path, QPen(QColor(32, 210, 200, 191), 1));
+            g->strokePath(path, QPen(QColor(76, 154, 255, 191), 1));
         }
     }
 
@@ -235,10 +235,10 @@ void MountPreviewItem::paint(QPainter *g)
     g->drawEllipse(P(S), 3, 3);
 
     // Captions
-    QFont capFont(u"sans-serif"_s);
-    capFont.setPixelSize(10);
+    QFont capFont(u"IBM Plex Mono"_s);
+    capFont.setPixelSize(9);
     g->setFont(capFont);
-    g->setOpacity(0.8);
+    g->setOpacity(0.75);
     g->setPen(ink);
     g->drawText(QPointF(6, 13), u"sensor X Y Z (REP-103) · zone not to scale"_s);
     if (!m_caption.isEmpty()) g->drawText(QPointF(6, H - 7), m_caption);

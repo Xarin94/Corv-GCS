@@ -1,6 +1,6 @@
-// Main window, laid out as index.html: global header (60 px) and tab bar
-// (32 px) on top, the tab content, the GCS command bar (46 px) at the bottom,
-// the custom title bar appearing over the top 40 px under the mouse.
+// Main frameless application window: unified 52 px top bar, full-width 3D/workspace
+// viewport (FLIGHT DATA docks its telemetry rail on the right), and the solid 58 px
+// bottom bar: vehicle state & health on the left, commands and ARM on the right.
 import QtQuick
 import QtQuick.Controls.Basic
 import Corv.Ui
@@ -23,27 +23,31 @@ Window {
     HeaderBar {
         id: header
         objectName: "header"
+        window: win
         width: parent.width
+        z: 20
         fps: flightView.scene.fps
         satellite: !flightView.scene.schematic
-        sunlight: flightView.scene.sunlight
         horizonLock: flightView.hud.pitchLocked
         firstPerson: !flightView.scene.thirdPerson
         trajectory: flightView.scene.trajectory
         onToggleCamera: flightView.scene.thirdPerson = !flightView.scene.thirdPerson
         onToggleTrajectory: flightView.scene.trajectory = !flightView.scene.trajectory
         onToggleSatellite: flightView.scene.schematic = !flightView.scene.schematic
-        onToggleSunlight: flightView.scene.sunlight = !flightView.scene.sunlight
         onToggleHorizonLock: flightView.hud.pitchLocked = !flightView.hud.pitchLocked
-        onToggleTheme: flightView.scene.lightTheme = !flightView.scene.lightTheme
+        onToggleTheme: {
+            Theme.light = !Theme.light
+            flightView.scene.lightTheme = Theme.light
+        }
         onOpenUpdate: updateDialog.open = true
     }
 
     Item {
         id: content
-        y: 93
+        x: 0
+        y: Theme.chromeTop
         width: parent.width
-        height: parent.height - 93 - Theme.cmdBarH
+        height: parent.height - Theme.chromeTop - Theme.cmdBarH
 
         FlightDataView {
             id: flightView
@@ -71,24 +75,44 @@ Window {
         }
     }
 
+    // Solid full-width bottom bar: flight state, system health, commands, safety
     CommandBar {
         id: commandBar
-        anchors.bottom: parent.bottom
+        x: 0
+        y: parent.height - Theme.cmdBarH
         width: parent.width
-        // DISARM in the air is normally refused: the dialog says so when the vehicle looks airborne
+        height: Theme.cmdBarH
+        z: 20
+        onConfirmRequested: (action) => confirmSlider.show(action)
+        onEkfRequested: {
+            Ekf.enabled = !(header.currentTab === 0 && Ekf.enabled)
+            header.currentTab = 0
+        }
         onArmRequested: armDialog.show(Vehicle.armed, (Vehicle.homeSet && Vehicle.altRel > 2) || Vehicle.groundspeed > 1.5 || Vehicle.airspeed > 1.5,
                                        Vehicle.preArm === 1)
     }
-    // LOG REPLAY timeline: bottom-right, above the command bar, while a log is loaded
+
+    // Floating LOG REPLAY scrubber pod centred above the solid bottom bar
     ReplayTimeline {
         objectName: "replayTimeline"
         visible: Replay.loaded
-        anchors.right: parent.right
-        anchors.bottom: commandBar.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Theme.cmdBarH + 12
         z: 50
     }
 
-    // Full-window pages and the in-page dialogs, over everything but the title bar
+    // Slide-to-confirm for TAKEOFF and LAND, over the bar's command group
+    ConfirmSlider {
+        id: confirmSlider
+        objectName: "confirmSlider"
+        // right edge just inboard of the FLIGHT DATA cards, over the bar's command group
+        x: Math.max(12, parent.width - Theme.rightRailW - 24 - width)
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Theme.cmdBarH + 10
+        z: 60
+    }
+
     MissionLibrary {
         id: library
         anchors.fill: parent
@@ -125,9 +149,9 @@ Window {
         z: 100
     }
 
-    // Window edges: resize like a framed window
+    // Frameless window resize edges
     MouseArea { z: 101; anchors.right: parent.right; anchors.bottom: parent.bottom; width: 8; height: 8; cursorShape: Qt.SizeFDiagCursor; onPressed: win.startSystemResize(Qt.RightEdge | Qt.BottomEdge) }
-    MouseArea { z: 101; anchors.right: parent.right; y: 40; width: 3; height: parent.height - 48; cursorShape: Qt.SizeHorCursor; onPressed: win.startSystemResize(Qt.RightEdge) }
-    MouseArea { z: 101; anchors.left: parent.left; y: 40; width: 3; height: parent.height - 48; cursorShape: Qt.SizeHorCursor; onPressed: win.startSystemResize(Qt.LeftEdge) }
+    MouseArea { z: 101; anchors.right: parent.right; y: 36; width: 3; height: parent.height - 44; cursorShape: Qt.SizeHorCursor; onPressed: win.startSystemResize(Qt.RightEdge) }
+    MouseArea { z: 101; anchors.left: parent.left; y: 36; width: 3; height: parent.height - 44; cursorShape: Qt.SizeHorCursor; onPressed: win.startSystemResize(Qt.LeftEdge) }
     MouseArea { z: 101; anchors.bottom: parent.bottom; x: 8; width: parent.width - 16; height: 3; cursorShape: Qt.SizeVerCursor; onPressed: win.startSystemResize(Qt.BottomEdge) }
 }

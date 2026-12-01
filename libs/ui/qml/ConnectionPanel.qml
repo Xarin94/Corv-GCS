@@ -1,5 +1,4 @@
-// SETUP → CONNECTION (#subtab-connection, TabController.js): connection type,
-// the fields of that type, CONNECT / DISCONNECT. Settings are remembered.
+// SETUP → CONNECTION card: transport selector, endpoint parameters, and primary link actions.
 import QtQuick
 import QtQuick.Controls.Basic
 
@@ -11,7 +10,7 @@ SetupPanel {
         ["mavlink-serial", "MAVLink Serial"], ["mavlink-udp", "MAVLink UDP"], ["mavlink-tcp", "MAVLink TCP"],
         ["msp-serial", "MSP Serial (INAV / Betaflight)"], ["msp-tcp", "MSP TCP (INAV SITL)"]
     ]
-    // SYS CONFIG → FLIGHT STACK pre-sets the link; a live one is never touched
+
     function suggest() {
         if (Vehicle.connected) return
         const i = types.findIndex(t => t[0] === Plan.platformConnType)
@@ -25,47 +24,62 @@ SetupPanel {
     readonly property bool serial: type === "mavlink-serial" || type === "msp-serial"
     property var ports: []
 
-    component CfgCombo: DarkCombo {
-        width: 320
-        height: 29
+    component ConnCombo: DarkCombo {
+        width: 324
+        height: 30
         itemHeight: 26
+        font.pixelSize: 12
     }
-    component CfgInput: TextField {
-        width: 320
-        height: 29
-        leftPadding: 12
+    component ConnInput: TextField {
+        id: ci
+        width: 324
+        height: 30
+        leftPadding: 10
+        rightPadding: 10
         color: Theme.textMain
+        placeholderTextColor: Theme.textDim
+        selectionColor: Qt.rgba(76 / 255, 154 / 255, 1, 0.32)
+        selectedTextColor: Theme.textMain
+        selectByMouse: true
         font.family: Theme.fontData
-        font.pixelSize: Theme.fsMd
-        background: Rectangle { radius: 3; color: Theme.inputBg; border.color: Theme.borderInput; border.width: Theme.hairline }
+        font.pixelSize: 12
+        background: Rectangle {
+            radius: Theme.radiusSm
+            color: Theme.inputBg
+            border.color: ci.activeFocus ? Theme.borderAccentMid : (ci.hovered ? Theme.borderHover : Theme.borderInput)
+            border.width: Theme.hairline
+        }
     }
-    component GcsBtn: Rectangle {
+    component ConnBtn: Rectangle {
         id: gb
         property string text
         property bool connect: false
         signal clicked()
-        width: 320
-        height: 29
-        radius: 3
-        color: connect ? Qt.rgba(0, 180 / 255, 0, gm.containsMouse ? 0.3 : 0.2) : (gm.containsMouse ? Theme.gcsButtonHover : Theme.gcsButton)
+        width: 324
+        height: 32
+        radius: Theme.radiusSm
+        color: connect ? Qt.rgba(34 / 255, 197 / 255, 94 / 255, gm.containsMouse ? 0.24 : 0.15)
+                       : (gm.containsMouse ? Theme.gcsButtonHover : Theme.gcsButton)
         border.width: Theme.hairline
-        border.color: connect ? Theme.accentGreen : Theme.borderInput
+        border.color: connect ? (gm.containsMouse ? Theme.accentGreen : Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.55))
+                              : (gm.containsMouse ? Theme.borderHover : Theme.borderInput)
+        Behavior on color { ColorAnimation { duration: 120 } }
         Text {
             anchors.centerIn: parent
             text: Theme.tr(gb.text)
-            color: gb.connect ? Theme.accentGreen : Theme.textMain
+            color: gb.connect ? "#4ADE80" : Theme.textMain
             font.family: Theme.fontUi
-            font.pixelSize: Theme.fsMd
+            font.pixelSize: 12
             font.weight: Font.DemiBold
-            font.letterSpacing: 0.8
+            font.letterSpacing: 1
         }
-        MouseArea { id: gm; anchors.fill: parent; hoverEnabled: true; onClicked: gb.clicked() }
+        MouseArea { id: gm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: gb.clicked() }
     }
 
     Column {
-        spacing: 3
+        spacing: 5
         CfgLabel { text: qsTr("CONNECTION TYPE") }
-        CfgCombo {
+        ConnCombo {
             id: typeBox
             model: panel.types.map(t => t[1])
             currentIndex: Math.max(0, panel.types.findIndex(t => t[0] === Gcs.setting("conn-type", "mavlink-serial")))
@@ -75,26 +89,25 @@ SetupPanel {
             }
         }
         Text {
-            width: 320
+            width: 324
             wrapMode: Text.Wrap
             text: Vehicle.connected ? Plan.platformLabel + qsTr(" selected — disconnect to change the link.")
                                     : Plan.platformLabel + ": " + Theme.tr(Plan.platformConnLabel) + qsTr(" at ") + Plan.platformBaud
                                       + qsTr(" baud (pre-selected — change it if your setup differs).")
-            color: Theme.textDim
+            color: Theme.textMuted
             font.family: Theme.fontUi
-            font.pixelSize: Theme.fsSm
-            lineHeight: 1.3
-            topPadding: 3
+            font.pixelSize: 11
+            lineHeight: 1.35
+            topPadding: 2
         }
     }
 
-    // MSP is request / response: the poll rate is the telemetry rate
     Column {
         objectName: "mspProfile"
         visible: panel.type === "msp-serial" || panel.type === "msp-tcp"
-        spacing: 3
+        spacing: 5
         CfgLabel { text: qsTr("POLL RATE") }
-        CfgCombo {
+        ConnCombo {
             readonly property var profiles: ["normal", "slow"]
             model: [Theme.tr("Normal (USB / 115200)"), Theme.tr("Slow link (long-range radio)")]
             currentIndex: Math.max(0, profiles.indexOf(Gcs.setting("msp-profile", "normal")))
@@ -103,49 +116,48 @@ SetupPanel {
         }
     }
 
-    // Serial fields
     Column {
         visible: panel.serial
-        spacing: 3
+        spacing: 6
         CfgLabel { text: qsTr("SERIAL PORT") }
-        CfgCombo {
+        ConnCombo {
             id: portBox
             model: panel.ports.length ? panel.ports.map(p => p.label) : ["-- Scan ports --"]
         }
-        GcsBtn { text: "SCAN"; onClicked: panel.ports = Gcs.serialPorts() }
+        ConnBtn { text: "SCAN"; onClicked: panel.ports = Gcs.serialPorts() }
     }
     Column {
         visible: panel.serial
-        spacing: 3
+        spacing: 5
         CfgLabel { text: qsTr("BAUD RATE") }
-        CfgCombo {
+        ConnCombo {
             id: baudBox
             model: ["9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600"]
             currentIndex: panel.type === "msp-serial" ? 4 : 3
         }
     }
 
-    // Network fields
     Column {
         visible: panel.type === "mavlink-udp"
-        spacing: 3
+        spacing: 5
         CfgLabel { text: qsTr("UDP HOST") }
-        CfgInput { id: udpHost; text: Gcs.setting("udp-host", "127.0.0.1") }
-        CfgLabel { text: qsTr("UDP PORT"); topPadding: 7 }
-        CfgInput { id: udpPort; text: Gcs.setting("udp-port", "14550") }
+        ConnInput { id: udpHost; text: Gcs.setting("udp-host", "127.0.0.1") }
+        CfgLabel { text: qsTr("UDP PORT"); topPadding: 6 }
+        ConnInput { id: udpPort; text: Gcs.setting("udp-port", "14550") }
     }
     Column {
         visible: panel.type === "mavlink-tcp" || panel.type === "msp-tcp"
-        spacing: 3
+        spacing: 5
         CfgLabel { text: qsTr("TCP HOST") }
-        CfgInput { id: tcpHost; text: Gcs.setting("tcp-host", "127.0.0.1"); placeholderText: qsTr("Simulator IP (e.g. 192.168.x.x)") }
-        CfgLabel { text: qsTr("TCP PORT"); topPadding: 7 }
-        CfgInput { id: tcpPort; text: Gcs.setting("tcp-port", "5760") }
+        ConnInput { id: tcpHost; text: Gcs.setting("tcp-host", "127.0.0.1"); placeholderText: qsTr("Simulator IP (e.g. 192.168.x.x)") }
+        CfgLabel { text: qsTr("TCP PORT"); topPadding: 6 }
+        ConnInput { id: tcpPort; text: Gcs.setting("tcp-port", "5760") }
     }
 
     Column {
-        spacing: 0
-        GcsBtn {
+        topPadding: 4
+        spacing: 8
+        ConnBtn {
             text: Gcs.connectionState === "CONNECTING" ? "CONNECTING..." : "CONNECT"
             connect: true
             onClicked: {
@@ -162,16 +174,16 @@ SetupPanel {
                 }
             }
         }
-        GcsBtn { text: "DISCONNECT"; onClicked: Gcs.disconnectLink() }
+        ConnBtn { text: "DISCONNECT"; onClicked: Gcs.disconnectLink() }
         Text {
             visible: Gcs.lastError.length > 0
-            width: 320
-            topPadding: 6
+            width: 324
+            topPadding: 4
             wrapMode: Text.Wrap
             text: qsTr("Connection failed: ") + Gcs.lastError
             color: Theme.statusRed
             font.family: Theme.fontUi
-            font.pixelSize: Theme.fsSm
+            font.pixelSize: 11
         }
     }
 }

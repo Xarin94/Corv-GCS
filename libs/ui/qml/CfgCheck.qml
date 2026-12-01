@@ -1,5 +1,5 @@
-// .cfg-check: a 14 px checkbox (accent-color cyan as Chromium draws it on a
-// dark page) with a short label beside it, 11 px Rajdhani semibold.
+// Adaptive boolean control: renders a Tesla-style pill switch when paired with a label,
+// or a crisp 16 px rounded checkbox when used standalone inside compact data tables.
 import QtQuick
 
 Item {
@@ -10,42 +10,73 @@ Item {
     property string tip: ""
     signal toggled(bool checked)
 
-    implicitHeight: Math.max(26, label.implicitHeight)
-    implicitWidth: 22 + label.implicitWidth
+    readonly property bool hasLabel: text.length > 0
+    implicitHeight: hasLabel ? Math.max(26, label.implicitHeight) : 24
+    implicitWidth: hasLabel ? 40 + label.implicitWidth : 18
+    opacity: enabled ? 1 : 0.45
 
+    // Pill toggle switch (labelled setting rows)
     Rectangle {
-        id: box
-        width: 14; height: 14
+        id: pill
+        visible: c.hasLabel
+        width: 30; height: 16
+        radius: 8
         anchors.verticalCenter: parent.verticalCenter
-        radius: 2
-        color: c.checked ? "#75cffa" : Qt.rgba(1, 1, 1, 0.06)
-        border.color: c.checked ? "#75cffa" : "#8a96a0"
-        border.width: c.checked ? 0 : 1
-        SvgIcon {
-            anchors.centerIn: parent
+        color: c.checked ? Theme.accentBlue : Theme.bgControl
+        border.color: c.checked ? Theme.accentBlue : (mouse.containsMouse ? Theme.borderHover : Theme.borderInput)
+        border.width: 1
+        Behavior on color { ColorAnimation { duration: 130 } }
+
+        Rectangle {
             width: 12; height: 12
-            visible: c.checked
-            parts: [{ d: "M5 12.5l4.2 4.2L19 7", stroke: 3, cap: "round" }]
-            color: "#3b3b3b"
+            radius: 6
+            y: 2
+            x: c.checked ? 16 : 2
+            color: c.checked ? "#FFFFFF" : Theme.textMuted
+            Behavior on x { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
         }
     }
+
+    // Compact rounded checkbox (table cells without text)
+    Rectangle {
+        visible: !c.hasLabel
+        width: 16; height: 16
+        anchors.centerIn: parent
+        radius: 4
+        color: c.checked ? Theme.accentBlue : Theme.inputBg
+        border.color: c.checked ? Theme.accentBlue : (mouse.containsMouse ? Theme.borderHover : Theme.borderInput)
+        border.width: 1
+        SvgIcon {
+            anchors.centerIn: parent
+            width: 11; height: 11
+            visible: c.checked
+            parts: [{ d: "M5 12.5l4.2 4.2L19 7", stroke: 2.8, cap: "round" }]
+            color: "#FFFFFF"
+        }
+    }
+
     Text {
         id: label
-        x: 22
-        width: c.width - 22
+        visible: c.hasLabel
+        x: 38
+        width: Math.max(0, c.width - 38)
         anchors.verticalCenter: parent.verticalCenter
         text: Theme.tr(c.text)
         wrapMode: Text.Wrap
-        color: Theme.textMain
+        color: c.checked || mouse.containsMouse ? Theme.textMain : Theme.textMutedBright
         font.family: Theme.fontUi
-        font.pointSize: (c.fontSize) * 0.75
-        font.weight: Font.DemiBold
-        font.letterSpacing: 1
-        lineHeight: 1.3
+        font.pixelSize: Math.round(c.fontSize)
+        font.weight: Font.Medium
+        font.letterSpacing: 0.3
+        lineHeight: 1.25
     }
+
     MouseArea {
+        id: mouse
         anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
+        hoverEnabled: true
+        enabled: c.enabled
+        cursorShape: c.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
         onClicked: { c.checked = !c.checked; c.toggled(c.checked) }
     }
     HoverTip { text: c.tip }

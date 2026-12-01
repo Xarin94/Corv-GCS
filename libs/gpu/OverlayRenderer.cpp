@@ -340,7 +340,7 @@ void OverlayRenderer::prepare(const OverlayFrame &f, const QMatrix4x4 &viewProj,
         const QMatrix4x4 mvp = viewProj * f.model;
         std::memcpy(mu.mvp, mvp.constData(), sizeof(mu.mvp));
         std::memcpy(mu.model, f.model.constData(), sizeof(mu.model));
-        const QVector3D l = f.sunDir.normalized();
+        const QVector3D l = f.lightDir.normalized();
         mu.light[0] = l.x(); mu.light[1] = l.y(); mu.light[2] = l.z();
         mu.params[0] = 0.5f;
         mu.params[1] = 0.6f;

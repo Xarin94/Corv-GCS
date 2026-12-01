@@ -1,6 +1,5 @@
-// The loading screen (LoadingOverlay.js): up at start until the terrain around the
-// vehicle and the first satellite pass are there, never longer than a few seconds
-// past what the network gives; a click goes on without waiting.
+// Launch screen with official CORV Systems Raven & Tricolore emblem,
+// geometric wordmark, smooth progress bar, and Black/White theme support.
 import QtQuick
 import Corv.Ui
 
@@ -13,13 +12,13 @@ Rectangle {
     color: Theme.bg
     visible: opacity > 0
     opacity: p.done ? 0 : 1
-    Behavior on opacity { NumberAnimation { duration: 600; easing.type: Easing.InOutQuad } }
+    Behavior on opacity { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
 
     readonly property int minVisibleMs: 600
     readonly property int satelliteMaxMs: 20000
     readonly property int maxMs: 45000
-    readonly property int settleMs: 400        // idle this long: between two stages nothing is pending for a moment
-    readonly property int noTerrainMs: 3000    // no elevation data here: nothing to wait for
+    readonly property int settleMs: 400
+    readonly property int noTerrainMs: 3000
 
     QtObject {
         id: p
@@ -79,13 +78,24 @@ Rectangle {
     Timer { id: closing; interval: 250; onTriggered: p.done = true }
     MouseArea { anchors.fill: parent; enabled: !p.done; hoverEnabled: true; onClicked: p.done = true }
 
+    // Subtle radial ambient depth
+    Rectangle {
+        anchors.centerIn: parent
+        width: Math.min(parent.width, parent.height) * 0.75
+        height: width
+        radius: width / 2
+        color: Qt.rgba(Theme.accentBlue.r, Theme.accentBlue.g, Theme.accentBlue.b, 0.03)
+    }
+
     Column {
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: -0.05 * parent.height
-        spacing: 8
+        anchors.verticalCenterOffset: -0.03 * parent.height
+        spacing: 12
+
+        // Official CORV Raven & Tricolore emblem
         Image {
             anchors.horizontalCenter: parent.horizontalCenter
-            readonly property real side: Math.min(420, 0.42 * ov.height)
+            readonly property real side: Math.min(260, 0.30 * ov.height)
             width: side
             height: side
             source: "qrc:/icons/icon-512x512.png"
@@ -94,51 +104,75 @@ Rectangle {
             smooth: true
             mipmap: true
         }
-        Item { width: 1; height: 16 }
+
+        Item { width: 1; height: 6 }
+
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            component Title: Text {
-                font.family: Theme.fontUi
-                font.pixelSize: 48
+            spacing: 10
+            Text {
+                text: "CORV"
+                color: Theme.textMain
+                font.family: Theme.fontDisplay
+                font.pixelSize: 34
                 font.weight: Font.Bold
-                font.letterSpacing: 12
+                font.letterSpacing: 8
             }
-            Title { text: "CORV "; color: Theme.textMain }
-            Title { text: "SYSTEMS"; color: Theme.accentCyan }
+            Text {
+                text: "SYSTEMS"
+                color: Theme.accentBlue
+                font.family: Theme.fontDisplay
+                font.pixelSize: 34
+                font.weight: Font.Medium
+                font.letterSpacing: 8
+            }
         }
+
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: qsTr("GROUND CONTROL STATION")
             color: Theme.textDim
             font.family: Theme.fontUi
-            font.pixelSize: 14
-            font.letterSpacing: 6
+            font.pixelSize: 12
+            font.weight: Font.Medium
+            font.letterSpacing: 5
         }
-        Item { width: 1; height: 24 }
+
+        Item { width: 1; height: 20 }
+
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             width: 300
             height: 4
             radius: 2
-            color: Qt.rgba(1, 1, 1, 0.03)
-            border.color: Qt.rgba(0, 210 / 255, 1, 0.25)
+            color: Theme.bgTrack
+            border.color: Theme.borderInput
             border.width: 1
             Rectangle {
                 height: parent.height
                 radius: 2
                 width: parent.width * Math.max(0, Math.min(1, p.bar))
-                color: Theme.accentCyan
-                Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutQuad } }
+                color: Theme.accentBlue
+                Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
             }
         }
-        Text {
+
+        Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            topPadding: 6
-            text: p.text
-            color: Theme.textDim
-            font.family: Theme.fontData
-            font.pixelSize: 11
-            font.letterSpacing: 1
+            spacing: 10
+            Text {
+                text: p.text
+                color: Theme.textMuted
+                font.family: Theme.fontData
+                font.pixelSize: 11
+                font.letterSpacing: 0.8
+            }
+            Text {
+                text: Math.round(Math.max(0, Math.min(1, p.bar)) * 100) + "%"
+                color: Theme.textDim
+                font.family: Theme.fontData
+                font.pixelSize: 11
+            }
         }
     }
 }

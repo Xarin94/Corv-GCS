@@ -130,14 +130,14 @@ Flickable {
 
         SetupPanel {
             title: "RTK STREAM STATUS"
-            CfgRow { label: "STATUS"; CfgValue { text: Theme.tr(Rtk.streamStatus); color: Rtk.streaming ? "#00ff7f" : Theme.textMain } }
+            CfgRow { label: "STATUS"; CfgValue { text: Theme.tr(Rtk.streamStatus); color: Rtk.streaming ? Theme.accentGreen : Theme.textMain } }
             CfgRow { label: "SOURCE"; CfgValue { text: Theme.tr(Rtk.activeSource) } }
             CfgRow { label: "MSG RATE"; CfgValue { text: Rtk.msgPerSec + " msg/s" } }
             CfgRow { label: "TOTAL MSGS"; CfgValue { text: String(Rtk.msgCount) } }
             CfgRow { label: "BYTES RX"; CfgValue { text: Rtk.bytesText } }
             CfgRow { label: "GGA SENT"; CfgValue { text: Rtk.ggaSent } }
             CfgRow { label: "RECONNECTS"; CfgValue { text: Rtk.reconnects } }
-            Text { text: qsTr("RTCM MESSAGE TYPES"); color: Theme.accentCyan; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 2; topPadding: 8 }
+            Text { text: qsTr("RTCM MESSAGE TYPES"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1.5; topPadding: 8 }
             Column {
                 width: parent.width
                 Text {
@@ -151,7 +151,7 @@ Flickable {
                         required property var modelData
                         spacing: 8
                         leftPadding: 4
-                        Text { width: 40; text: parent.modelData.id; color: "#00d2ff"; font.family: Theme.fontData; font.pixelSize: 11 }
+                        Text { width: 40; text: parent.modelData.id; color: Theme.accentBlue; font.family: Theme.fontData; font.pixelSize: 11 }
                         Text { text: Theme.tr(parent.modelData.name); color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 11 }
                     }
                 }

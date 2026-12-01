@@ -150,7 +150,7 @@ std::optional<std::pair<double, double>> travelDeg(double maxDeg)
 
 constexpr double kGaugeStart = 135;   // lower-left, degrees clockwise from +x (canvas)
 constexpr double kGaugeSweep = 270;   // clockwise
-constexpr double kLineW = 4;          // arcs and ticks share one stroke weight
+constexpr double kLineW = 3.2;        // refined EIS stroke weight
 
 // Wing and rudder drawn as a symmetric NACA 00xx section: thick enough that
 // the round leading edge and the sharp trailing edge read at dial size, and

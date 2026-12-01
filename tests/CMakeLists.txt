@@ -47,3 +47,7 @@ target_compile_definitions(tst_celldb PRIVATE CORV_BUNDLE_DIR="${CMAKE_SOURCE_DI
 corv_test(tst_lidar corv_sensors)
 corv_test(tst_rossurface corv_sensors)
 corv_test(tst_video corv_video)
+# TextFocusGuard alone (libs/ui is a QML module): only Qt Quick around it
+corv_test(tst_textfocus Qt6::Quick Qt6::Qml)
+target_sources(tst_textfocus PRIVATE ${CMAKE_SOURCE_DIR}/libs/ui/TextFocusGuard.cpp ${CMAKE_SOURCE_DIR}/libs/ui/TextFocusGuard.h)
+target_include_directories(tst_textfocus PRIVATE ${CMAKE_SOURCE_DIR}/libs)

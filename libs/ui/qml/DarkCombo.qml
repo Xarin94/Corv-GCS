@@ -1,16 +1,13 @@
-// A ComboBox whose list is drawn by the interface, not by the style: the Basic
-// style takes the popup and item colours from the system palette, which on a
-// dark desktop theme gave black text on a black list. Same look as CfgSelect
-// (dark list, cyan hairline, cyan highlight); contentItem, indicator and
-// background can still be replaced by the user of the component.
+// Custom dark ComboBox with obsidian surface, subtle hover/focus borders,
+// and rounded popup selection rows independent of OS palette.
 import QtQuick
 import QtQuick.Controls.Basic
 
 ComboBox {
     id: cb
     property color textColor: Theme.textMain
-    property real itemHeight: 24
-    property real itemPixelSize: font.pixelSize > 0 ? font.pixelSize : 12
+    property real itemHeight: 26
+    property int itemPixelSize: font.pixelSize > 0 ? font.pixelSize : 12
     property string itemFamily: font.family
     property real popupMinWidth: 120
     property real popupMaxHeight: 360
@@ -20,7 +17,7 @@ ComboBox {
 
     contentItem: Text {
         leftPadding: 10
-        rightPadding: 20
+        rightPadding: 22
         text: Theme.tr(cb.displayText)
         font: cb.font
         color: cb.enabled ? cb.textColor : Theme.textDim
@@ -30,14 +27,15 @@ ComboBox {
     indicator: SvgIcon {
         x: cb.width - width - 8
         anchors.verticalCenter: parent.verticalCenter
-        width: 13; height: 13
-        parts: [{ d: "M5 9l7 7 7-7", stroke: 2.4, cap: "round" }]
-        color: cb.enabled ? cb.textColor : Theme.textDim
+        width: 12; height: 12
+        parts: [{ d: "M5 9l7 7 7-7", stroke: 2.1, cap: "round" }]
+        color: cb.enabled ? Theme.textMuted : Theme.textDim
     }
     background: Rectangle {
-        radius: 3
+        radius: Theme.radiusSm
         color: Theme.inputBg
-        border.color: cb.activeFocus ? Theme.borderAccentMid : Theme.borderInput
+        border.color: cb.activeFocus || cb.popup.visible ? Theme.borderAccentMid
+                    : cb.hovered && cb.enabled ? Theme.borderHover : Theme.borderInput
         border.width: Theme.hairline
     }
     delegate: ItemDelegate {
@@ -47,29 +45,29 @@ ComboBox {
         width: ListView.view ? ListView.view.width : cb.width
         height: cb.itemHeight
         highlighted: cb.highlightedIndex === index
-        // The Basic style pads an ItemDelegate by 12 px: in a 22 px row that left the
-        // text no height, and an eliding Text with no room draws nothing (the "black list")
         padding: 0
         topPadding: 0; bottomPadding: 0; leftPadding: 0; rightPadding: 0
         contentItem: Text {
-            leftPadding: 8
+            leftPadding: 10
+            rightPadding: 8
             text: Theme.tr(cb.textRole && opt.modelData !== null && typeof opt.modelData === "object" ? String(opt.modelData[cb.textRole]) : String(opt.modelData))
             font.family: cb.itemFamily
             font.pixelSize: cb.itemPixelSize
             font.weight: cb.currentIndex === opt.index ? Font.DemiBold : Font.Normal
-            color: cb.currentIndex === opt.index ? Theme.accentCyan : Theme.textMain
+            color: cb.currentIndex === opt.index ? Theme.accentBlue : Theme.textMain
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }
         background: Rectangle {
-            color: opt.highlighted ? Qt.rgba(0, 210 / 255, 1, 0.22) : (opt.hovered ? Qt.rgba(0, 210 / 255, 1, 0.12) : "transparent")
+            radius: Theme.radiusXs
+            color: opt.highlighted ? Theme.bgControlHover : (opt.hovered ? Theme.bgControl : "transparent")
         }
     }
     popup: Popup {
-        y: cb.height
+        y: cb.height + 2
         width: Math.max(cb.width, cb.popupMinWidth)
-        implicitHeight: Math.min(contentItem.implicitHeight + 2, cb.popupMaxHeight)
-        padding: 1
+        implicitHeight: Math.min(contentItem.implicitHeight + 6, cb.popupMaxHeight)
+        padding: 3
         contentItem: ListView {
             clip: true
             implicitHeight: contentHeight
@@ -79,10 +77,10 @@ ComboBox {
             ScrollIndicator.vertical: ScrollIndicator { }
         }
         background: Rectangle {
-            color: Qt.rgba(4 / 255, 8 / 255, 14 / 255, 0.98)
-            border.color: Theme.borderAccentMid
+            color: Theme.bgPopup
+            border.color: Theme.borderHover
             border.width: Theme.hairline
-            radius: 3
+            radius: Theme.radiusMd
         }
     }
 }

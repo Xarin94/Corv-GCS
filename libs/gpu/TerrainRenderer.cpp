@@ -34,7 +34,6 @@ QShader loadShader(const QString &name)
 struct Ubuf {
     float viewProj[16];
     float camPos[4];
-    float sunDir[4];
     float params[4];
     float extra[4];
     float zone[4];
@@ -599,7 +598,6 @@ void TerrainRenderer::prepare(const TerrainFrame &f, QRhiRenderPassDescriptor *r
     Ubuf ub{};
     std::memcpy(ub.viewProj, f.viewProj.constData(), sizeof(ub.viewProj));
     ub.camPos[0] = f.camPos.x(); ub.camPos[1] = f.camPos.y(); ub.camPos[2] = f.camPos.z(); ub.camPos[3] = f.fogDensity;
-    ub.sunDir[0] = f.sunDir.x(); ub.sunDir[1] = f.sunDir.y(); ub.sunDir[2] = f.sunDir.z(); ub.sunDir[3] = f.sunlight ? 1.f : 0.f;
     ub.extra[0] = f.triGrid; ub.extra[1] = f.triCenter.x(); ub.extra[2] = f.triCenter.z(); ub.extra[3] = f.lightTheme ? 1.f : 0.f;
     ub.params[1] = f.brightness;
     ub.params[2] = f.schematicRadius;

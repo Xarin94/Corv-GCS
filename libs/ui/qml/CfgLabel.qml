@@ -1,9 +1,9 @@
 import QtQuick
 
 Text {
-    color: Theme.textDim
+    color: Theme.textMuted
     font.family: Theme.fontUi
-    font.pixelSize: Theme.fsSm
-    font.weight: Font.DemiBold
-    font.letterSpacing: 1
+    font.pixelSize: 11
+    font.weight: Font.Medium
+    font.letterSpacing: 0.35
 }

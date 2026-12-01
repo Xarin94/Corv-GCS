@@ -1,6 +1,4 @@
-// EKF STATUS bar (#ekf-panel, EkfStatusPanel.js): the estimator's source and
-// flags, then three charts of the last 20 s sharing the height. Logic and
-// drawing in EkfController ("Ekf") and EkfChart.
+// EKF STATUS lateral drawer: estimator source & pill flags above three Bento telemetry chart cards.
 import QtQuick
 import QtQuick.Layouts
 import Corv.Ui
@@ -10,25 +8,27 @@ LeftBar {
     title: "EKF STATUS"
     window: "LAST 20 s"
 
-    // .ekf-flag: ✓ good, ✕ critical, ▲ warning, • info
     component Flag: Rectangle {
         property string label
         property string level
-        implicitWidth: ft.implicitWidth + 10
-        implicitHeight: ft.implicitHeight + 2
-        radius: 3
-        color: level === "critical" ? Qt.rgba(208 / 255, 59 / 255, 59 / 255, 0.15) : "transparent"
-        border.width: Theme.hairline + 0.3
-        border.color: level === "good" ? Qt.rgba(12 / 255, 163 / 255, 12 / 255, 0.7) : level === "warning" ? "#fab219"
-                    : level === "critical" ? "#d03b3b" : Qt.rgba(1, 1, 1, 0.12)
+        readonly property color c: level === "good" ? Theme.accentGreen : level === "warning" ? Theme.accentOrange
+                                 : level === "critical" ? Theme.statusRed : Theme.textMuted
+        implicitWidth: ft.implicitWidth + 12
+        implicitHeight: 20
+        radius: Theme.radiusXs
+        color: Qt.rgba(c.r, c.g, c.b, 0.10)
+        border.width: 1
+        border.color: Qt.rgba(c.r, c.g, c.b, 0.35)
         Text {
             id: ft
             anchors.centerIn: parent
-            textFormat: Text.StyledText
-            text: (parent.level === "good" ? "<font color=\"#0ca30c\">✓</font>" : parent.level === "critical" ? "✕" : parent.level === "warning" ? "▲" : "•")
-                  + " " + parent.label
-            color: parent.level === "warning" ? "#fab219" : parent.level === "critical" ? "#ff8a8a" : parent.level === "info" ? "#c3c2b7" : "#f0efec"
-            font.family: Theme.fontUi; font.pixelSize: Theme.fsXs; font.weight: Font.DemiBold; font.letterSpacing: 0.06 * Theme.fsXs
+            text: (parent.level === "good" ? "✓ " : parent.level === "critical" ? "✕ " : parent.level === "warning" ? "▲ " : "• ")
+                  + parent.label
+            color: parent.level === "good" ? Theme.textMutedBright : parent.c
+            font.family: Theme.fontUi
+            font.pixelSize: 10
+            font.weight: Font.DemiBold
+            font.letterSpacing: 0.5
         }
     }
 
@@ -36,9 +36,13 @@ LeftBar {
         Layout.fillWidth: true
         text: Theme.tr(Ekf.sourceText)
         elide: Text.ElideRight
-        color: "#c3c2b7"
-        font.family: Theme.fontUi; font.pixelSize: Theme.fsXs; font.weight: Font.DemiBold; font.letterSpacing: 0.12 * Theme.fsXs
+        color: Theme.textMuted
+        font.family: Theme.fontUi
+        font.pixelSize: 11
+        font.weight: Font.Medium
+        font.letterSpacing: 0.9
     }
+
     Flow {
         Layout.fillWidth: true
         spacing: 4
@@ -51,79 +55,88 @@ LeftBar {
 
     Repeater {
         model: 3
-        delegate: ColumnLayout {
-            id: card
+        delegate: Rectangle {
+            id: cardWrap
             required property int index
             readonly property var info: Ekf.cards[index] || ({ title: "", unit: "", chips: [], legend: [] })
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.preferredHeight: 1
-            spacing: 2
-            Rectangle { Layout.fillWidth: true; height: Theme.hairline; color: Qt.rgba(1, 1, 1, 0.10) }
-            // .ekf-card-head: the title, the chips on the right
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.topMargin: 3
-                spacing: 8
-                Text {
-                    text: Theme.tr(card.info.title)
-                    color: "#f0efec"
-                    font.family: Theme.fontUi; font.pixelSize: Theme.fsXs; font.weight: Font.Bold; font.letterSpacing: 0.12 * Theme.fsXs
-                }
-                Item { Layout.fillWidth: true }
-                Repeater {
-                    model: card.info.chips
-                    // .ekf-chip: the key dim, the value in the data face; ▲ and amber / red on a warning
-                    delegate: Row {
-                        required property var modelData
-                        readonly property string tone: modelData.status === "warning" ? "#fab219" : modelData.status === "critical" ? "#ff8a8a" : ""
-                        spacing: 3
-                        Text {
-                            text: (parent.tone ? "▲ " : "") + parent.modelData.k
-                            color: parent.tone || "#898781"
-                            font.family: Theme.fontUi; font.pixelSize: Theme.fsXs; font.letterSpacing: 0.06 * Theme.fsXs
-                        }
-                        Text {
-                            text: parent.modelData.v
-                            color: parent.tone || "#f0efec"
-                            font.family: Theme.fontData; font.pixelSize: Theme.fsXs
+            radius: Theme.radiusMd
+            color: Theme.bgElevated
+            border.color: Theme.borderSubtle
+            border.width: 1
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 10
+                spacing: 3
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Text {
+                        text: Theme.tr(cardWrap.info.title)
+                        color: Theme.textMain
+                        font.family: Theme.fontUi
+                        font.pixelSize: 11
+                        font.weight: Font.Bold
+                        font.letterSpacing: 1
+                    }
+                    Item { Layout.fillWidth: true }
+                    Repeater {
+                        model: cardWrap.info.chips
+                        delegate: Row {
+                            required property var modelData
+                            readonly property string tone: modelData.status === "warning" ? "#F59E0B" : modelData.status === "critical" ? "#F87171" : ""
+                            spacing: 4
+                            Text {
+                                text: (parent.tone ? "▲ " : "") + parent.modelData.k
+                                color: parent.tone || Theme.textDim
+                                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.5
+                            }
+                            Text {
+                                text: parent.modelData.v
+                                color: parent.tone || Theme.textMutedBright
+                                font.family: Theme.fontData; font.pixelSize: 10
+                            }
                         }
                     }
                 }
-            }
-            Text {
-                Layout.fillWidth: true
-                text: card.info.unit
-                elide: Text.ElideRight
-                color: "#898781"
-                font.family: Theme.fontUi; font.pixelSize: Theme.clamp(9, 0.6 * Theme.vw, 12); font.letterSpacing: 0.04 * 10
-            }
-            EkfChart {
-                card: card.index
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.minimumHeight: 60
-            }
-            Flow {
-                Layout.fillWidth: true
-                Layout.bottomMargin: 4
-                spacing: 12
-                Repeater {
-                    model: card.info.legend
-                    delegate: Row {
-                        required property var modelData
-                        spacing: 4
-                        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 10; height: 2; radius: 1; color: parent.modelData.color }
-                        Text {
-                            text: Theme.tr(parent.modelData.name)
-                            color: "#c3c2b7"
-                            font.family: Theme.fontUi; font.pixelSize: Theme.fsXs; font.weight: Font.DemiBold; font.letterSpacing: 0.06 * Theme.fsXs
-                        }
-                        Text {
-                            width: Math.max(implicitWidth, 3.5 * Theme.fsXs)
-                            text: Theme.tr(parent.modelData.value)
-                            color: "#f0efec"
-                            font.family: Theme.fontData; font.pixelSize: Theme.fsXs
+                Text {
+                    Layout.fillWidth: true
+                    text: cardWrap.info.unit
+                    elide: Text.ElideRight
+                    color: Theme.textDim
+                    font.family: Theme.fontUi
+                    font.pixelSize: 10
+                }
+                EkfChart {
+                    card: cardWrap.index
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: 54
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Repeater {
+                        model: cardWrap.info.legend
+                        delegate: Row {
+                            required property var modelData
+                            spacing: 4
+                            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 8; height: 2.5; radius: 1.25; color: parent.modelData.color }
+                            Text {
+                                text: Theme.tr(parent.modelData.name)
+                                color: Theme.textMuted
+                                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold
+                            }
+                            Text {
+                                width: Math.max(implicitWidth, 32)
+                                text: Theme.tr(parent.modelData.value)
+                                color: Theme.textMain
+                                font.family: Theme.fontData; font.pixelSize: 10
+                            }
                         }
                     }
                 }

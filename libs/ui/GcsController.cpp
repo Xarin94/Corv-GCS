@@ -393,24 +393,31 @@ void GcsController::takeoff(double altitude)
     });
 }
 
-void GcsController::askTakeoff()
+QVariantMap GcsController::prepareAction(const QString &action)
 {
     const auto s = m_hub->snapshot();
     const modes::Table t = modes::tableFor(s->vehicleType, s->connectionType);
-    if (t != modes::Table::Copter && t != modes::Table::Plane) {
-        DialogHub::toast(u"TAKEOFF: not for this vehicle"_s);
-        return;
+    const bool vtol = t == modes::Table::Plane && modes::isVtolType(s->vehicleType);
+    if (action == "takeoff"_L1) {
+        if (t != modes::Table::Copter && t != modes::Table::Plane) {
+            DialogHub::toast(u"TAKEOFF: not for this vehicle"_s);
+            return {{u"allowed"_s, false}};
+        }
+        const bool fixedWing = t == modes::Table::Plane && !vtol;
+        return {{u"allowed"_s, true},
+                {u"text"_s, fixedWing ? u"The vehicle goes to TAKEOFF, arms and starts its run at once."_s
+                                      : u"The vehicle goes to GUIDED, arms and climbs at once."_s}};
     }
-    const bool fixedWing = t == modes::Table::Plane && !modes::isVtolType(s->vehicleType);
-    DialogHub::prompt(fixedWing ? u"Take-off height above ground (m). The vehicle goes to TAKEOFF, arms and starts its run at once."_s
-                                : u"Take-off height above ground (m). The vehicle goes to GUIDED, arms and climbs at once."_s, u"10"_s,
-                      [this](bool ok, const QString &text) {
-                          if (!ok) return;
-                          bool number = false;
-                          const double alt = QString(text).trimmed().replace(','_L1, '.'_L1).toDouble(&number);
-                          if (number && alt > 0 && alt <= 1000) takeoff(alt);
-                          else DialogHub::toast(u"Take-off height not valid: "_s + text);
-                      });
+    // What LAND does on this vehicle (land())
+    QString text;
+    switch (t) {
+    case modes::Table::Plane:
+        text = vtol ? u"QLAND: lands where it is."_s : u"Starts the landing sequence of the mission (DO_LAND_START)."_s;
+        break;
+    case modes::Table::Sub: text = u"SURFACE: comes up to the surface."_s; break;
+    default: text = u"LAND: lands where it is."_s; break;
+    }
+    return {{u"allowed"_s, true}, {u"text"_s, text}};
 }
 
 void GcsController::land()

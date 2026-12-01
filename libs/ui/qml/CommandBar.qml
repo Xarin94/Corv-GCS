@@ -1,354 +1,542 @@
-// GCS command bar (#gcs-command-bar, CommandBarController.js): three zones.
-// Status: heartbeat, link state, signal, battery, GPS, flight time, target.
-// Control: flight mode, pre-arm dot, ARM / TAKEOFF / RTL / AUTO / FBWA or POSHOLD / LAND.
-// Info: mission speed with SET, distance home and mission progress.
-// As the window narrows the least needed readouts leave the bar one at a time.
+// Bottom VEHICLE STATE & COMMAND bar (solid, full width), read left to right as the operator's checklist:
+// 1. FLIGHT STATE: armed / disarmed and the flight timer
+// 2. SYSTEM HEALTH: LINK · GNSS · BATT · EKF chips, neutral when nominal, amber / red only when not
+// 3. COMMANDS: flight mode selector and the quick mode actions (TAKEOFF and LAND slide to confirm)
+// 4. MISSION SPEED: the DO_CHANGE_SPEED setter
+// 5. SAFETY: pre-arm readiness beside ARM / DISARM, isolated at the far right
+// Telemetry (speeds, altitudes, navigation, power, traffic) lives in the right rail of FLIGHT DATA.
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import Corv.Ui
 
 Rectangle {
     id: bar
     height: Theme.cmdBarH
-    color: Theme.glassToolbar
-    Rectangle { anchors.top: parent.top; width: parent.width; height: Theme.hairline; color: Theme.borderAccent }
+    color: Theme.bgBar
+    signal armRequested()
+    signal ekfRequested()
+    /// TAKEOFF / LAND: the slide-to-confirm panel (Main) sends them; RTL and the modes go at once
+    signal confirmRequested(string action)
 
     readonly property bool linked: Vehicle.connected
-    /// The state shown is a vehicle's: connected, or a log's in LOG REPLAY
-    readonly property bool hasState: Vehicle.connected || Vehicle.mode === "REPLAY"
-    readonly property bool hasGps: hasState && !Vehicle.gpsStale
-    readonly property bool canCommand: Vehicle.connected
-    readonly property bool lte: Vehicle.connectionType === "mavlink-lte"
-    property real flash: 0
-    /// ARM / DISARM pressed: Main.qml asks first, with the FORCE variant (ArmDialog)
-    signal armRequested()
-    Timer { interval: 500; running: true; repeat: true; onTriggered: bar.flash = 1 - bar.flash }
+    readonly property bool hasState: linked || Replay.loaded
+    readonly property bool canCommand: linked && !Replay.loaded
+    readonly property bool lte: Vehicle.linkType === "LTE"
+    readonly property bool hasGps: hasState && !(lte && Vehicle.gpsReceiver === 0)
+    readonly property bool compact: width < 1500     // chip details shortened, field labels hidden
+    readonly property bool tight: width < 1360       // chip details, pre-arm text and the type's quick mode hidden
+    // Airborne (as the ARM dialog judges it): TAKEOFF is offered only on the ground
+    readonly property bool airborne: hasState && Vehicle.armed
+        && ((Vehicle.homeSet && Vehicle.altRel > 2) || Vehicle.groundspeed > 1.5 || Vehicle.airspeed > 1.5)
 
-    component Section: Item {
-        default property alias content: row.data
-        property bool divider: true
-        implicitWidth: row.implicitWidth + 14
-        height: 33
-        Row {
-            id: row
-            x: 7
-            height: parent.height
-            spacing: 4
-        }
-        Rectangle {
-            visible: parent.divider
-            anchors.right: parent.right
-            width: Theme.hairline
-            height: parent.height
-            color: Theme.borderSubtle
-        }
+    property bool flash: true
+    Timer { interval: 550; repeat: true; running: bar.linked && Vehicle.preArm === 2; onTriggered: bar.flash = !bar.flash; onRunningChanged: if (!running) bar.flash = true }
+
+    // Hairline separating the workspace from the bar
+    Rectangle {
+        anchors.top: parent.top
+        width: parent.width
+        height: 1
+        color: Theme.borderTab
     }
-    component Val: Text {
-        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-        font.family: Theme.fontData
-        font.pixelSize: Theme.fsSm
-        font.letterSpacing: 0.04 * Theme.fsSm
-        color: Theme.textMain
+
+    component VDiv: Rectangle {
+        Layout.preferredWidth: 1
+        Layout.preferredHeight: 30
+        Layout.alignment: Qt.AlignVCenter
+        color: Theme.borderTab
     }
-    // Five bars, lit by the signal's level (updateSignalBars)
-    component SignalBars: Item {
-        id: sig
+
+    // Five-step signal meter (Vehicle.signalBars: 0..5, -1 without a reading)
+    component SignalBars: Row {
+        id: sb
         property int bars: -1
-        readonly property color tone: bars < 0 ? Theme.textDim : bars >= 4 ? Theme.accentGreen : bars >= 2 ? Theme.accentOrange : Theme.accentRed
-        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-        width: 22
-        height: 22
+        property color tone: Theme.textMutedBright
+        spacing: 2
         Repeater {
             model: 5
             delegate: Rectangle {
                 required property int index
-                readonly property bool on: index < sig.bars
-                x: (0.6 + 4.8 * index) * 22 / 24
-                width: 3.6 * 22 / 24
-                height: (4 + 4 * index) * 22 / 24
-                y: 22 * 22 / 24 - height
-                radius: 0.6
-                color: on ? sig.tone : Theme.textDim
-                opacity: on ? 1 : 0.3
-                Behavior on color { ColorAnimation { duration: 300 } }
-                Behavior on opacity { NumberAnimation { duration: 300 } }
+                anchors.bottom: parent.bottom
+                width: 3
+                height: 5 + index * 2.6
+                radius: 1
+                color: sb.bars > index ? sb.tone : Theme.bgTrack
             }
-        }
-    }
-    component Ico: SvgIcon {
-        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-        width: 22
-        height: 22
-        color: Theme.textDim
-    }
-
-    // ── Status zone ──
-    Row {
-        id: statusZone
-        x: 12
-        y: 7
-        Section {
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 8; height: 8; radius: 4
-                color: !bar.linked ? Theme.statusRed : Vehicle.heartbeatAlive ? Theme.accentGreen : (bar.flash ? Theme.accentOrange : "transparent")
-                HoverTip { text: "Heartbeat" }
-            }
-            Val {
-                text: bar.linked ? (Vehicle.heartbeatAlive ? Vehicle.linkType + " " + (Vehicle.linkKbps >= 100 ? Math.round(Vehicle.linkKbps) : Vehicle.linkKbps.toFixed(1)) + (Theme.winW > 1300 ? " kbps" : "k") : qsTr("NO HEARTBEAT")) : qsTr("DISCONNECTED")
-                color: bar.linked ? (Vehicle.heartbeatAlive ? Theme.accentGreen : Theme.accentOrange) : Theme.statusRed
-                font.pixelSize: Theme.fsXs
-                font.letterSpacing: 0.08 * Theme.fsXs
-            }
-            SignalBars { bars: bar.linked ? Vehicle.signalBars : -1 }
-            // The radio's RSSI (the LTE module reports its cell's on the same scale: dBm), or the link quality
-            Val {
-                text: !bar.linked ? "--" : Vehicle.rssi >= 0 ? (bar.lte ? Math.round(Vehicle.rssiDbm) + " dBm" : Vehicle.rssi)
-                                         : Vehicle.linkQuality > 0 ? Math.round(Vehicle.linkQuality) + "%" : "--"
-            }
-            Val { visible: bar.linked && Vehicle.rssi >= 0 && Vehicle.remRssi >= 0; text: "R:" + Vehicle.remRssi; color: Theme.textDim }
-        }
-        Section {
-            Ico { parts: Icons.battery; color: Vehicle.batteryRemaining < 0 ? Theme.textDim : Vehicle.batteryRemaining < 20 ? Theme.statusRed : Vehicle.batteryRemaining < 40 ? Theme.accentOrange : Theme.accentGreen }
-            Val { text: Vehicle.batteryVoltage.toFixed(1) + "V" }
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 45; height: 10; radius: 2
-                color: Qt.rgba(1, 1, 1, 0.08)
-                border.color: Qt.rgba(1, 1, 1, 0.15)
-                border.width: Theme.hairline
-                Rectangle {
-                    x: 1; y: 1
-                    height: parent.height - 2
-                    width: Vehicle.batteryRemaining > 0 ? (parent.width - 2) * Vehicle.batteryRemaining / 100 : 0
-                    radius: 1
-                    color: Vehicle.batteryRemaining < 20 ? Theme.statusRed : Vehicle.batteryRemaining < 40 ? Theme.accentOrange : Theme.accentGreen
-                }
-            }
-            Val { text: Vehicle.batteryRemaining >= 0 ? Vehicle.batteryRemaining + "%" : "--%" }
-        }
-        Section {
-            // RTK fixed green, RTK float yellow, 3D / DGPS cyan, less red
-            readonly property color fixColor: !bar.hasGps || Vehicle.gpsFix < 3 ? "#ff3333" : Vehicle.gpsFix === 6 ? "#00ff7f" : Vehicle.gpsFix === 5 ? "#ffcc00" : "#00d2ff"
-            id: gpsSection
-            Ico { parts: Icons.gps; color: bar.hasGps ? gpsSection.fixColor : Theme.textDim }
-            Val { text: Theme.tr(!bar.hasGps ? "No GPS" : Vehicle.gpsFixName); color: gpsSection.fixColor }
-            // The values come from the second receiver (GPS2_RAW): the first reports nothing better
-            Val { visible: bar.hasGps && Vehicle.gpsReceiver === 2; text: "GPS2"; color: Theme.textDim }
-            Val { text: (bar.hasGps ? Vehicle.gpsNumSat : 0) + qsTr(" sat"); color: Theme.textDim }
-            Val { visible: bar.hasGps && Vehicle.gpsHdop < 99 && Theme.winW > 1400; text: "HDOP " + Vehicle.gpsHdop.toFixed(1); color: Theme.textDim }
-        }
-        Section {
-            divider: Target.active
-            Ico { parts: Icons.clock }
-            Val {
-                text: Vehicle.flightTime.substring(3)
-                color: Vehicle.armed ? Theme.accentCyan : Theme.textDim
-                font.pixelSize: Theme.fsXs
-                font.letterSpacing: 0.08 * Theme.fsXs
-            }
-        }
-        // Target (GCS OPTIONS): the way to it from the nose, and how far
-        Section {
-            objectName: "cmdTarget"
-            divider: false
-            visible: Target.active
-            SvgIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                width: 20
-                height: 20
-                parts: [{ d: "M12 2 L18 18 L12 14 L6 18 Z", fill: true }]
-                color: "#ff4444"
-                rotation: Target.relativeBearing
-            }
-            Val { text: Target.distance >= 1000 ? (Target.distance / 1000).toFixed(1) + " km" : Math.round(Target.distance) + " m" }
         }
     }
 
-    // ── Control zone ──
-    Item {
-        id: controlZone
-        x: statusZone.x + statusZone.width + 10
-        width: infoZone.x - 10 - x
-        height: parent.height
-        Rectangle { width: Theme.hairline; height: parent.height; color: Theme.borderAccentMid }
-        Rectangle { anchors.right: parent.right; width: Theme.hairline; height: parent.height; color: Theme.borderAccentMid }
+    // One health indicator: a glyph, a small title, the value and its detail. Neutral when nominal
+    // (dark cockpit), tinted amber (caution) or red (warning) only when it needs the operator.
+    component StatusChip: Rectangle {
+        id: chip
+        property string title
+        property string value
+        property string detail
+        property string shortDetail: detail
+        property int level: 0               // -1 no data, 0 nominal, 1 caution, 2 warning
+        property string tip
+        property bool clickable: false
+        default property alias lead: leadBox.data
+        signal clicked()
+
+        readonly property color tone: level < 0 ? Theme.textDim : Theme.levelColor(level)
+        readonly property color glyphTone: level < 0 ? Theme.textDim : level === 0 ? Theme.textMutedBright : tone
+        readonly property string shownDetail: bar.tight ? "" : bar.compact ? shortDetail : detail
+
+        implicitWidth: chipRow.implicitWidth + 18
+        implicitHeight: 40
+        radius: Theme.radiusSm
+        color: level >= 1 ? Qt.rgba(tone.r, tone.g, tone.b, 0.13)
+             : (chipHover.hovered && clickable ? Theme.hoverWash : "transparent")
+        border.width: 1
+        border.color: level >= 1 ? Qt.rgba(tone.r, tone.g, tone.b, 0.55)
+                    : (chipHover.hovered && clickable ? Theme.borderInput : "transparent")
+        Behavior on color { ColorAnimation { duration: 160 } }
 
         Row {
-            x: 8
-            y: 7
-            height: 33
-            spacing: 0
-            Section {
-                DarkCombo {
-                    id: modeBox
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 102
-                    height: 22
-                    enabled: bar.canCommand
-                    HoverTip { text: "Flight mode" }
-                    model: bar.canCommand ? Vehicle.availableModes : []
-                    displayText: bar.hasState ? Vehicle.flightMode : "--"
-                    onActivated: (i) => Gcs.setMode(model[i])
+            id: chipRow
+            x: 9
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
+            Item {
+                id: leadBox
+                anchors.verticalCenter: parent.verticalCenter
+                width: childrenRect.width
+                height: childrenRect.height
+            }
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 1
+                Text {
+                    text: Theme.tr(chip.title)
+                    color: chip.level >= 1 ? chip.tone : Theme.textMuted
                     font.family: Theme.fontUi
-                    font.pixelSize: Theme.fsSm
+                    font.pixelSize: 10
                     font.weight: Font.Bold
-                    itemHeight: 22
-                    popupMinWidth: 130
-                    popupMaxHeight: 420
-                    contentItem: Text {
-                        leftPadding: 8
+                    font.letterSpacing: 1.0
+                }
+                Row {
+                    spacing: 6
+                    Text {
+                        id: chipVal
+                        text: Theme.tr(chip.value)
+                        color: chip.level < 0 ? Theme.textMuted : chip.level === 0 ? Theme.textMain : chip.tone
+                        font.family: Theme.fontData
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                        font.features: { "tnum": 1 }
+                    }
+                    Text {
+                        visible: chip.shownDetail.length > 0
+                        anchors.baseline: chipVal.baseline
+                        text: chip.shownDetail
+                        color: Theme.textDim
+                        font.family: Theme.fontData
+                        font.pixelSize: 11
+                        font.features: { "tnum": 1 }
+                    }
+                }
+            }
+        }
+        HoverHandler { id: chipHover; cursorShape: chip.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor }
+        TapHandler { enabled: chip.clickable; onTapped: chip.clicked() }
+        HoverTip { text: chip.tip }
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.topMargin: 1
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
+        spacing: bar.tight ? 4 : bar.compact ? 6 : 10
+
+        // ── 1. FLIGHT STATE: armed / disarmed and the flight timer ──
+        Column {
+            Layout.alignment: Qt.AlignVCenter
+            spacing: 4
+            Rectangle {
+                id: stateBadge
+                objectName: "cmdArmState"
+                readonly property bool live: bar.hasState && Vehicle.armed
+                width: Math.max(bar.tight ? 70 : 78, stateTxt.implicitWidth + 16)
+                height: 20
+                radius: Theme.radiusPill
+                // ARMED: inverse fill, the strongest mark short of an alert colour; DISARMED: a quiet outline
+                color: live ? Theme.textMain : Vehicle.demo ? Qt.rgba(Theme.accentBlue.r, Theme.accentBlue.g, Theme.accentBlue.b, 0.14) : "transparent"
+                border.width: live ? 0 : 1
+                border.color: Vehicle.demo ? Qt.rgba(Theme.accentBlue.r, Theme.accentBlue.g, Theme.accentBlue.b, 0.5) : Theme.borderInput
+                Text {
+                    id: stateTxt
+                    anchors.centerIn: parent
+                    text: Theme.tr(stateBadge.live ? "ARMED" : Vehicle.demo ? "DEMO" : "DISARMED")
+                    color: stateBadge.live ? Theme.bgBar : Vehicle.demo ? Theme.accentBlue : Theme.textMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: 10
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1.1
+                }
+                HoverTip { text: "Arming state (ARM / DISARM at the far right)" }
+            }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 5
+                SvgIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 11; height: 11
+                    parts: Icons.clock
+                    color: Theme.textDim
+                }
+                Text {
+                    objectName: "cmdFlightTime"
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Vehicle.flightTime.startsWith("00:") ? Vehicle.flightTime.substring(3) : Vehicle.flightTime
+                    color: Vehicle.armed ? Theme.textMain : Theme.textMuted
+                    font.family: Theme.fontData
+                    font.pixelSize: 11
+                    font.features: { "tnum": 1 }
+                    HoverTip { text: "Flight time (runs while armed)" }
+                }
+            }
+        }
+
+        VDiv {}
+
+        // ── 2. SYSTEM HEALTH: link · GNSS · battery · navigation filter ──
+        Row {
+            Layout.alignment: Qt.AlignVCenter
+            spacing: 2
+
+            StatusChip {
+                id: linkChip
+                objectName: "chipLink"
+                readonly property bool hb: bar.linked && Vehicle.heartbeatAlive
+                readonly property int bars: bar.linked ? Vehicle.signalBars : -1
+                title: "LINK"
+                value: !bar.linked ? "OFFLINE"
+                     : !hb ? "NO HEARTBEAT"
+                     : Vehicle.rssi >= 0 ? (bar.lte ? Math.round(Vehicle.rssiDbm) + " dBm" : "RSSI " + Vehicle.rssi + (Vehicle.remRssi >= 0 ? "/" + Vehicle.remRssi : ""))
+                     : Vehicle.linkQuality > 0 ? "LQ " + Math.round(Vehicle.linkQuality) + "%"
+                     : Vehicle.linkType
+                detail: hb ? Vehicle.linkType + " " + (Vehicle.linkKbps >= 100 ? Math.round(Vehicle.linkKbps) : Vehicle.linkKbps.toFixed(1)) + " kbps" : ""
+                shortDetail: hb ? Vehicle.linkType : ""
+                level: !bar.linked ? -1 : !hb ? 2 : bars >= 0 && bars <= 1 ? 2 : bars === 2 ? 1 : 0
+                tip: "Telemetry link: signal (RSSI / remote RSSI, or link quality), link type and data rate"
+                SignalBars { bars: linkChip.bars; tone: linkChip.glyphTone }
+            }
+
+            StatusChip {
+                id: gnssChip
+                objectName: "chipGnss"
+                readonly property bool fresh: bar.hasGps && !Vehicle.gpsStale
+                title: Vehicle.gpsReceiver === 2 ? "GNSS 2" : "GNSS"
+                value: !bar.hasState ? "--" : !fresh ? "NO GPS" : Theme.tr(Vehicle.gpsFixName).toUpperCase()
+                detail: fresh ? Vehicle.gpsNumSat + " sat · HDOP " + (Vehicle.gpsHdop < 99 ? Vehicle.gpsHdop.toFixed(1) : "--") : ""
+                shortDetail: fresh ? Vehicle.gpsNumSat + " sat" : ""
+                level: !bar.hasState || (bar.lte && Vehicle.gpsReceiver === 0) ? -1
+                     : !fresh || Vehicle.gpsFix < 3 ? 2
+                     : Vehicle.gpsHdop > 2 ? 1 : 0
+                tip: "Satellite positioning: fix type, satellites in use and HDOP (above 2.0 is a caution)"
+                SvgIcon { width: 16; height: 16; parts: Icons.gps; color: gnssChip.glyphTone }
+            }
+
+            StatusChip {
+                id: battChip
+                objectName: "chipBatt"
+                title: BatteryState.cells > 0 ? "BATT " + BatteryState.cells + "S" : "BATT"
+                value: !bar.hasState ? "--"
+                     : BatteryState.pct >= 0 ? BatteryState.pct + "%"
+                     : Vehicle.batteryVoltage > 0 ? Vehicle.batteryVoltage.toFixed(1) + " V" : "--"
+                readonly property string volts: Vehicle.batteryVoltage > 0 ? Vehicle.batteryVoltage.toFixed(1) + " V" : ""
+                detail: !bar.hasState ? ""
+                      : (BatteryState.pct >= 0 ? volts : "") + (Vehicle.batteryCurrent > 0 ? (BatteryState.pct >= 0 && volts ? " · " : "") + Vehicle.batteryCurrent.toFixed(1) + " A" : "")
+                shortDetail: bar.hasState && BatteryState.pct >= 0 ? volts : ""
+                level: !bar.hasState || !BatteryState.known ? -1 : BatteryState.level
+                tip: qsTr("Battery: charge, pack voltage and current%1. WARN %2 · CRIT %3 (GCS OPTIONS → BATTERY THRESHOLDS)")
+                         .arg(BatteryState.vCell > 0 ? " · " + BatteryState.vCell.toFixed(2) + " V/cell" : "")
+                         .arg(BatteryState.thresholdText(SysConfig.batWarnV)).arg(BatteryState.thresholdText(SysConfig.batCritV))
+                // Mini pack gauge
+                Item {
+                    width: 20; height: 11
+                    Rectangle {
+                        width: 18; height: 11
+                        radius: 2
+                        color: "transparent"
+                        border.width: 1.2
+                        border.color: battChip.glyphTone
+                        Rectangle {
+                            x: 2; y: 2
+                            height: parent.height - 4
+                            width: BatteryState.pct >= 0 ? Math.max(1, (parent.width - 4) * Math.min(100, BatteryState.pct) / 100) : 0
+                            radius: 1
+                            color: battChip.glyphTone
+                        }
+                    }
+                    Rectangle { x: 18.5; y: 3.5; width: 1.5; height: 4; radius: 0.5; color: battChip.glyphTone }
+                }
+            }
+
+            StatusChip {
+                id: ekfChip
+                objectName: "chipEkf"
+                readonly property real v: Vehicle.ekfVariance
+                readonly property bool known: bar.linked && !isNaN(v)
+                title: "EKF"
+                value: !known ? "--" : v > 0.8 ? "BAD" : v > 0.5 ? "HIGH" : "OK"
+                detail: known ? v.toFixed(2) : ""
+                shortDetail: ""
+                level: !known ? -1 : v > 0.8 ? 2 : v > 0.5 ? 1 : 0
+                clickable: true
+                tip: "Navigation filter: the largest EKF variance (0.5 caution, 0.8 warning). Click for EKF STATUS"
+                onClicked: bar.ekfRequested()
+                SvgIcon { width: 16; height: 16; parts: Annunciators.glyph("ekf"); color: ekfChip.glyphTone }
+            }
+        }
+
+        Item { Layout.fillWidth: true; Layout.minimumWidth: 4 }
+
+        // ── 3. COMMANDS: flight mode selector and quick mode actions ──
+        // Right-anchored so RTL and LAND keep their place when TAKEOFF comes and goes.
+        Row {
+            Layout.alignment: Qt.AlignVCenter
+            spacing: bar.tight ? 4 : 6
+
+            DarkCombo {
+                id: modeBox
+                objectName: "cmdMode"
+                width: bar.tight ? 104 : bar.compact ? 116 : 136
+                height: 36
+                enabled: bar.canCommand
+                HoverTip { text: "Flight mode" }
+                model: bar.canCommand ? Vehicle.availableModes : []
+                displayText: bar.hasState ? Vehicle.flightMode : "--"
+                onActivated: (i) => Gcs.setMode(model[i])
+                font.family: Theme.fontUi
+                font.pixelSize: 13
+                font.weight: Font.Bold
+                itemHeight: 26
+                popupMinWidth: Math.max(width, 160)
+                popupMaxHeight: 420
+                contentItem: Row {
+                    leftPadding: 10
+                    spacing: 7
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 7; height: 7; radius: 3.5
+                        color: bar.hasState ? Theme.modeColor(Vehicle.modeClass) : Theme.textDim
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: modeBox.width - 38
                         text: Theme.tr(modeBox.displayText)
                         font: modeBox.font
-                        color: Theme.modeColor(Vehicle.modeClass)
+                        color: bar.hasState ? Theme.textMain : Theme.textMuted
                         verticalAlignment: Text.AlignVCenter
                         elide: Text.ElideRight
                     }
-                    indicator: SvgIcon {
-                        x: modeBox.width - width - 6
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 12; height: 12
-                        parts: [{ d: "M5 9l7 7 7-7", stroke: 2.4, cap: "round" }]
-                        color: Theme.modeColor(Vehicle.modeClass)
-                    }
-                    background: Rectangle {
-                        radius: 3
-                        color: Theme.cmdSelect
-                        border.width: Theme.hairline
-                        border.color: Qt.rgba(Theme.modeColor(Vehicle.modeClass).r, Theme.modeColor(Vehicle.modeClass).g, Theme.modeColor(Vehicle.modeClass).b, 0.4)
-                    }
+                }
+                indicator: SvgIcon {
+                    x: modeBox.width - width - 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 11; height: 11
+                    parts: [{ d: "M5 9l7 7 7-7", stroke: 2.2, cap: "round" }]
+                    color: Theme.textMuted
+                }
+                background: Rectangle {
+                    radius: Theme.radiusSm
+                    color: Theme.cmdSelect
+                    border.width: 1
+                    border.color: bar.hasState ? Qt.rgba(Theme.modeColor(Vehicle.modeClass).r, Theme.modeColor(Vehicle.modeClass).g, Theme.modeColor(Vehicle.modeClass).b, 0.45) : Theme.borderInput
                 }
             }
-            Section {
-                divider: false
-                Rectangle {
+
+            CmdButton {
+                objectName: "cmdTakeoff"
+                visible: !bar.airborne
+                implicitHeight: 36
+                enabled: bar.canCommand
+                text: "TAKEOFF"
+                tooltip: "Takeoff: slide to confirm"
+                onClicked: bar.confirmRequested("takeoff")
+            }
+            CmdButton {
+                implicitHeight: 36
+                enabled: bar.canCommand
+                text: "AUTO"
+                accent: Theme.accentGreen
+                tooltip: "Start AUTO mission"
+                onClicked: Gcs.setMode("AUTO")
+            }
+            CmdButton {
+                objectName: "cmdFbwa"
+                visible: bar.canCommand && !bar.tight && Vehicle.vehicleTypeName === "Plane"
+                implicitHeight: 36
+                text: "FBWA"
+                accent: Theme.accentBlue
+                tooltip: "Fly By Wire A"
+                onClicked: Gcs.setMode("FBWA")
+            }
+            CmdButton {
+                objectName: "cmdPoshold"
+                visible: bar.canCommand && !bar.tight && Vehicle.vehicleTypeName === "Copter"
+                implicitHeight: 36
+                text: "POSHOLD"
+                accent: Theme.accentBlue
+                tooltip: "Position Hold"
+                onClicked: Gcs.setMode("POSHOLD")
+            }
+            CmdButton {
+                implicitHeight: 36
+                enabled: bar.canCommand
+                text: "RTL"
+                accent: Theme.accentOrange
+                tooltip: "Return to Launch"
+                onClicked: Gcs.returnToLaunch()
+            }
+            CmdButton {
+                implicitHeight: 36
+                enabled: bar.canCommand
+                text: "LAND"
+                accent: Theme.statusRed
+                tooltip: "Land: slide to confirm"
+                onClicked: bar.confirmRequested("land")
+            }
+        }
+
+        VDiv {}
+
+        // ── 4. MISSION SPEED ──
+        Row {
+            id: actGrp
+            Layout.alignment: Qt.AlignVCenter
+            spacing: 5
+
+            function sendSpeed() {
+                const v = parseFloat(speed.text)
+                if (!bar.canCommand || !(v > 0)) return
+                Gcs.setMissionSpeed(v)
+                speedSent.restart()
+            }
+            Timer { id: speedSent; interval: 1500 }
+
+            Text {
+                visible: !bar.compact
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("SPD")
+                color: Theme.textMuted
+                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.0
+            }
+            TextField {
+                id: speed
+                anchors.verticalCenter: parent.verticalCenter
+                width: bar.tight ? 42 : 48
+                height: 36
+                text: "10"
+                enabled: bar.canCommand
+                opacity: enabled ? 1 : 0.45
+                selectByMouse: true
+                padding: 0
+                horizontalAlignment: TextInput.AlignHCenter
+                verticalAlignment: TextInput.AlignVCenter
+                color: Theme.textMain
+                font.family: Theme.fontData
+                font.pixelSize: 13
+                validator: DoubleValidator { bottom: 0.5; top: 100; decimals: 1 }
+                onAccepted: actGrp.sendSpeed()
+                HoverHandler { id: spdHover }
+                ToolTip.visible: spdHover.hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Target cruise / ground speed (m/s)")
+                background: Rectangle {
+                    radius: Theme.radiusSm
+                    color: Theme.inputBg
+                    border.width: 1
+                    border.color: speed.activeFocus ? Theme.borderAccentMid : Theme.borderInput
+                }
+            }
+            Text {
+                visible: !bar.compact
+                anchors.verticalCenter: parent.verticalCenter
+                text: "m/s"
+                color: Theme.textDim
+                font.family: Theme.fontData; font.pixelSize: 11
+            }
+            CmdButton {
+                implicitHeight: 36
+                minWidth: bar.tight ? 40 : 46
+                enabled: bar.canCommand
+                text: speedSent.running ? "OK" : "SET"
+                accent: speedSent.running ? Theme.accentGreen : "white"
+                tooltip: "Send DO_CHANGE_SPEED"
+                onClicked: actGrp.sendSpeed()
+            }
+        }
+
+        VDiv {}
+
+        // ── 5. SAFETY: pre-arm readiness + ARM / DISARM ──
+        Rectangle {
+            Layout.alignment: Qt.AlignVCenter
+            implicitWidth: safetyRow.implicitWidth + 8
+            implicitHeight: 44
+            radius: Theme.radiusMd
+            color: Theme.bgRecessed
+            border.color: Theme.borderSubtle
+            border.width: 1
+
+            Row {
+                id: safetyRow
+                x: 4
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+
+                Item {
+                    objectName: "cmdPreArm"
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 7; height: 7; radius: 3.5
-                    color: !bar.linked || Vehicle.preArm === 0 ? Theme.textDim : Vehicle.preArm === 1 ? Theme.accentGreen : Theme.accentRed
-                    opacity: bar.linked && Vehicle.preArm === 2 && bar.flash ? 0.4 : 1
-                    Behavior on opacity { NumberAnimation { duration: 400 } }
+                    readonly property int st: bar.linked ? Vehicle.preArm : 0
+                    readonly property color tone: st === 1 ? Theme.accentGreen : st === 2 ? Theme.statusRed : Theme.textDim
+                    width: preArmRow.implicitWidth + 12
+                    height: 36
+                    Row {
+                        id: preArmRow
+                        anchors.centerIn: parent
+                        spacing: 6
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 7; height: 7; radius: 3.5
+                            color: parent.parent.tone
+                            opacity: parent.parent.st === 2 && !bar.flash ? 0.3 : 1
+                        }
+                        Text {
+                            visible: !bar.tight
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: parent.parent.st === 0 ? "PRE-ARM" : parent.parent.st === 1 ? "READY" : "CHECK"
+                            color: parent.parent.st === 0 ? Theme.textDim : parent.parent.tone
+                            font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 0.9
+                        }
+                    }
                     HoverTip {
-                        text: !bar.linked || Vehicle.preArm === 0 ? "Pre-arm: Unknown" : Vehicle.preArm === 1 ? "Pre-arm: OK"
+                        text: parent.st === 0 ? "Pre-arm: Unknown" : parent.st === 1 ? "Pre-arm: OK"
                               : Vehicle.preArmText.length > 0 ? Vehicle.preArmText : "Pre-arm: Check failed"
                     }
                 }
-                Item { width: 4; height: 1 }
-                CmdButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Vehicle.armed ? "DISARM" : "ARM"
-                    accent: Vehicle.armed ? Theme.accentRed : Theme.accentGreen
-                    bold: true
-                    tooltip: Vehicle.armed ? "DISARM the vehicle (currently ARMED)" : "ARM the vehicle (currently DISARMED)"
-                    onClicked: if (bar.canCommand) bar.armRequested()
-                }
-                CmdButton { anchors.verticalCenter: parent.verticalCenter; text: "TAKEOFF"; tooltip: "Takeoff"; onClicked: if (bar.canCommand) Gcs.askTakeoff() }
-                CmdButton { anchors.verticalCenter: parent.verticalCenter; text: "RTL"; accent: Theme.accentActive; tooltip: "Return to Launch"; onClicked: if (bar.canCommand) Gcs.returnToLaunch() }
-                CmdButton { anchors.verticalCenter: parent.verticalCenter; text: "AUTO"; accent: Theme.accentGreen; tooltip: "Start AUTO mission"; onClicked: if (bar.canCommand) Gcs.setMode("AUTO") }
-                CmdButton { objectName: "cmdFbwa"; visible: bar.canCommand && Vehicle.vehicleTypeName === "Plane"; anchors.verticalCenter: parent.verticalCenter; text: "FBWA"; tooltip: "Fly By Wire A"; onClicked: if (bar.canCommand) Gcs.setMode("FBWA") }
-                CmdButton { objectName: "cmdPoshold"; visible: bar.canCommand && Vehicle.vehicleTypeName === "Copter"; anchors.verticalCenter: parent.verticalCenter; text: "POSHOLD"; tooltip: "Position Hold"; onClicked: if (bar.canCommand) Gcs.setMode("POSHOLD") }
-                CmdButton { anchors.verticalCenter: parent.verticalCenter; text: "LAND"; accent: Theme.accentRed; tooltip: "Emergency Land"; onClicked: if (bar.canCommand) Gcs.land() }
-            }
-        }
-    }
 
-    // ── Info zone ──
-    Row {
-        id: infoZone
-        anchors.right: parent.right
-        anchors.rightMargin: 11
-        y: 7
-        height: 33
-        spacing: 4
-        // SPD ... SET, the "m/s" saying SET when it went out
-        function sendSpeed() {
-            const v = parseFloat(speed.text)
-            if (!bar.canCommand || !(v > 0)) return
-            Gcs.setMissionSpeed(v)
-            speedSent.restart()
-        }
-        Timer { id: speedSent; interval: 1500 }
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("SPD")
-            color: Theme.textDim
-            font.family: Theme.fontUi
-            font.pixelSize: Theme.fs2xs
-            font.weight: Font.DemiBold
-            font.letterSpacing: 0.1 * Theme.fs2xs
-        }
-        TextField {
-            id: speed
-            anchors.verticalCenter: parent.verticalCenter
-            width: 48
-            height: 18
-            padding: 0
-            leftPadding: 4
-            rightPadding: 4
-            horizontalAlignment: Text.AlignHCenter
-            text: "10"
-            color: Theme.textMain
-            font.family: Theme.fontData
-            font.pixelSize: Theme.fsXs
-            validator: DoubleValidator { bottom: 0; top: 30 }
-            onAccepted: infoZone.sendSpeed()
-            HoverTip { text: "Mission speed (m/s)" }
-            background: Rectangle {
-                radius: 2
-                color: Qt.rgba(1, 1, 1, 0.08)
-                border.color: Qt.rgba(1, 1, 1, 0.15)
-                border.width: Theme.hairline
+                CmdButton {
+                    objectName: "cmdArm"
+                    anchors.verticalCenter: parent.verticalCenter
+                    minWidth: bar.tight ? 72 : 84
+                    implicitHeight: 36
+                    enabled: bar.canCommand
+                    text: Vehicle.armed ? "DISARM" : "ARM"
+                    accent: Vehicle.armed ? Theme.statusRed : Theme.accentGreen
+                    prominent: true
+                    bold: true
+                    fontSize: Theme.fsSm
+                    tooltip: Vehicle.armed ? "DISARM the vehicle (currently ARMED)" : "ARM the vehicle (currently DISARMED)"
+                    onClicked: bar.armRequested()
+                }
             }
-        }
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: speedSent.running ? Theme.tr("SET") : "m/s"
-            color: speedSent.running ? "#00ff88" : Theme.textDim
-            font.family: Theme.fontUi
-            font.pixelSize: Theme.fs2xs
-            font.weight: Font.DemiBold
-            font.letterSpacing: 0.1 * Theme.fs2xs
-        }
-        CmdButton {
-            anchors.verticalCenter: parent.verticalCenter
-            text: "SET"
-            implicitHeight: 16
-            fontSize: Theme.fs2xs
-            implicitWidth: 26
-            tooltip: "Send speed command"
-            onClicked: infoZone.sendSpeed()
-        }
-        // Distance home and mission progress, one over the other (.cmd-nav)
-        Item { visible: navGrid.visible; width: 6; height: 1 }
-        Rectangle { visible: navGrid.visible; anchors.verticalCenter: parent.verticalCenter; width: Theme.hairline; height: 33; color: Theme.borderSubtle }
-        Item { visible: navGrid.visible; width: 4; height: 1 }
-        Grid {
-            id: navGrid
-            objectName: "cmdNav"
-            visible: Theme.winW > 1300
-            anchors.verticalCenter: parent.verticalCenter
-            columns: 2
-            columnSpacing: Theme.clamp(4, 0.45 * Theme.vw, 10)
-            rowSpacing: 1
-            component NavLbl: Text {
-                color: Theme.textDim
-                font.family: Theme.fontUi
-                font.pixelSize: Theme.fs2xs
-                font.weight: Font.DemiBold
-                font.letterSpacing: 0.1 * Theme.fs2xs
-            }
-            component NavVal: Text {
-                width: 52
-                horizontalAlignment: Text.AlignRight
-                color: Theme.textNav
-                font.family: Theme.fontData
-                font.pixelSize: Theme.fsXs
-            }
-            NavLbl { text: qsTr("Home"); HoverTip { text: "Straight-line distance to home" } }
-            NavVal {
-                text: !bar.hasState || !Vehicle.homeSet ? "--" : Vehicle.homeDistance >= 1000 ? (Vehicle.homeDistance / 1000).toFixed(2) + "km" : Math.round(Vehicle.homeDistance) + "m"
-            }
-            NavLbl { text: qsTr("WP"); HoverTip { text: "Active waypoint / mission length" } }
-            NavVal { text: bar.hasState && Vehicle.missionCount > 0 ? Vehicle.missionSeq + "/" + Vehicle.missionCount : "--" }
         }
     }
 }

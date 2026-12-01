@@ -31,17 +31,17 @@ constexpr double kGapMs = 2500;     // samples further apart are not joined
 constexpr int kArduPilot = 3;       // MAV_AUTOPILOT_ARDUPILOTMEGA
 const std::pair<std::uint32_t, double> kApRates[] = {{193, 5}, {178, 5}, {24, 5}, {124, 5}};   // EKF_STATUS_REPORT, AHRS2, GPS_RAW_INT, GPS2_RAW
 
-// Series colours: a series keeps its colour; status colours only for thresholds and flags
-const char *const kSeriesColors[] = {"#3987e5", "#d95926", "#199e70", "#c98500", "#d55181"};
+// Series colours: distinct aerospace telemetry palette; status colours only for thresholds and flags
+const char *const kSeriesColors[] = {"#4C9AFF", "#F59E0B", "#22C55E", "#A855F7", "#F43F5E"};
 QColor statusColor(const char *s)
 {
-    if (!s) return QColor(0xc3, 0xc2, 0xb7);
-    if (!std::strcmp(s, "good")) return QColor(0x0c, 0xa3, 0x0c);
-    if (!std::strcmp(s, "warning")) return QColor(0xfa, 0xb2, 0x19);
-    return QColor(0xd0, 0x3b, 0x3b);
+    if (!s) return QColor(0x94, 0xA3, 0xB8);
+    if (!std::strcmp(s, "good")) return QColor(0x22, 0xC5, 0x5E);
+    if (!std::strcmp(s, "warning")) return QColor(0xF5, 0x9E, 0x0B);
+    return QColor(0xEF, 0x44, 0x44);
 }
-const QColor kInkSecondary(0xc3, 0xc2, 0xb7), kInkMuted(0x89, 0x87, 0x81);
-const QColor kGrid(255, 255, 255, 18), kAxis(255, 255, 255, 56);
+const QColor kInkSecondary(0x94, 0xA3, 0xB8), kInkMuted(0x64, 0x74, 0x8B);
+const QColor kGrid(255, 255, 255, 15), kAxis(255, 255, 255, 42);
 
 const char *const kFixNames[] = {"NO GPS", "NO FIX", "2D", "3D", "DGPS", "RTK FLT", "RTK FIX", "STATIC", "PPP"};
 
@@ -64,14 +64,14 @@ constexpr double kPadL = 30, kPadT = 6, kPadB = 13;
 
 QFont uiFont(double px)
 {
-    QFont f(u"Rajdhani"_s);
+    QFont f(u"IBM Plex Sans"_s);
     f.setPixelSize(int(px));
     f.setWeight(QFont::DemiBold);
     return f;
 }
 QFont dataFont(double px)
 {
-    QFont f(u"Roboto Mono"_s);
+    QFont f(u"IBM Plex Mono"_s);
     f.setPixelSize(int(px));
     return f;
 }

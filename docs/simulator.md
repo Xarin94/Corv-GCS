@@ -39,7 +39,7 @@ terminal, then a reboot).
 | Copter (Quad) | ArduCopter, standard quad |
 | Copter 12S High-Speed | ArduCopter on a fast 12S quad frame |
 | Tricopter 12S | ArduCopter, symmetric 12S tricopter (3 × Hobbywing X8 G2) |
-| Helicopter | ArduCopter built for helicopters, with a set-up of its own (`default_params_heli.parm`): the rotor runs up on the interlock, **channel 7 high** (gamepad or RC override), and the simulated RPM sensor feeds the [rotor load](flight-screen.md#bottom-right-rotor-load-position-traffic) |
+| Helicopter | ArduCopter built for helicopters, with a set-up of its own (`default_params_heli.parm`): the rotor runs up on the interlock, **channel 7 high** (gamepad or RC override), and the simulated RPM sensor feeds the [rotor load](flight-screen.md#rotor-load) |
 | Plane | ArduPlane on a 22 kg jet model: 300 km/h cruise, about 660 km/h top speed (needs ArduPlane 4.7+) |
 | QuadPlane | ArduPlane VTOL (`default_params_quadplane.parm`) |
 | Rover | ArduRover (`default_params_rover.parm`) |
@@ -64,7 +64,7 @@ of Lake Garda as the boat, with the same southerly 5 m/s and chop. It is set up 
 wing-sail drone: no motor, the rudder on output 1 (GroundSteering, ±35° at full steering), a wing turned by a
 servo (MastRotation) and a wind vane that reads the apparent wind with no anemometer
 (`WNDVN_TYPE 10`, `WNDVN_SPEED_TYPE 0`). The flight screen draws the
-[SAIL · RUDDER](flight-screen.md#bottom-right-rotor-load-position-traffic) dials from it: the angle
+[SAIL · RUDDER](flight-screen.md#rotor-load) dials from it: the angle
 commanded on each output and the apparent wind.
 
 SITL's hull reads the wing on output 5, ±90° for 1000–2000 µs (`SIM_SAIL_TYPE 1`), so MastRotation is

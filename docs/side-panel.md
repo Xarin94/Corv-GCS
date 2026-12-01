@@ -45,7 +45,7 @@ folds on a click on its title (▼), so you can keep open only what you use.
 | | |
 |---|---|
 | **READ MISSION** | Asks the autopilot for its mission list (`MISSION_REQUEST_LIST`). To download the mission into the editor and see it on the map and in 3D, use **READ** on the [FLIGHT PLAN](mission-planning.md#upload-read-save) tab. |
-| **WPT** | Active mission item / number of items, as the autopilot reports them (`MISSION_CURRENT`) — the same as **WP** in the command bar. |
+| **WPT** | Active mission item / number of items, as the autopilot reports them (`MISSION_CURRENT`) — the same as **MISSION** in the NAVIGATION card of the flight screen. |
 
 ## GCS OPTIONS
 
@@ -54,7 +54,7 @@ folds on a click on its title (▼), so you can keep open only what you use.
 | **MUTE GCS OUTPUT** | off | Stops **everything the GCS sends** to the vehicle: heartbeats, commands, mode changes, parameter writes, joystick RC override, RTK corrections, mission uploads. The GCS keeps receiving and displaying. For listening in on a vehicle flown by another ground station without interfering, or for replaying a link. The HUD says *GCS output MUTED — no messages will be sent*. **It is remembered between sessions**: if buttons seem to do nothing, check here first. Note that with the output muted the vehicle sees no GCS heartbeat, which can trigger its GCS failsafe if one is configured. |
 | **SHOW ADS-B TRAFFIC** | on | Manned-aircraft traffic in the 3D view, on the mini-map and in the traffic table. The same switch as SYS CONFIG → AIRSPACE → ADS-B TRAFFIC. See [ADS-B traffic](flight-screen.md#ads-b-traffic). |
 | **SHOW ROTOR LOAD** | on | The rotor load schematic at the bottom right. The same switch as SYS CONFIG → ROTOR LOAD → SCHEMATIC. See [rotor load](sys-config.md#rotor-load). |
-| **LTE OVERLAY** | on | The LTE cell rows of the position panel, on the cellular link. The cell sites on the maps have their own switch in CELLULAR LINK. See [LTE cells](flight-screen.md#lte-cells). |
+| **LTE OVERLAY** | on | The CELLULAR LINK card of the flight screen's right column, on the cellular link. The cell sites on the maps have their own switch in CELLULAR LINK. See [LTE cells](flight-screen.md#lte-cells). |
 | **RESTRICTED ZONES** | off | UAS geographical zones within 50 km of the vehicle and the mission on the mini-map, the FLIGHT PLAN map and the 3D terrain, with flags beside the altitude cells, TERR ALT flashing above a height limit (120 m in Europe, 400 ft in the US) and an alarm on arming inside a zone. The same switch as SYS CONFIG → UAS GEO ZONES. **Remembered between sessions.** See [restricted zones](flight-screen.md#restricted-zones). |
 | **CLEAR TRAIL** | | Erases the red trail of the path flown, in 3D and on the mini-map; it starts again from the current position. |
 
@@ -85,8 +85,8 @@ A point of reference for the pilot — a person to reach, a landing spot, the bo
 2. Press **SET TARGET**.
 
 The target then appears as a **red pole with a sphere and a ring** in the 3D view and as a red dot on
-the mini-map, and the command bar shows a **red arrow** pointing to it relative to the vehicle's nose
-(straight up = dead ahead) with the **distance** (m, or km beyond 1 km). **CLEAR** removes it.
+the mini-map, and the NAVIGATION card of the flight screen shows **TARGET**: an orange arrow pointing
+to it relative to the vehicle's nose (straight up = dead ahead) and the **distance** (m, or km beyond 1 km). **CLEAR** removes it.
 
 The target is a display aid only: **nothing is sent to the vehicle**. To make the vehicle fly there,
 plan a waypoint on it in FLIGHT PLAN, or fly there yourself following the arrow.

@@ -22,26 +22,25 @@ using namespace Qt::StringLiterals;
 namespace corv {
 
 namespace {
-// style of HUDRenderer.js: 2 px lines; every group drawn first as a dark copy
-// 1.8 px down-right with 2.5 px lines (drawWithShadow), then the symbol. The
-// symbol is drawn white here and tinted by the material.
+// Modern synthetic-vision HUD style: fine 1.5 px geometric strokes with a soft
+// 0.7 px contrast casing for crisp legibility against bright sky, snow, and terrain.
 const QColor kInk(255, 255, 255);
-const QColor kShadow(0, 0, 0, 153);
-const QColor kCyan(0x00, 0xd2, 0xff);
-constexpr double kShadowOffset = 1.8;
-constexpr double kShadowWidth = 2.5;
-constexpr double kLineWidth = 2;
-constexpr double kStepWidth = 8;   // style.stepWidth: px per degree on the heading tape
+const QColor kShadow(0, 0, 0, 175);
+const QColor kCyan(0x4C, 0x9A, 0xFF);
+constexpr double kShadowOffset = 1.1;
+constexpr double kShadowWidth = 2.9;
+constexpr double kLineWidth = 1.75;
+constexpr double kStepWidth = 8;   // px per degree on the heading tape
 constexpr int kTapeSteps = 61;     // degrees shown on the heading tape
 constexpr int kMaxMsgs = 5;
 constexpr qint64 kMsgDurationMs = 5000;
 
-QFont hudFont(double px)
+QFont hudFont(double px, bool mono = true)
 {
     QFont f;
-    f.setFamilies({u"Arial"_s});
+    f.setFamilies({mono ? u"IBM Plex Mono"_s : u"IBM Plex Sans"_s});
     f.setPixelSize(std::max(1, int(std::lround(px))));
-    f.setBold(true);
+    f.setWeight(mono ? QFont::DemiBold : QFont::Bold);
     return f;
 }
 
@@ -59,10 +58,10 @@ void textAt(QPainter *p, double x, double y, const QString &t, Qt::Alignment h, 
     p->drawText(QPointF(tx, ty), t);
 }
 
-/// Canvas-like pen: butt caps, miter joins, dash lengths in pixels (Qt counts them in line widths).
+/// Precision vector pen: round caps & joins, dash lengths in pixels.
 QPen hudPen(const QColor &c, double w, std::initializer_list<qreal> dashPx = {})
 {
-    QPen pen(c, w, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin);
+    QPen pen(c, w, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
     if (dashPx.size()) {
         QList<qreal> d;
         for (qreal v : dashPx) d << v / w;
@@ -272,29 +271,28 @@ void HudLadder::draw(QPainter *p)
     withShadow(p, [&](const QColor &c, double lw) {
         p->save();
         p->translate(cx, cy);
-        {   // Horizon
-            const double length = 460, space = 80, q = 12;
+        {   // Horizon line with wider uncluttered centre aperture
+            const double length = 400, space = 96, q = 9;
             QPainterPath path;
             path.moveTo(space / 2, 0); path.lineTo(length / 2 - q, 0); path.lineTo(length / 2, q);
             path.moveTo(-space / 2, 0); path.lineTo(-(length / 2 - q), 0); path.lineTo(-length / 2, q);
             p->setPen(hudPen(c, lw));
             p->drawPath(path);
         }
-        p->setFont(hudFont(16));
+        p->setFont(hudFont(13));
         const double textW = QFontMetricsF(p->font()).horizontalAdvance(u"-90"_s);
         for (int deg = -90; deg <= 90; deg += 10) {
             if (deg == 0) continue;
-            const double y = -(deg * m_pxPerDeg), length = 200, space = 80, q = 12;
+            const double y = -(deg * m_pxPerDeg), length = 184, space = 92, q = 9;
             const double dq = deg > 0 ? q : -q;
             QPainterPath path;
             path.moveTo(space / 2, y); path.lineTo(length / 2 - q, y); path.lineTo(length / 2, y + dq);
             path.moveTo(-space / 2, y); path.lineTo(-(length / 2 - q), y); path.lineTo(-length / 2, y + dq);
-            // Below-horizon rungs dashed (PFD / HUD convention)
-            p->setPen(deg < 0 ? hudPen(c, lw, {10, 7}) : hudPen(c, lw));
+            p->setPen(deg < 0 ? hudPen(c, lw, {8, 6}) : hudPen(c, lw));
             p->drawPath(path);
             p->setPen(c);
-            textAt(p, length / 2 + 4 + textW, y + dq / 2, QString::number(deg), Qt::AlignRight, Qt::AlignVCenter);
-            textAt(p, -(length / 2 + 4), y + dq / 2, QString::number(deg), Qt::AlignRight, Qt::AlignVCenter);
+            textAt(p, length / 2 + 5 + textW, y + dq / 2, QString::number(deg), Qt::AlignRight, Qt::AlignVCenter);
+            textAt(p, -(length / 2 + 5), y + dq / 2, QString::number(deg), Qt::AlignRight, Qt::AlignVCenter);
         }
         p->restore();
     });
@@ -457,13 +455,13 @@ struct HeadingBox {
 };
 HeadingBox headingBox()
 {
-    const double fontSize = 20, textSide = 5, textTop = 4;
+    const double fontSize = 16, textSide = 9, textTop = 4;
     const double textWidth = QFontMetricsF(hudFont(fontSize)).horizontalAdvance(u"360"_s);
     const double length = textSide * 2 + textWidth;
-    return {textWidth, length, textTop * 1.5 + fontSize + length / 4};
+    return {textWidth, length, textTop * 2 + fontSize + 6};
 }
-constexpr double kScaleFont = 16, kScaleTextBorder = 2;
-constexpr double kStepLen[3] = {16, 11, 7};
+constexpr double kScaleFont = 12.5, kScaleTextBorder = 3;
+constexpr double kStepLen[3] = {12, 8, 4.5};
 constexpr int kStripFrom = -40, kStripTo = 400;   // degrees painted on the strip
 constexpr double kStripMargin = 24;               // px each side, for the labels and the shadow
 
@@ -478,11 +476,11 @@ double tapeHeading(const HudFrame &f)
 
 double HudHeadingTape::scaleTop()
 {
-    static const double top = 16 + headingBox().height + 4;
+    static const double top = 12 + headingBox().height + 3;
     return top;
 }
 
-QSizeF HudHeadingTape::scaleSize() { return {kTapeSteps * kStepWidth, kStepLen[0] + 2 * kScaleTextBorder + kScaleFont}; }
+QSizeF HudHeadingTape::scaleSize() { return {kTapeSteps * kStepWidth + 24, kStepLen[0] + 2 * kScaleTextBorder + kScaleFont}; }
 
 void HudHeadingTape::sync(const HudFrame &f)
 {
@@ -491,24 +489,33 @@ void HudHeadingTape::sync(const HudFrame &f)
     m_heading = ((hdg % 360) + 360) % 360;
     const HeadingBox box = headingBox();
     resizeTo(box.length + 8, box.height + 8);
-    place(f.W / 2 - box.length / 2 - 4, 16 - 4);   // local (length/2 + 4, 4) is (centre, 16)
+    place(f.W / 2 - box.length / 2 - 4, 12 - 4);
     repaintIf(HudKey() << qint64(m_heading));
 }
 
 void HudHeadingTape::draw(QPainter *p)
 {
     const HeadingBox box = headingBox();
+    const double rectH = box.height - 5;
+    p->save();
+    p->translate(box.length / 2 + 4, 4);
+    // Subtle dark backdrop inside heading capsule for instant readability over sky
+    p->setPen(Qt::NoPen);
+    p->setBrush(QColor(0, 0, 0, 110));
+    p->drawRoundedRect(QRectF(-box.length / 2, 0, box.length, rectH), 3, 3);
+    p->restore();
+
     withShadow(p, [&](const QColor &c, double lw) {
         p->save();
         p->translate(box.length / 2 + 4, 4);
-        const double fontSize = 20, textTop = 4;
+        const double fontSize = 16;
         p->setPen(hudPen(c, lw));
-        const QPointF outline[5] = {{-box.length / 2, 0}, {box.length / 2, 0}, {box.length / 2, textTop * 1.5 + fontSize}, {0, box.height},
-                                    {-box.length / 2, textTop * 1.5 + fontSize}};
-        p->drawPolygon(outline, 5);
+        p->setBrush(Qt::NoBrush);
+        p->drawRoundedRect(QRectF(-box.length / 2, 0, box.length, rectH), 3, 3);
+        fillPolygon(p, c, {{-4, rectH + 1}, {4, rectH + 1}, {0, box.height + 1}});
         p->setPen(c);
         p->setFont(hudFont(fontSize));
-        textAt(p, box.textWidth / 2, (2 * textTop + fontSize) / 2, QString::number(m_heading), Qt::AlignRight, Qt::AlignVCenter);
+        textAt(p, 0, rectH / 2, QStringLiteral("%1").arg(m_heading, 3, 10, QLatin1Char('0')), Qt::AlignHCenter, Qt::AlignVCenter);
         p->restore();
     });
 }
@@ -682,33 +689,32 @@ void HudFma::sync(const HudFrame &f)
 
 void HudFma::draw(QPainter *p)
 {
-    // Local y: the FMA at 96 of the HUD is 8 here, the waypoint line 28, the wind 16
     withShadow(p, [&](const QColor &c, double) {
         p->setPen(c);
-        p->setFont(hudFont(15));
-        textAt(p, m_cx, 8, m_mode, Qt::AlignHCenter, Qt::AlignTop);
+        p->setFont(hudFont(13, false));
+        textAt(p, m_cx, 4, m_mode, Qt::AlignHCenter, Qt::AlignTop);
         if (!m_wp.isEmpty()) {
             QColor dim = c;
             dim.setAlphaF(c.alphaF() * 0.85);
             p->setPen(dim);
-            p->setFont(hudFont(12));
-            textAt(p, m_cx, 28, m_wp, Qt::AlignHCenter, Qt::AlignTop);
+            p->setFont(hudFont(11, true));
+            textAt(p, m_cx, 22, m_wp, Qt::AlignHCenter, Qt::AlignTop);
         }
     });
     if (!m_wind) return;
     withShadow(p, [&](const QColor &c, double lw) {
         p->save();
-        p->translate(m_windX, 16);
+        p->translate(m_windX, 13);
         p->rotate(m_windRot);
         p->setPen(hudPen(c, lw));
         QPainterPath a;
-        a.moveTo(0, 10); a.lineTo(0, -10);
-        a.moveTo(-4, -5); a.lineTo(0, -10); a.lineTo(4, -5);
+        a.moveTo(0, 8); a.lineTo(0, -8);
+        a.moveTo(-3.5, -3.5); a.lineTo(0, -8); a.lineTo(3.5, -3.5);
         p->drawPath(a);
         p->restore();
         p->setPen(c);
-        p->setFont(hudFont(12));
-        textAt(p, m_windX + 12, 16, m_windText, Qt::AlignLeft, Qt::AlignVCenter);
+        p->setFont(hudFont(11, true));
+        textAt(p, m_windX + 11, 13, m_windText, Qt::AlignLeft, Qt::AlignVCenter);
     });
 }
 
@@ -726,20 +732,18 @@ void HudMessages::sync(const HudFrame &f)
 {
     const qint64 now = m_clock.elapsed();
     while (!m_msgs.empty() && now - m_msgs.front().t > kMsgDurationMs) m_msgs.pop_front();
-    m_fontPx = std::clamp(f.W * 0.009, 8.0, 10.0) * 1.3;
+    m_fontPx = std::clamp(f.W * 0.008, 10.5, 12.5);
     HudKey k;
     k << std::llround(m_fontPx * 10);
     for (Msg &m : m_msgs) {
         const qint64 age = now - m.t;
-        // Fade out over the last second, in 32 steps
         const double a = age > kMsgDurationMs - 1000 ? std::max(0.0, (kMsgDurationMs - age) / 1000.0) : 1.0;
         m.alpha = std::round(a * 32) / 32;
         k << m.text << m.level << qint64(m.alpha * 32);
     }
-    const double h = kMaxMsgs * (m_fontPx + 6) + 12;
-    resizeTo(std::max(240.0, f.W * 0.6), h);
-    // The newest line's baseline sits messagesBottom above the HUD's bottom edge
-    place(0, f.H - m_hud->messagesBottom() + 4 - h);
+    const double h = kMaxMsgs * (m_fontPx + 10) + 12;
+    resizeTo(std::max(260.0, f.W * 0.6), h);
+    place(m_hud->messagesLeft(), f.H - m_hud->messagesBottom() + 4 - h);
     repaintIf(k);
 }
 
@@ -747,18 +751,25 @@ void HudMessages::draw(QPainter *p)
 {
     if (m_msgs.empty()) return;
     const double fs = m_fontPx;
-    p->setFont(hudFont(fs));
+    p->setFont(hudFont(fs, true));
     const QFontMetricsF fm(p->font());
     double y = height() - 4;
     for (auto it = m_msgs.rbegin(); it != m_msgs.rend(); ++it) {
         const double a = it->alpha;
-        QColor col = it->level == "error"_L1 ? QColor(255, 60, 60)
-                     : it->level == "warning"_L1 ? QColor(255, 200, 50) : QColor(200, 255, 200);
-        col.setAlphaF(a);
-        p->fillRect(QRectF(12 - 4, y - fs - 2, fm.horizontalAdvance(it->text) + 8, fs + 4), QColor(0, 0, 0, int(102 * a)));
-        p->setPen(col);
-        textAt(p, 12, y, it->text, Qt::AlignLeft, Qt::AlignBottom);
-        y -= fs + 6;
+        QColor barCol = it->level == "error"_L1 ? QColor(239, 68, 68)
+                      : it->level == "warning"_L1 ? QColor(245, 158, 11) : QColor(76, 154, 255);
+        QColor txtCol = it->level == "error"_L1 ? QColor(254, 202, 202)
+                      : it->level == "warning"_L1 ? QColor(253, 230, 138) : QColor(241, 245, 249);
+        barCol.setAlphaF(a);
+        txtCol.setAlphaF(a);
+        const QRectF pill(12, y - fs - 4, fm.horizontalAdvance(it->text) + 18, fs + 8);
+        p->setPen(QPen(QColor(255, 255, 255, int(28 * a)), 1));
+        p->setBrush(QColor(10, 13, 19, int(195 * a)));
+        p->drawRoundedRect(pill, 4, 4);
+        p->fillRect(QRectF(pill.x(), pill.y() + 3, 2.5, pill.height() - 6), barCol);
+        p->setPen(txtCol);
+        textAt(p, pill.x() + 9, y, it->text, Qt::AlignLeft, Qt::AlignBottom);
+        y -= fs + 10;
     }
 }
 

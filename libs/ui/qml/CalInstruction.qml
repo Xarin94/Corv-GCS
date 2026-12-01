@@ -1,33 +1,35 @@
-// .cal-instruction: what to do now, in one line, with the state on the left
-// border (running orange, ok green, error red).
+// Live calibration prompt banner with semantic left accent bar (running/ok/error).
 import QtQuick
 
 Rectangle {
     id: box
     property string text: ""
     property string kind: ""
-    width: parent ? parent.width : 320
-    height: label.implicitHeight + 16
-    radius: 2
-    color: Theme.inputBg
+    width: parent ? parent.width : 324
+    height: label.implicitHeight + 18
+    radius: Theme.radiusSm
+    color: Theme.bgRecessed
+    border.color: Theme.borderSubtle
+    border.width: 1
     Rectangle {
+        x: 0; y: 4
         width: 3
-        height: parent.height
-        radius: 1
+        height: parent.height - 8
+        radius: 1.5
         color: box.kind === "running" ? Theme.accentOrange : box.kind === "ok" ? Theme.accentGreen
-             : box.kind === "error" ? Theme.accentRed : Theme.borderSubtle
+             : box.kind === "error" ? Theme.accentRed : Theme.accentBlue
     }
     Text {
         id: label
-        x: 13
-        y: 8
-        width: parent.width - 23
+        x: 14
+        y: 9
+        width: parent.width - 24
         text: Theme.tr(box.text)
         wrapMode: Text.Wrap
-        color: box.kind === "error" ? "#ff7070" : Theme.textMain
+        color: box.kind === "error" ? Theme.statusRed : Theme.textMain
         font.family: Theme.fontUi
         font.pixelSize: 13
-        font.weight: Font.DemiBold
-        lineHeight: 1.15
+        font.weight: Font.Medium
+        lineHeight: 1.25
     }
 }

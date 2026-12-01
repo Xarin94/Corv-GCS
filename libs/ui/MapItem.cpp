@@ -154,49 +154,51 @@ void MapItem::paint(QPainter *p)
 
     if (!relative) drawMission(p, toScreen);
 
-    // Trail: red polyline
+    // Trail: dark casing + crisp red executed flight track
     if (m_trail.size() > 1) {
         QPainterPath path;
         path.moveTo(toScreen(m_trail.front().lat, m_trail.front().lon));
         for (std::size_t i = 1; i < m_trail.size(); ++i) path.lineTo(toScreen(m_trail[i].lat, m_trail[i].lon));
-        p->setPen(QPen(QColor(255, 0, 0, 217), 2));
         p->setBrush(Qt::NoBrush);
+        p->setPen(QPen(QColor(0, 0, 0, 155), 3.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p->drawPath(path);
+        p->setPen(QPen(QColor(255, 59, 48, 240), 2.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         p->drawPath(path);
     }
     // Home
     if (s->homeLat && s->homeLon) {
         const QPointF h = toScreen(*s->homeLat, *s->homeLon);
         p->setPen(QPen(Qt::white, 1.5));
-        p->setBrush(QColor(0, 210, 255, 180));
-        p->drawEllipse(h, 6, 6);
-        p->setPen(Qt::black);
-        QFont f = p->font();
+        p->setBrush(QColor(15, 20, 28, 230));
+        p->drawEllipse(h, 7, 7);
+        p->setPen(QColor(243, 245, 248));
+        QFont f(u"IBM Plex Sans"_s);
         f.setPixelSize(9);
         f.setBold(true);
         p->setFont(f);
-        p->drawText(QRectF(h.x() - 6, h.y() - 6, 12, 12), Qt::AlignCenter, u"H"_s);
+        p->drawText(QRectF(h.x() - 7, h.y() - 7, 14, 14), Qt::AlignCenter, u"H"_s);
     }
-    // Target (GCS OPTIONS -> TARGET): a red dot in a ring
+    // Target (GCS OPTIONS -> TARGET): crisp amber/red reticle
     if (s_target && !relative) {
         const QPointF t = toScreen(s_target->lat, s_target->lon);
-        p->setPen(QPen(QColor(255, 0, 0, 128), 2));
-        p->setBrush(QColor(255, 0, 0, 38));
-        p->drawEllipse(t, 14, 14);
-        p->setPen(QPen(QColor(255, 0, 0), 2));
-        p->setBrush(QColor(255, 0, 0, 230));
-        p->drawEllipse(t, 6, 6);
+        p->setPen(QPen(QColor(245, 158, 11, 160), 1.6));
+        p->setBrush(QColor(245, 158, 11, 36));
+        p->drawEllipse(t, 13, 13);
+        p->setPen(QPen(Qt::white, 1.2));
+        p->setBrush(QColor(245, 158, 11, 240));
+        p->drawEllipse(t, 5, 5);
     }
     if (!relative) drawTraffic(p, *s, toScreen);
     drawVehicle(p, toScreen(s->lat, s->lon), s->yaw);
 
-    // Attribution and zoom
-    p->setPen(QColor(255, 255, 255, 170));
-    QFont f = p->font();
-    f.setPixelSize(10);
+    // Zoom badge
+    p->setPen(QColor(226, 232, 240, 185));
+    QFont f(u"IBM Plex Mono"_s);
+    f.setPixelSize(9);
     p->setFont(f);
-    p->drawText(QRectF(4, height() - 16, width() - 8, 14), Qt::AlignRight | Qt::AlignVCenter,
+    p->drawText(QRectF(6, height() - 18, width() - 12, 14), Qt::AlignRight | Qt::AlignVCenter,
                 u"z%1%2"_s.arg(QString::number(m_zoom, 'f', std::abs(m_zoom - std::round(m_zoom)) < 0.05 ? 0 : 1),
-                               m_follow ? QString() : u"  (double-click: follow)"_s));
+                               m_follow ? QString() : u"  ·  re-centre: 2×click"_s));
 }
 
 void MapItem::drawTiles(QPainter *p, QPointF origin)

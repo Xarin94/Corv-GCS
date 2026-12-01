@@ -104,8 +104,9 @@ unset LD_LIBRARY_PATH
 
 # FFmpeg (FPV video), replaceable as Qt's libraries are
 if [ -n "$FFMPEG_ROOT" ]; then
-    for lib in "$FFMPEG_ROOT"/lib/libavcodec.so.* "$FFMPEG_ROOT"/lib/libavutil.so.*; do
-        case "$lib" in *.so.*.*) continue ;; esac      # the soname only: libavcodec.so.62
+    for lib in "$FFMPEG_ROOT"/lib/libavcodec.so.* "$FFMPEG_ROOT"/lib/libavutil.so.* "$FFMPEG_ROOT"/lib/libswresample.so.*; do
+        [ -e "$lib" ] || continue
+        case "$lib" in *.so.*.*) continue ;; esac      # the soname only: libavcodec.so.61
         cp -L "$lib" "$APPDIR/usr/lib/"
     done
 fi
@@ -127,6 +128,7 @@ cat > "$APPDIR/usr/share/doc/corv-gcs/THIRD-PARTY.txt" <<TXT
 CORV GCS $VERSION is Apache-2.0 (LICENSE).
 It uses Qt $(basename "$(dirname "$QT_DIR")") under the LGPLv3, linked dynamically: the Qt libraries in
 usr/lib can be replaced. Qt sources: https://download.qt.io/official_releases/qt/
+Space Grotesk, IBM Plex Sans, IBM Plex Mono and Rajdhani fonts: SIL Open Font License 1.1; Roboto Mono: Apache-2.0.
 MAVLink generated headers: MIT.
 $([ -z "$FFMPEG_ROOT" ] || echo "It uses FFmpeg (libavcodec, libavutil) under the LGPLv2.1, linked dynamically: the libraries in
 usr/lib can be replaced. FFmpeg sources: https://ffmpeg.org/download.html")

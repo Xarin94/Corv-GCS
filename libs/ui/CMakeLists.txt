@@ -1,4 +1,4 @@
-set_source_files_properties(qml/Theme.qml qml/Icons.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/Theme.qml qml/Icons.qml qml/BatteryState.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_library(corv_ui STATIC)
 qt_add_qml_module(corv_ui
@@ -10,6 +10,7 @@ qt_add_qml_module(corv_ui
         VehicleModel.h VehicleModel.cpp
         GcsController.h GcsController.cpp
         MapItem.h MapItem.cpp
+        TextFocusGuard.h TextFocusGuard.cpp
         PlanController.h PlanController.cpp
         PlanMapItem.h PlanMapItem.cpp
         ProfileItem.h ProfileItem.cpp
@@ -48,8 +49,10 @@ qt_add_qml_module(corv_ui
         qml/TitleBar.qml
         qml/HeaderBar.qml
         qml/CommandBar.qml
+        qml/ConfirmSlider.qml
         qml/GcsSidebar.qml
         qml/Icons.qml
+        qml/BatteryState.qml
         qml/SvgIcon.qml
         qml/OutlinedText.qml
         qml/SquareButton.qml

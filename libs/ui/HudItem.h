@@ -59,7 +59,9 @@ class HudItem : public QQuickItem
     Q_PROPERTY(double fovDeg READ fovDeg WRITE setFovDeg NOTIFY fovDegChanged)
     Q_PROPERTY(bool pitchLocked READ pitchLocked WRITE setPitchLocked NOTIFY pitchLockedChanged)
     Q_PROPERTY(double smoothing READ smoothing WRITE setSmoothing NOTIFY smoothingChanged)
-    /// Height kept free at the bottom-left for the mini-map: messages stack above it
+    /// Where the message list stands: its left edge, and the height kept free under it at the bottom
+    /// (the flight view keeps it over the mini-map, following the map when a left drawer opens)
+    Q_PROPERTY(double messagesLeft READ messagesLeft WRITE setMessagesLeft NOTIFY messagesLeftChanged)
     Q_PROPERTY(double messagesBottom READ messagesBottom WRITE setMessagesBottom NOTIFY messagesBottomChanged)
     /// Light-theme schematic view underneath: the symbology turns dark blue
     Q_PROPERTY(bool lightScene READ lightScene WRITE setLightScene NOTIFY lightSceneChanged)
@@ -78,6 +80,8 @@ public:
     void setPitchLocked(bool v);
     double smoothing() const { return m_tau; }
     void setSmoothing(double v);
+    double messagesLeft() const { return m_messagesLeft; }
+    void setMessagesLeft(double v);
     double messagesBottom() const { return m_messagesBottom; }
     void setMessagesBottom(double v);
     bool lightScene() const { return m_lightScene; }
@@ -86,7 +90,7 @@ public:
     double cpuMsMax() const { return m_cpuMsMax; }
     int repaintsPerSecond() const { return m_repaintsPerSecond; }
 
-    /// A line in the message list (bottom-left), as pushHudMessage().
+    /// A line in the message list (over the mini-map), as pushHudMessage().
     Q_INVOKABLE void pushMessage(const QString &text, const QString &level = QStringLiteral("info"));
 
     /// Instruments report their paint time here (render thread).
@@ -100,6 +104,7 @@ signals:
     void fovDegChanged();
     void pitchLockedChanged();
     void smoothingChanged();
+    void messagesLeftChanged();
     void messagesBottomChanged();
     void lightSceneChanged();
     void statsChanged();
@@ -118,6 +123,7 @@ private:
     double m_fovDeg = 60;
     bool m_pitchLocked = false;
     double m_tau = 0.075;
+    double m_messagesLeft = 0;
     double m_messagesBottom = 60;
     bool m_lightScene = false;
     double m_flash = 0;
@@ -125,7 +131,8 @@ private:
     QElapsedTimer m_clock;
 
     // The roll frame: an empty item at the HUD centre rotated with -roll; the
-    // ladder and the sky pointer live in it
+    // ladder and the sky pointer live in it, clipped below the heading tape
+    QQuickItem *m_ladderClip = nullptr;
     QQuickItem *m_rollFrame = nullptr;
     QQuickItem *m_headingClip = nullptr;
     std::vector<HudInstrument *> m_instruments;

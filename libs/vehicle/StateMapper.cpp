@@ -397,8 +397,9 @@ void StateMapper::batteryStatus(const mavlink_message_t &m, VehicleState &s)
     mavlink_msg_battery_status_decode(&m, &b);
     if (b.id != 0) return;
     int n = 0;
-    for (const std::uint16_t v : b.voltages) n += v != UINT16_MAX && v > 0;
-    for (const std::uint16_t v : b.voltages_ext) n += v > 0;   // extension: 0 = no cell
+    // By index: GCC and clang bind no reference to the arrays of a packed struct
+    for (std::size_t i = 0; i < std::size(b.voltages); ++i) n += b.voltages[i] != UINT16_MAX && b.voltages[i] > 0;
+    for (std::size_t i = 0; i < std::size(b.voltages_ext); ++i) n += b.voltages_ext[i] > 0;   // extension: 0 = no cell
     if (n >= 2) {
         m_vehicleCells = n;
         batteryCells(s);

@@ -1,5 +1,5 @@
-// GCS sidebar (gcs-sidebar.css, GCSSidebarController.js): 240 px on the right,
-// collapsible sections. Opened from the GCS OPTIONS tab on the right edge.
+// Left-edge lateral drawer (GCS OPTIONS): Tesla-style pill switches, collapsible
+// instrument sections, clean key-value telemetry rows, RTL/Target setters, and terminal log.
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
@@ -7,153 +7,206 @@ import Corv.Ui
 
 Rectangle {
     id: side
-    width: 241
-    color: Theme.glassToolbar
+    width: 282
+    color: Theme.bgDrawer
     signal clearTrail()
-    Rectangle { width: Theme.hairline; height: parent.height; color: Theme.borderAccent }
+    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.borderAccent }
 
     component SectionHeader: Item {
         id: sh
         property string title
         property bool open: true
         width: parent.width
-        height: 30
+        height: 32
         Text {
-            x: 14
+            x: 16
             anchors.verticalCenter: parent.verticalCenter
             text: Theme.tr(sh.title)
-            color: Theme.accentCyan
+            color: Theme.textMuted
             font.family: Theme.fontUi
-            font.pixelSize: Theme.fsMd
+            font.pixelSize: 11
             font.weight: Font.Bold
             font.letterSpacing: 1.5
         }
-        Text {
+        SvgIcon {
             anchors.right: parent.right
-            anchors.rightMargin: 15
+            anchors.rightMargin: 16
             anchors.verticalCenter: parent.verticalCenter
-            text: "▼"
+            width: 11; height: 11
+            parts: [{ d: "M5 9l7 7 7-7", stroke: 2.2, cap: "round" }]
             rotation: sh.open ? 0 : -90
+            Behavior on rotation { NumberAnimation { duration: 150 } }
             color: Theme.textDim
-            font.pixelSize: 8
         }
-        MouseArea { anchors.fill: parent; onClicked: sh.open = !sh.open }
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: sh.open = !sh.open }
     }
+
     component Section: Column {
         id: sec
         property string title
         default property alias body: inner.data
-        width: parent ? parent.width : 230
+        width: parent ? parent.width : 258
         SectionHeader { id: hdr; title: sec.title }
         Column {
             id: inner
             visible: hdr.open
-            x: 12
-            width: parent.width - 24
-            topPadding: 6
-            bottomPadding: 6
-            spacing: 6
+            x: 16
+            width: parent.width - 32
+            topPadding: 2
+            bottomPadding: 12
+            spacing: 7
         }
-        Rectangle { width: parent.width; height: Theme.hairline; color: Theme.borderSection }
+        Rectangle { width: parent.width; height: 1; color: Theme.borderSection }
     }
-    component GcsButton: Rectangle {
+
+    component SideBtn: Rectangle {
         id: gb
         property string text
-        property color accent: "white"
+        property color accent: Theme.textMain
         signal clicked()
-        width: parent ? parent.width : 206
-        height: 29
-        radius: 3
-        color: gm.containsMouse ? Theme.gcsButtonHover : Theme.gcsButton
-        border.width: Theme.hairline
-        border.color: Theme.borderInput
+        width: parent ? parent.width : 226
+        height: 30
+        radius: Theme.radiusSm
+        color: gm.containsMouse && enabled ? Theme.gcsButtonHover : Theme.gcsButton
+        border.width: 1
+        border.color: gm.containsMouse && enabled ? Theme.borderHover : Theme.borderInput
+        Behavior on color { ColorAnimation { duration: 120 } }
         Text {
             anchors.centerIn: parent
             text: Theme.tr(gb.text)
             color: gb.accent
             font.family: Theme.fontUi
-            font.pixelSize: Theme.fsMd
+            font.pixelSize: 11
             font.weight: Font.DemiBold
             font.letterSpacing: 0.8
         }
-        MouseArea { id: gm; anchors.fill: parent; hoverEnabled: true; onClicked: gb.clicked() }
+        MouseArea { id: gm; anchors.fill: parent; hoverEnabled: true; cursorShape: gb.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: gb.clicked() }
     }
+
     component Kv: Item {
         property string k
         property string v
-        width: parent ? parent.width : 206
-        height: 17
-        Text { text: Theme.tr(parent.k); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.fsSm; font.letterSpacing: 1; anchors.verticalCenter: parent.verticalCenter }
-        Text { anchors.right: parent.right; text: Theme.tr(parent.v); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: Theme.fsSm; anchors.verticalCenter: parent.verticalCenter }
+        width: parent ? parent.width : 226
+        height: 20
+        Text { text: Theme.tr(parent.k); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; font.letterSpacing: 0.7; anchors.verticalCenter: parent.verticalCenter }
+        Text { anchors.right: parent.right; text: Theme.tr(parent.v); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
     }
+
+    // Tesla-style pill toggle switch row
     component Check: Item {
         id: ck
         property string text
         property bool checked: false
         property string tip: ""
         signal toggled(bool on)
-        width: parent ? parent.width : 206
-        height: 27
+        width: parent ? parent.width : 226
+        height: 28
         HoverTip { text: ck.tip }
-        Rectangle {
-            x: 4
-            anchors.verticalCenter: parent.verticalCenter
-            width: 13; height: 13; radius: 2
-            color: ck.checked ? "#2f8fd8" : "white"
-            border.color: ck.checked ? "#2f8fd8" : "#767676"
-            border.width: 1
-            Text { anchors.centerIn: parent; visible: ck.checked; text: "✓"; color: "white"; font.pixelSize: 11; font.bold: true }
-        }
         Text {
-            x: 26
+            width: parent.width - 42
             anchors.verticalCenter: parent.verticalCenter
+            elide: Text.ElideRight
             text: Theme.tr(ck.text)
-            color: Theme.textMain
+            color: ck.checked ? Theme.textMain : Theme.textMutedBright
             font.family: Theme.fontUi
-            font.pixelSize: Theme.fsMd
+            font.pixelSize: 11
+            font.weight: Font.Medium
         }
-        MouseArea { anchors.fill: parent; onClicked: { ck.checked = !ck.checked; ck.toggled(ck.checked) } }
+        Rectangle {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: 32; height: 18; radius: 9
+            color: ck.checked ? Theme.accentBlue : Theme.bgControl
+            border.width: 1
+            border.color: ck.checked ? Theme.accentBlue : Theme.borderInput
+            Behavior on color { ColorAnimation { duration: 140 } }
+            Rectangle {
+                y: 2.5
+                x: ck.checked ? parent.width - width - 2.5 : 2.5
+                width: 13; height: 13; radius: 6.5
+                color: "#FFFFFF"
+                Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+            }
+        }
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { ck.checked = !ck.checked; ck.toggled(ck.checked) } }
     }
+
     component Field: Item {
         id: fld
         property string k
         property alias text: f.text
         property alias placeholder: f.placeholderText
         property string tip: ""
-        property real fieldWidth: 70
-        width: parent ? parent.width : 206
-        height: 21
+        property real fieldWidth: 82
+        width: parent ? parent.width : 226
+        height: 25
         opacity: enabled ? 1 : 0.4
-        Text { text: Theme.tr(parent.k); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.fsSm; anchors.verticalCenter: parent.verticalCenter }
+        Text { text: Theme.tr(parent.k); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
         TextField {
             id: f
             anchors.right: parent.right
-            width: fld.fieldWidth; height: 21
+            width: fld.fieldWidth; height: 24
             selectByMouse: true
             placeholderTextColor: Theme.textDim
             HoverHandler { id: fh }
             ToolTip.visible: fh.hovered && fld.tip.length > 0
-            ToolTip.delay: 600
+            ToolTip.delay: 500
             ToolTip.text: Theme.tr(fld.tip)
-            padding: 2; rightPadding: 6
+            padding: 0; leftPadding: 6; rightPadding: 8
+            verticalAlignment: TextInput.AlignVCenter
             horizontalAlignment: Text.AlignRight
             color: Theme.textMain
             font.family: Theme.fontData
-            font.pixelSize: Theme.fsMd
-            background: Rectangle { radius: 3; color: Theme.inputBg; border.color: Theme.borderInput; border.width: Theme.hairline }
+            font.pixelSize: 11
+            background: Rectangle {
+                radius: Theme.radiusSm
+                color: Theme.inputBg
+                border.color: f.activeFocus ? Theme.borderAccentMid : Theme.borderInput
+                border.width: 1
+            }
+        }
+    }
+
+    Item {
+        id: drawerHdr
+        width: parent.width - 1
+        height: 38
+        Text {
+            x: 16
+            anchors.verticalCenter: parent.verticalCenter
+            text: Theme.tr("GCS OPTIONS")
+            color: Theme.textMain
+            font.family: Theme.fontDisplay
+            font.pixelSize: 13
+            font.weight: Font.Bold
+            font.letterSpacing: 1.6
+        }
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: Theme.borderSection
         }
     }
 
     Flickable {
-        anchors.fill: parent
-        anchors.leftMargin: 1
-        contentHeight: content.implicitHeight
+        x: 0
+        y: drawerHdr.height
+        width: parent.width - 1
+        height: parent.height - drawerHdr.height
+        contentHeight: content.implicitHeight + 16
         clip: true
-        ScrollBar.vertical: ScrollBar { width: 6 }
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {
+            width: 5
+            contentItem: Rectangle { radius: 2.5; color: Qt.rgba(1, 1, 1, 0.18) }
+            background: Item {}
+        }
+
         Column {
             id: content
-            width: 230
-            topPadding: 8
+            width: side.width - 8
+            topPadding: 6
 
             Section {
                 title: "VEHICLE"
@@ -163,29 +216,22 @@ Rectangle {
             }
             Section {
                 title: "ACTIONS"
-                GcsButton { text: "SET HOME"; onClicked: Gcs.setHomeHere() }
-                GcsButton { text: "REBOOT FC"; enabled: !Vehicle.armed; opacity: enabled ? 1 : 0.3; onClicked: Gcs.rebootAutopilot() }
+                SideBtn { text: "SET HOME"; onClicked: Gcs.setHomeHere() }
+                SideBtn { text: "REBOOT FC"; enabled: !Vehicle.armed; opacity: enabled ? 1 : 0.35; onClicked: Gcs.rebootAutopilot() }
             }
             Section {
                 title: "MISSION"
-                // The vehicle's mission into FLIGHT PLAN, and so on the maps and in 3D (a route there is asked about first)
-                GcsButton { text: Plan.readText === "READ" ? "READ MISSION" : Plan.readText; enabled: Vehicle.connected; opacity: enabled ? 1 : 0.4; onClicked: Plan.read() }
-                Row {
-                    spacing: 6
-                    Text { text: qsTr("WPT:"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.fsSm }
-                    Text { text: Vehicle.missionSeq + "/" + Vehicle.missionCount; color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: Theme.fsMd }
-                }
+                SideBtn { text: Plan.readText === "READ" ? "READ MISSION" : Plan.readText; enabled: Vehicle.connected; opacity: enabled ? 1 : 0.4; onClicked: Plan.read() }
+                Kv { k: qsTr("WPT:"); v: Vehicle.missionSeq + "/" + Vehicle.missionCount }
             }
             Section {
                 title: "GCS OPTIONS"
                 Check { text: "MUTE GCS OUTPUT"; checked: Gcs.gcsMuted; onToggled: (on) => Gcs.gcsMuted = on }
-                // Same setting as SYS CONFIG → ADS-B (toggleADSB, adsb-enabled)
                 Check {
                     text: "SHOW ADS-B TRAFFIC"
                     checked: SysConfig.adsbEnabled
                     onToggled: (on) => SysConfig.adsbEnabled = on
                 }
-                // Same setting as SYS CONFIG → ROTOR LOAD (window.toggleRotorLoad)
                 Check {
                     id: rotorChk
                     text: "SHOW ROTOR LOAD"
@@ -198,7 +244,6 @@ Rectangle {
                         }
                     }
                 }
-                // The cell rows of the position panel (lte-cell-map.table)
                 Check {
                     text: "LTE OVERLAY"
                     tip: "LTE cell rows in the position panel, on the cellular link"
@@ -211,11 +256,34 @@ Rectangle {
                     checked: GeoZones.enabled
                     onToggled: (on) => GeoZones.enabled = on
                 }
-                GcsButton { text: "CLEAR TRAIL"; onClicked: { side.clearTrail(); Gcs.notify("Trail cleared") } }
+                SideBtn { text: "CLEAR TRAIL"; onClicked: { side.clearTrail(); Gcs.notify("Trail cleared") } }
+            }
+            Section {
+                title: "BATTERY THRESHOLDS"
+                Field { id: sideWarnV; k: "WARNING CELL (V)"; text: SysConfig.batCellVWarn; tip: "Orange warning voltage per cell" }
+                Field { id: sideCritV; k: "CRITICAL CELL (V)"; text: SysConfig.batCellVCrit; tip: "Red critical voltage per cell" }
+                Field { id: sideMinV; k: "EMPTY CELL (V)"; text: SysConfig.batCellVMin; tip: "0% voltage per cell" }
+                Field { id: sideMaxV; k: "FULL CELL (V)"; text: SysConfig.batCellVMax; tip: "100% voltage per cell" }
+                Connections {
+                    target: SysConfig
+                    function onBatteryChanged() {
+                        sideWarnV.text = SysConfig.batCellVWarn
+                        sideCritV.text = SysConfig.batCellVCrit
+                        sideMinV.text = SysConfig.batCellVMin
+                        sideMaxV.text = SysConfig.batCellVMax
+                    }
+                }
+                SideBtn {
+                    text: "APPLY BATTERY LIMITS"
+                    onClicked: {
+                        SysConfig.setCellRange(sideMinV.text, sideMaxV.text)
+                        SysConfig.setCellThresholds(sideWarnV.text, sideCritV.text)
+                        Gcs.notify("Battery voltage limits updated")
+                    }
+                }
             }
             Section {
                 title: "RTL OPTIONS"
-                // A field the vehicle has no parameter for stays greyed; the tip names the parameter
                 Repeater {
                     id: rtlFields
                     model: Rtl.fields
@@ -225,14 +293,14 @@ Rectangle {
                         required property int index
                         readonly property string key: modelData.key
                         property alias text: rtlField.text
-                        width: parent ? parent.width : 206
+                        width: parent ? parent.width : 226
                         spacing: 6
-                        Text { visible: rf.index === 3; text: qsTr("SMART RTL"); color: Theme.accentCyan; font.family: Theme.fontUi; font.pixelSize: Theme.fsSm; topPadding: 6 }
+                        Text { visible: rf.index === 3; text: qsTr("SMART RTL"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.2; topPadding: 6 }
                         Field { id: rtlField; k: rf.modelData.label; text: rf.modelData.text; tip: rf.modelData.param; enabled: rf.modelData.available }
                     }
                 }
-                GcsButton { text: Rtl.reading ? "READING..." : "READ FROM VEHICLE"; enabled: Vehicle.connected && !Rtl.reading; opacity: enabled ? 1 : 0.4; onClicked: Rtl.read() }
-                GcsButton {
+                SideBtn { text: Rtl.reading ? "READING..." : "READ FROM VEHICLE"; enabled: Vehicle.connected && !Rtl.reading; opacity: enabled ? 1 : 0.4; onClicked: Rtl.read() }
+                SideBtn {
                     text: "WRITE TO VEHICLE"
                     enabled: Vehicle.connected
                     opacity: enabled ? 1 : 0.4
@@ -245,25 +313,28 @@ Rectangle {
             }
             Section {
                 title: "TARGET"
-                Field { id: targetLat; k: "LAT"; fieldWidth: 110; placeholder: "47.2603" }
-                Field { id: targetLon; k: "LON"; fieldWidth: 110; placeholder: "11.3439" }
-                GcsButton { text: "SET TARGET"; onClicked: Target.set(targetLat.text, targetLon.text) }
-                GcsButton { text: "CLEAR"; enabled: Target.active; opacity: enabled ? 1 : 0.4; onClicked: Target.clear() }
+                Field { id: targetLat; k: "LAT"; fieldWidth: 118; placeholder: "47.2603" }
+                Field { id: targetLon; k: "LON"; fieldWidth: 118; placeholder: "11.3439" }
+                Row {
+                    width: parent.width
+                    spacing: 6
+                    SideBtn { width: (parent.width - 6) * 0.6; text: "SET TARGET"; onClicked: Target.set(targetLat.text, targetLon.text) }
+                    SideBtn { width: (parent.width - 6) * 0.4; text: "CLEAR"; enabled: Target.active; opacity: enabled ? 1 : 0.4; onClicked: Target.clear() }
+                }
             }
             Section {
                 title: "MESSAGE LOG"
                 Rectangle {
                     width: parent.width
-                    height: 180
-                    color: Qt.rgba(5 / 255, 8 / 255, 12 / 255, 0.9)
-                    border.color: Theme.borderSection
-                    border.width: Theme.hairline
-                    radius: 3
-                    // Selectable; it follows the newest message unless it was scrolled up to read
+                    height: 176
+                    color: Theme.bgRecessed
+                    border.color: Theme.borderSubtle
+                    border.width: 1
+                    radius: Theme.radiusSm
                     Flickable {
                         id: logView
                         anchors.fill: parent
-                        anchors.margins: 5
+                        anchors.margins: 8
                         contentWidth: width
                         contentHeight: log.implicitHeight
                         clip: true
@@ -272,7 +343,7 @@ Rectangle {
                         onMovementEnded: atEnd = contentY >= contentHeight - height - 4
                         onContentHeightChanged: if (atEnd) contentY = Math.max(0, contentHeight - height)
                         onHeightChanged: if (atEnd) contentY = Math.max(0, contentHeight - height)
-                        ScrollBar.vertical: ScrollBar { width: 6; onPressedChanged: if (!pressed) logView.atEnd = logView.contentY >= logView.contentHeight - logView.height - 4 }
+                        ScrollBar.vertical: ScrollBar { width: 5; onPressedChanged: if (!pressed) logView.atEnd = logView.contentY >= logView.contentHeight - logView.height - 4 }
                         TextEdit {
                             id: log
                             objectName: "messageLog"
@@ -280,22 +351,21 @@ Rectangle {
                             text: Gcs.messageLog
                             readOnly: true
                             selectByMouse: true
-                            selectionColor: Theme.accentCyan
-                            selectedTextColor: "black"
+                            selectionColor: Theme.accentBlue
+                            selectedTextColor: "#FFFFFF"
                             wrapMode: TextEdit.Wrap
                             textFormat: TextEdit.PlainText
-                            color: Theme.textMain
+                            color: Theme.textMutedBright
                             font.family: Theme.fontData
-                            font.pixelSize: Theme.fsSm
+                            font.pixelSize: 11
                         }
                     }
                 }
             }
-            // Shown only while no live link is up (LogReplayController.js)
             Section {
                 title: "LOG REPLAY"
                 visible: Replay.sectionVisible
-                GcsButton {
+                SideBtn {
                     text: Replay.loading ? "LOADING..." : "OPEN LOG FILE..."
                     enabled: Replay.openEnabled
                     opacity: enabled ? 1 : 0.4
@@ -304,35 +374,35 @@ Rectangle {
                 Rectangle {
                     visible: Replay.loaded
                     width: parent.width
-                    height: info.implicitHeight + 12
-                    radius: 3
-                    color: Qt.rgba(1, 1, 1, 0.03)
+                    height: info.implicitHeight + 16
+                    radius: Theme.radiusSm
+                    color: Theme.bgElevated
                     border.color: Theme.borderSubtle
-                    border.width: Theme.hairline
+                    border.width: 1
                     Column {
                         id: info
-                        x: 8; y: 6
-                        width: parent.width - 16
-                        spacing: 4
+                        x: 10; y: 8
+                        width: parent.width - 20
+                        spacing: 5
                         Repeater {
                             model: [["FILE", Replay.fileName], ["FORMAT", Replay.format], ["DUR", Replay.durationText], ["MSGS", String(Replay.messages)]]
                             delegate: Item {
                                 required property var modelData
                                 width: info.width
-                                height: 14
-                                Text { text: Theme.tr(parent.modelData[0]); color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 1 }
+                                height: 15
+                                Text { text: Theme.tr(parent.modelData[0]); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.8 }
                                 Text {
                                     anchors.right: parent.right
-                                    width: Math.min(implicitWidth, 130)
+                                    width: Math.min(implicitWidth, 140)
                                     horizontalAlignment: Text.AlignRight
                                     elide: Text.ElideMiddle
                                     text: Theme.tr(parent.modelData[1])
                                     color: Theme.textMain
-                                    font.family: Theme.fontData; font.pixelSize: 10
+                                    font.family: Theme.fontData; font.pixelSize: 11
                                 }
                             }
                         }
-                        GcsButton { text: "UNLOAD"; onClicked: Replay.unload() }
+                        SideBtn { text: "UNLOAD"; onClicked: Replay.unload() }
                     }
                 }
                 Text {
@@ -343,8 +413,8 @@ Rectangle {
                     text: "Load an ArduPilot <b>.tlog</b> or <b>.bin</b> to replay a past flight."
                     color: Theme.textDim
                     font.family: Theme.fontUi
-                    font.pixelSize: 10
-                    lineHeight: 1.3
+                    font.pixelSize: 11
+                    lineHeight: 1.35
                 }
             }
         }

@@ -1,5 +1,4 @@
-// MISSION LIBRARY (#mission-library-page, the .params-page chrome): saved
-// missions with LOAD / OVERWRITE / REN / DEL, the data folder, the flight logs.
+// MISSION LIBRARY full-window overlay: saved missions and recorded flight logs in clean Bento tables.
 import QtQuick
 import QtQuick.Controls.Basic
 import Corv.Ui
@@ -7,7 +6,7 @@ import Corv.Ui
 Rectangle {
     id: lib
     visible: false
-    color: Qt.rgba(4 / 255, 8 / 255, 14 / 255, 0.98)
+    color: Theme.bg
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (w) => w.accepted = true }
 
     Connections {
@@ -22,74 +21,73 @@ Rectangle {
         property bool danger: false
         property string tip
         signal clicked()
-        width: sbText.implicitWidth + 16
-        height: sbText.implicitHeight + 8
-        radius: 3
-        color: Theme.inputBg
-        border.color: sh.hovered ? (danger ? "#ff4444" : Theme.accentCyan) : Theme.borderInput
-        border.width: Theme.hairline
+        width: sbText.implicitWidth + 18
+        height: 24
+        radius: Theme.radiusSm
+        color: sh.hovered ? (danger ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.16) : Theme.bgControlHover) : Theme.bgControl
+        border.color: sh.hovered ? (danger ? Theme.statusRed : Theme.borderHover) : Theme.borderInput
+        border.width: 1
         Text {
             id: sbText
             anchors.centerIn: parent
             text: Theme.tr(sb.text)
-            color: sh.hovered ? (sb.danger ? "#ff4444" : Theme.accentCyan) : Theme.textMain
-            font.family: Theme.fontUi; font.pixelSize: 9; font.letterSpacing: 0.5
+            color: sb.danger && sh.hovered ? Theme.statusRed : Theme.textMain
+            font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.6
         }
         HoverHandler { id: sh; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: sb.clicked() }
         ToolTip.visible: sh.hovered && tip.length > 0
         ToolTip.text: Theme.tr(tip)
-        ToolTip.delay: 600
+        ToolTip.delay: 500
     }
 
-    // Header
     Item {
         id: header
         width: parent.width
-        height: 64
+        height: 56
         Text {
-            x: 24
+            x: 28
             anchors.verticalCenter: parent.verticalCenter
             text: qsTr("MISSION LIBRARY")
-            color: Theme.accentCyan
-            font.family: Theme.fontUi; font.pixelSize: 14; font.weight: Font.Bold; font.letterSpacing: 3
+            color: Theme.textMain
+            font.family: Theme.fontDisplay; font.pixelSize: 15; font.weight: Font.Bold; font.letterSpacing: 2.5
         }
         Rectangle {
-            x: parent.width - 24 - width
+            x: parent.width - 28 - width
             anchors.verticalCenter: parent.verticalCenter
-            width: 36; height: 36; radius: 4
-            color: "transparent"
-            border.color: closeHover.hovered ? Theme.accentCyan : Qt.rgba(1, 1, 1, 0.15)
-            border.width: Theme.hairline
-            Text { anchors.centerIn: parent; text: "×"; color: closeHover.hovered ? Theme.accentCyan : Theme.textMain; font.pixelSize: 22 }
+            width: 32; height: 32; radius: Theme.radiusSm
+            color: closeHover.hovered ? Theme.bgControlHover : Theme.bgControl
+            border.color: closeHover.hovered ? Theme.borderHover : Theme.borderInput
+            border.width: 1
+            Text { anchors.centerIn: parent; text: "×"; color: Theme.textMain; font.family: Theme.fontUi; font.pixelSize: 18 }
             HoverHandler { id: closeHover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: lib.visible = false }
             ToolTip.visible: closeHover.hovered
             ToolTip.text: qsTr("Close")
         }
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Theme.borderAccent }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.borderTab }
     }
 
-    // Body: at most 1240 px, centred
     Item {
         id: body
-        y: header.height + 16
-        width: Math.min(1240, parent.width) - 48
-        x: (parent.width - Math.min(1240, parent.width)) / 2 + 24
-        height: parent.height - header.height - 32
+        y: header.height + 20
+        width: Math.min(1200, parent.width) - 56
+        x: (parent.width - Math.min(1200, parent.width)) / 2 + 28
+        height: parent.height - header.height - 40
 
         Row {
             id: toolbar
             spacing: 8
-            GcsButton { height: 27; text: "SAVE AS NEW"; tip: "Save the current plan as a new mission"; onClicked: Plan.saveAsNew() }
-            GcsButton { height: 27; text: "OPEN FOLDER"; tip: "Open the data folder"; onClicked: Plan.revealDataFolder() }
+            GcsButton { height: 30; primary: true; text: "SAVE AS NEW"; tip: "Save the current plan as a new mission"; onClicked: Plan.saveAsNew() }
+            GcsButton { height: 30; text: "OPEN FOLDER"; tip: "Open the data folder"; onClicked: Plan.revealDataFolder() }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
+                leftPadding: 8
                 width: body.width - x
                 elide: Text.ElideMiddle
                 text: Plan.libraryRoot
-                color: Plan.libraryPortable ? Theme.textDim : "#ffb300"
-                font.family: Theme.fontData; font.pixelSize: 10
+                color: Plan.libraryPortable ? Theme.textDim : Theme.accentOrange
+                font.family: Theme.fontData; font.pixelSize: 11
                 HoverHandler { id: rootHover }
                 ToolTip.visible: rootHover.hovered
                 ToolTip.text: Theme.tr(Plan.libraryPortable ? "Stored inside the installation folder (portable)"
@@ -99,62 +97,61 @@ Rectangle {
 
         Text {
             id: missionsTitle
-            y: toolbar.height + 10
+            y: toolbar.height + 16
             text: qsTr("SAVED MISSIONS")
-            color: Theme.accentCyan
-            font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.5
+            color: Theme.textMuted
+            font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1.5
         }
         Rectangle {
             id: missionsBox
-            y: missionsTitle.y + missionsTitle.height + 6
+            y: missionsTitle.y + missionsTitle.height + 8
             width: body.width
-            height: (body.height - y - 40) * 0.66
-            radius: 4
-            color: "transparent"
-            border.color: Qt.rgba(1, 1, 1, 0.06)
-            border.width: Theme.hairline
+            height: (body.height - y - 46) * 0.65
+            radius: Theme.radiusMd
+            color: Theme.bgSurface
+            border.color: Theme.borderPanel
+            border.width: 1
             clip: true
             Text {
                 visible: Plan.libraryMissions.length === 0
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: 16
+                anchors.centerIn: parent
                 horizontalAlignment: Text.AlignHCenter
                 text: qsTr("No saved missions yet.\nBuild a plan and press SAVE.")
                 color: Theme.textDim
-                font.family: Theme.fontUi; font.pixelSize: 10
-                lineHeight: 1.6
+                font.family: Theme.fontUi; font.pixelSize: 12
+                lineHeight: 1.5
             }
             ListView {
                 anchors.fill: parent
                 anchors.margins: 1
                 model: Plan.libraryMissions
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { }
+                ScrollBar.vertical: ScrollBar { width: 5 }
                 delegate: Rectangle {
                     id: row
                     required property var modelData
                     readonly property bool current: modelData.id === Plan.currentMissionId
                     width: ListView.view.width
-                    height: Math.max(mainCol.implicitHeight, 24) + 14
-                    color: current ? Qt.rgba(0, 210 / 255, 1, 0.09) : rowHover.hovered ? Qt.rgba(0, 210 / 255, 1, 0.05) : "transparent"
+                    height: Math.max(mainCol.implicitHeight, 26) + 18
+                    color: current ? Qt.rgba(76 / 255, 154 / 255, 1, 0.10) : rowHover.hovered ? Theme.bgSurfaceHover : "transparent"
                     HoverHandler { id: rowHover }
-                    Rectangle { visible: row.current; width: 2; height: parent.height; color: Theme.accentCyan }
-                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Qt.rgba(1, 1, 1, 0.04) }
+                    Rectangle { visible: row.current; width: 2.5; height: parent.height; color: Theme.accentBlue }
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.borderSubtle }
                     Column {
                         id: mainCol
-                        x: 10
+                        x: 14
                         anchors.verticalCenter: parent.verticalCenter
-                        width: actions.x - 20
+                        width: actions.x - 28
                         spacing: 2
-                        Text { width: parent.width; elide: Text.ElideRight; text: row.modelData.name; color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 12 }
-                        Text { text: row.modelData.meta; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10 }
-                        Text { visible: row.modelData.notes.length > 0; text: row.modelData.notes; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10 }
+                        Text { width: parent.width; elide: Text.ElideRight; text: row.modelData.name; color: Theme.textMain; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold }
+                        Text { text: row.modelData.meta; color: Theme.textMuted; font.family: Theme.fontData; font.pixelSize: 11 }
+                        Text { visible: row.modelData.notes.length > 0; text: row.modelData.notes; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 11 }
                     }
                     Row {
                         id: actions
-                        x: parent.width - width - 10
+                        x: parent.width - width - 14
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 5
+                        spacing: 6
                         SmallBtn { text: "LOAD"; tip: "Replace the current plan with this one"; onClicked: Plan.libraryAction("load", row.modelData.id) }
                         SmallBtn { text: "OVERWRITE"; tip: "Overwrite this mission with the current plan"; onClicked: Plan.libraryAction("overwrite", row.modelData.id) }
                         SmallBtn { text: "REN"; tip: "Rename"; onClicked: Plan.libraryAction("rename", row.modelData.id) }
@@ -166,41 +163,42 @@ Rectangle {
 
         Text {
             id: logsTitle
-            y: missionsBox.y + missionsBox.height + 10
+            y: missionsBox.y + missionsBox.height + 16
             text: qsTr("FLIGHT LOGS")
-            color: Theme.accentCyan
-            font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.5
+            color: Theme.textMuted
+            font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1.5
         }
         Rectangle {
-            y: logsTitle.y + logsTitle.height + 6
+            y: logsTitle.y + logsTitle.height + 8
             width: body.width
             height: body.height - y
-            radius: 4
-            color: "transparent"
-            border.color: Qt.rgba(1, 1, 1, 0.06)
-            border.width: Theme.hairline
+            radius: Theme.radiusMd
+            color: Theme.bgSurface
+            border.color: Theme.borderPanel
+            border.width: 1
             clip: true
             Text {
                 visible: Plan.libraryLogs.length === 0
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: 16
+                anchors.centerIn: parent
                 text: qsTr("No flight logs recorded yet.")
                 color: Theme.textDim
-                font.family: Theme.fontUi; font.pixelSize: 10
+                font.family: Theme.fontUi; font.pixelSize: 12
             }
             ListView {
                 anchors.fill: parent
                 anchors.margins: 1
                 model: Plan.libraryLogs
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { }
-                delegate: Item {
+                ScrollBar.vertical: ScrollBar { width: 5 }
+                delegate: Rectangle {
                     required property var modelData
                     width: ListView.view.width
-                    height: 30
-                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Qt.rgba(1, 1, 1, 0.04) }
-                    Text { x: 10; anchors.verticalCenter: parent.verticalCenter; text: Theme.tr(parent.modelData.name); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 12 }
-                    Text { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: Theme.tr(parent.modelData.meta); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10 }
+                    height: 34
+                    color: lgHover.hovered ? Theme.bgSurfaceHover : "transparent"
+                    HoverHandler { id: lgHover }
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.borderSubtle }
+                    Text { x: 14; anchors.verticalCenter: parent.verticalCenter; text: Theme.tr(parent.modelData.name); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 12 }
+                    Text { anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; text: Theme.tr(parent.modelData.meta); color: Theme.textMuted; font.family: Theme.fontData; font.pixelSize: 11 }
                 }
             }
         }

@@ -17,8 +17,8 @@ namespace corv {
 VehicleHub *HudItem::s_hub = nullptr;
 
 namespace {
-const QColor kHudGreen(0, 255, 127);
-const QColor kHudBlue(10, 55, 166);   // over the light-theme schematic view
+const QColor kHudGreen(0, 255, 115);    // High-visibility avionics phosphor green HUD symbology
+const QColor kHudBlue(0, 145, 64);      // Deep high-contrast avionics green over light-theme schematic view
 constexpr int kLogEverySeconds = 30;
 } // namespace
 
@@ -27,9 +27,11 @@ HudItem::HudItem(QQuickItem *parent) : QQuickItem(parent)
     m_clock.start();
     m_statClock.start();
 
-    // Roll frame first: the ladder is the bottom layer, as it was drawn last-but-one
-    // in HUDRenderer.js under the fixed symbols
-    m_rollFrame = new QQuickItem(this);
+    // Roll frame first: the ladder is the bottom layer, clipped cleanly below
+    // the heading tape & FMA strip so pitch lines never bleed into top readouts
+    m_ladderClip = new QQuickItem(this);
+    m_ladderClip->setClip(true);
+    m_rollFrame = new QQuickItem(m_ladderClip);
     m_rollFrame->setTransformOrigin(QQuickItem::TopLeft);
     m_instruments.push_back(new HudLadder(this, m_rollFrame));
     m_instruments.push_back(new HudSkyPointer(this, m_rollFrame));
@@ -76,6 +78,13 @@ void HudItem::setSmoothing(double v)
     if (v == m_tau) return;
     m_tau = v;
     emit smoothingChanged();
+}
+
+void HudItem::setMessagesLeft(double v)
+{
+    if (v == m_messagesLeft) return;
+    m_messagesLeft = v;
+    emit messagesLeftChanged();
 }
 
 void HudItem::setMessagesBottom(double v)
@@ -168,19 +177,20 @@ void HudItem::frame(double nowMs)
         m_prevArmed = s.armed;
     }
 
-    // Green when armed or in the demo (a simulated airframe in flight), pulsing
-    // red/orange when disarmed; the pulse moves in 20 steps so the instruments
-    // repaint a few times a second rather than every frame
+    // Crisp ice-white when armed or in demo; calm breathing aerospace amber when disarmed
     if (s.armed || s.isDemo()) {
         f.color = m_lightScene ? kHudBlue : kHudGreen;
     } else {
-        m_flash += 0.03;
-        const double t = std::round((std::sin(m_flash * 2.5) + 1) / 2 * 20) / 20;
-        f.color = QColor(255, int(std::lround(40 + t * 100)), int(std::lround(t * 20)));
+        m_flash += 0.025;
+        const double t = std::round((std::sin(m_flash * 2.0) + 1) / 2 * 16) / 16;
+        f.color = QColor(248, int(std::lround(158 + t * 44)), int(std::lround(24 + t * 40)));
     }
 
-    // Bank right = the horizon turns left
-    m_rollFrame->setPosition(QPointF(std::round(f.W / 2), std::round(f.H / 2)));
+    // Bank right = the horizon turns left; clip ladder vertically below heading & FMA
+    constexpr double kLadderTop = 94;
+    m_ladderClip->setPosition(QPointF(0, kLadderTop));
+    m_ladderClip->setSize(QSizeF(f.W, std::max(1.0, f.H - kLadderTop - 10)));
+    m_rollFrame->setPosition(QPointF(std::round(f.W / 2), std::round(f.H / 2 - kLadderTop)));
     m_rollFrame->setRotation(-f.pose.roll * kRad);
     const QSizeF scale = HudHeadingTape::scaleSize();
     m_headingClip->setPosition(QPointF(std::round(f.W / 2 - scale.width() / 2), std::round(HudHeadingTape::scaleTop())));

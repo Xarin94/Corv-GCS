@@ -1,7 +1,4 @@
-// The update dialog, opened by UPDATE in the header (Updates view model): the
-// version found, its release notes, what INSTALL does on this system, the
-// download progress, and LATER / SKIP THIS VERSION / RELEASE PAGE. Escape or
-// a click outside closes it; a download carries on in the background.
+// Software update modal: release notes viewer, SHA-256 package progress bar, and install controls.
 import QtQuick
 import QtQuick.Controls.Basic
 import Corv.Ui
@@ -13,7 +10,7 @@ Rectangle {
 
     visible: open
     anchors.fill: parent
-    color: Qt.rgba(0, 0, 0, 0.55)
+    color: Qt.rgba(0, 0, 0, 0.68)
     MouseArea { anchors.fill: parent; onClicked: dlg.open = false }
     Keys.onEscapePressed: dlg.open = false
     onOpenChanged: if (open) forceActiveFocus()
@@ -24,88 +21,94 @@ Rectangle {
         property bool primary: false
         property bool enabledState: true
         signal clicked()
-        width: bt.implicitWidth + 32
-        height: bt.implicitHeight + 12
-        radius: 4
+        width: bt.implicitWidth + 28
+        height: 30
+        radius: Theme.radiusSm
         opacity: enabledState ? 1 : 0.4
-        color: primary ? Theme.accentCyan : "#2a2a3e"
-        border.color: primary ? Theme.accentCyan : "#555555"
+        color: primary ? (bh.hovered ? "#5CA5FF" : Theme.accentBlue)
+                       : (bh.hovered ? Theme.gcsButtonHover : Theme.gcsButton)
+        border.color: primary ? Theme.accentBlue : (bh.hovered ? Theme.borderHover : Theme.borderInput)
         border.width: 1
         Text {
             id: bt
             anchors.centerIn: parent
             text: Theme.tr(b.text)
-            color: b.primary ? "#000000" : "#cccccc"
+            color: b.primary ? Theme.inkOnAccent : Theme.textMutedBright
             font.family: Theme.fontUi
-            font.pixelSize: 12
-            font.bold: b.primary
-            font.letterSpacing: 1
+            font.pixelSize: 11
+            font.weight: b.primary ? Font.Bold : Font.DemiBold
+            font.letterSpacing: 0.8
         }
         TapHandler { enabled: b.enabledState; onTapped: b.clicked() }
-        HoverHandler { cursorShape: b.enabledState ? Qt.PointingHandCursor : Qt.ArrowCursor }
+        HoverHandler { id: bh; cursorShape: b.enabledState ? Qt.PointingHandCursor : Qt.ArrowCursor }
     }
 
     Rectangle {
         id: box
         anchors.centerIn: parent
         width: Math.min(560, parent.width - 48)
-        height: col.implicitHeight + 40
-        radius: 8
-        color: "#1a1a2e"
-        border.color: "#555555"
+        height: col.implicitHeight + 44
+        radius: Theme.radiusLg
+        color: Theme.bgModal
+        border.color: Theme.borderHover
         border.width: 1
-        MouseArea { anchors.fill: parent }   // clicks inside stay inside
+        MouseArea { anchors.fill: parent }
 
         Column {
             id: col
             x: 24
-            y: 20
+            y: 22
             width: box.width - 48
-            spacing: 10
+            spacing: 12
 
             Text {
                 text: Theme.tr(Updates.state === "ready" ? "UPDATE DOWNLOADED" : "UPDATE AVAILABLE")
-                color: Theme.accentCyan
-                font.family: Theme.fontUi
-                font.pixelSize: 18
+                color: Theme.textMain
+                font.family: Theme.fontDisplay
+                font.pixelSize: 16
                 font.weight: Font.Bold
-                font.letterSpacing: 2
+                font.letterSpacing: 1.8
             }
             Text {
                 width: parent.width
                 wrapMode: Text.Wrap
                 text: "CORV GCS " + Updates.latest + qsTr("   ·   installed ") + Updates.version
                       + (Updates.packageSize > 0 ? "   ·   " + (Updates.packageSize / 1048576).toFixed(0) + " MB" : "")
-                color: "#e0e0e0"
+                color: Theme.accentBlue
                 font.family: Theme.fontData
-                font.pixelSize: 13
+                font.pixelSize: 12
             }
-            // Release notes, as GitHub shows them (Markdown)
+
             Rectangle {
                 width: parent.width
-                height: Math.min(260, notes.implicitHeight + 20)
+                height: Math.min(260, notes.implicitHeight + 24)
                 visible: Updates.notes.length > 0
-                radius: 4
-                color: "#12121f"
-                border.color: "#333344"
+                radius: Theme.radiusMd
+                color: Theme.bgRecessed
+                border.color: Theme.borderSubtle
                 border.width: 1
                 Flickable {
                     id: flick
                     anchors.fill: parent
-                    anchors.margins: 10
+                    anchors.margins: 12
                     clip: true
                     contentHeight: notes.implicitHeight
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar { policy: flick.contentHeight > flick.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+                    ScrollBar.vertical: ScrollBar {
+                        width: 4
+                        policy: flick.contentHeight > flick.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                        contentItem: Rectangle { radius: 2; color: Qt.rgba(1, 1, 1, 0.18) }
+                        background: Item {}
+                    }
                     Text {
                         id: notes
                         width: flick.width - 12
                         wrapMode: Text.Wrap
                         textFormat: Text.MarkdownText
                         text: Updates.notes
-                        color: "#c8c8d0"
-                        linkColor: Theme.accentCyan
-                        font.family: Theme.fontData
+                        color: Theme.textMutedBright
+                        linkColor: Theme.accentBlue
+                        font.family: Theme.fontUi
                         font.pixelSize: 12
                         onLinkActivated: (link) => Qt.openUrlExternally(link)
                     }
@@ -115,22 +118,22 @@ Rectangle {
                 width: parent.width
                 wrapMode: Text.Wrap
                 text: Theme.tr(Updates.installText)
-                color: Theme.textDim
-                font.family: Theme.fontData
+                color: Theme.textMuted
+                font.family: Theme.fontUi
                 font.pixelSize: 12
             }
-            // Download progress
+
             Rectangle {
                 visible: Updates.state === "downloading"
                 width: parent.width
                 height: 6
                 radius: 3
-                color: "#2a2a3e"
+                color: Theme.bgTrack
                 Rectangle {
                     width: parent.width * Updates.progress
                     height: parent.height
                     radius: 3
-                    color: Theme.accentCyan
+                    color: Theme.accentBlue
                 }
             }
             Text {
@@ -138,11 +141,11 @@ Rectangle {
                 width: parent.width
                 wrapMode: Text.Wrap
                 text: Updates.message + (Updates.state === "downloading" ? "  " + (Updates.progress * 100).toFixed(0) + " %" : "")
-                color: Updates.state === "error" ? "#ff6060" : "#e0e0e0"
+                color: Updates.state === "error" ? Theme.statusRed : Theme.textMain
                 font.family: Theme.fontData
                 font.pixelSize: 12
             }
-            Item { width: 1; height: 4 }
+            Item { width: 1; height: 2 }
             Item {
                 width: parent.width
                 height: buttons.height
@@ -154,7 +157,7 @@ Rectangle {
                 Row {
                     id: buttons
                     anchors.right: parent.right
-                    spacing: 10
+                    spacing: 8
                     DlgButton {
                         visible: !dlg.busy && Updates.state !== "ready"
                         text: "SKIP THIS VERSION"

@@ -1,5 +1,5 @@
-// SETUP tab: vertical navigation on the left (COMMS, VEHICLE SETUP, TUNING,
-// TOOLS) and the page of the selected entry.
+// SETUP workspace: 232 px vertical navigation rail on the left (COMMS, VEHICLE SETUP,
+// TUNING, TOOLS) with collapsible titanium group headers and pill-highlighted entries.
 import QtQuick
 import QtQuick.Controls.Basic
 
@@ -9,14 +9,13 @@ Item {
     onCurrentChanged: SetupCfg.page = current
     Component.onCompleted: SetupCfg.page = current
 
-    // .nav-status-dot / .nav-group-dot: 6 px, green with a glow
     component StatusDot: Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         width: 6; height: 6; radius: 3
-        color: "#00ff7f"
-        Rectangle { anchors.centerIn: parent; width: 10; height: 10; radius: 5; color: Qt.rgba(0, 1, 127 / 255, 0.25); z: -1 }
+        color: Theme.accentGreen
+        Rectangle { anchors.centerIn: parent; width: 12; height: 12; radius: 6; color: Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.22); z: -1 }
     }
-    // The pages a flight stack cannot use (Platforms.h): greyed, the reason in the tooltip
+
     readonly property var sections: ({ "CONNECTION": "connection", "CELLULAR LINK": "lte-link", "TELEMETRY FORWARD": "tel-forward", "RTK / GPS INJECT": "rtk-gps",
                                        "ACCELEROMETER": "accel-cal", "COMPASS": "compass-cal", "GYRO / BARO": "sensor-cal", "RADIO CAL": "radio-cal",
                                        "JOYSTICK / RC": "joystick", "FLIGHT MODES": "flight-modes", "FAILSAFE": "failsafe", "SERVO / RELAY": "servo-relay",
@@ -25,27 +24,25 @@ Item {
     function reason(name) { return Plan.platformId.length > 0 ? Plan.setupReason(sections[name] || "") : "" }
     Connections {
         target: Plan
-        // The operator was standing on a page that just went away under them
         function onPlatformChanged() { if (page.reason(page.current).length > 0) page.current = "CONNECTION" }
     }
-    // A procedure running on a page: green dot on its entry and on its group
+
     function busy(name) {
         switch (name) {
         case "ACCELEROMETER": return Calibration.accelActive
         case "COMPASS": return Calibration.magActive
-        case "RTK / GPS INJECT": return Rtk.connected      // setNavDot('rtk-gps')
+        case "RTK / GPS INJECT": return Rtk.connected
         case "TELEMETRY FORWARD": return TelForward.outputs.length > 0
-        case "CELLULAR LINK": return Lte.online                // setNavDot('lte-link')
+        case "CELLULAR LINK": return Lte.online
         case "JOYSTICK / RC": return Joystick.enabled
         case "LOG DOWNLOAD": return Logs.downloading
-        case "LIDAR": return Lidar.active                     // setNavDot('lidar')
-        case "ROS": return Ros.active                         // setNavDot('ros')
+        case "LIDAR": return Lidar.active
+        case "ROS": return Ros.active
         }
         return false
     }
     function groupBusy(items) { return items.some(it => busy(it[0])) }
 
-    // Groups folded as they were left (setup-nav-collapsed, Electron's group names)
     property var collapsed: { try { return JSON.parse(Gcs.setting("setup-nav-collapsed", "{}")) || {} } catch (e) { return {} } }
     function setCollapsed(key, fold) {
         const c = Object.assign({}, collapsed)
@@ -67,22 +64,31 @@ Item {
                                  ["LIDAR", "Livox Mid-360 · point cloud"], ["ROS", "rosbridge · averaged surface"]] }
     ]
 
-    // ── Vertical navigation ──
+    // ── Left vertical navigation rail ──
     Rectangle {
         id: nav
-        width: 181
+        width: 232
         height: parent.height
-        color: Theme.bg
+        color: Theme.bgDrawer
+        Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.borderAccent }
+
         Flickable {
             anchors.fill: parent
-            anchors.rightMargin: 16
-            contentHeight: navCol.implicitHeight
+            anchors.rightMargin: 2
+            contentHeight: navCol.implicitHeight + 16
             clip: true
-            ScrollBar.vertical: ScrollBar { }
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {
+                width: 4
+                policy: ScrollBar.AsNeeded
+                contentItem: Rectangle { radius: 2; color: Qt.rgba(1, 1, 1, 0.16) }
+                background: Item {}
+            }
             Column {
                 id: navCol
-                width: 165
-                topPadding: 8
+                width: nav.width - 4
+                topPadding: 10
+                spacing: 4
                 Repeater {
                     model: page.groups
                     delegate: Column {
@@ -90,9 +96,10 @@ Item {
                         required property var modelData
                         readonly property string key: ({ "COMMS": "comms", "VEHICLE SETUP": "vehicle", "TUNING": "tuning", "TOOLS": "tools" })[modelData.name]
                         property bool open: !page.collapsed[key]
-                        // All of its entries gone: dimmed with them
-                        opacity: modelData.items.every(it => page.reason(it[0]).length > 0) ? 0.4 : 1
-                        width: 165
+                        opacity: modelData.items.every(it => page.reason(it[0]).length > 0) ? 0.38 : 1
+                        width: navCol.width
+                        spacing: 2
+
                         Item {
                             width: parent.width
                             height: 28
@@ -100,49 +107,92 @@ Item {
                                 x: 16
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 6
-                                Text { text: "▾"; rotation: grp.open ? 0 : -90; color: Theme.groupAmber; font.family: Theme.fontUi; font.pixelSize: Theme.fsXs; font.weight: Font.Bold }
-                                Text { text: Theme.tr(grp.modelData.name); color: Theme.groupAmber; font.family: Theme.fontUi; font.pixelSize: Theme.fsXs; font.weight: Font.Bold; font.letterSpacing: 2 }
+                                SvgIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 10; height: 10
+                                    parts: [{ d: "M5 9l7 7 7-7", stroke: 2.3, cap: "round" }]
+                                    rotation: grp.open ? 0 : -90
+                                    Behavior on rotation { NumberAnimation { duration: 140 } }
+                                    color: Theme.groupAmber
+                                }
+                                Text {
+                                    text: Theme.tr(grp.modelData.name)
+                                    color: Theme.groupAmber
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 10
+                                    font.weight: Font.Bold
+                                    font.letterSpacing: 1.6
+                                }
                             }
-                            StatusDot { anchors.right: parent.right; anchors.rightMargin: 4; visible: page.groupBusy(grp.modelData.items) }
-                            MouseArea { anchors.fill: parent; onClicked: page.setCollapsed(grp.key, grp.open) }
+                            StatusDot { anchors.right: parent.right; anchors.rightMargin: 14; visible: page.groupBusy(grp.modelData.items) }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: page.setCollapsed(grp.key, grp.open) }
                         }
+
                         Repeater {
                             model: grp.open ? grp.modelData.items : []
-                            delegate: Rectangle {
+                            delegate: Item {
+                                id: navEntry
                                 required property var modelData
                                 readonly property bool active: page.current === modelData[0]
                                 readonly property string why: page.reason(modelData[0])
-                                opacity: why.length > 0 ? 0.4 : 1
-                                width: 165
-                                height: navTitle.implicitHeight + navDesc.implicitHeight + 14
-                                color: active ? Qt.rgba(0, 210 / 255, 1, 0.06) : (navMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent")
-                                Rectangle { width: 2.67; height: parent.height; color: parent.active ? Theme.accentCyan : "transparent" }
-                                Text {
-                                    id: navTitle
-                                    x: 19
-                                    y: 7
-                                    width: 130
-                                    text: Theme.tr(parent.modelData[0])
-                                    color: parent.active ? Theme.accentCyan : (navMouse.containsMouse ? Theme.textMutedBright : Theme.textDim)
-                                    font.family: Theme.fontUi
-                                    font.pixelSize: Theme.fsSm
-                                    font.weight: Font.DemiBold
-                                    font.letterSpacing: 1
+                                opacity: why.length > 0 ? 0.38 : 1
+                                width: navCol.width
+                                height: navCard.height
+
+                                Rectangle {
+                                    id: navCard
+                                    x: 8
+                                    width: parent.width - 16
+                                    height: navTitle.implicitHeight + navDesc.implicitHeight + 14
+                                    radius: Theme.radiusMd
+                                    color: navEntry.active ? Theme.bgActiveTab : (navMouse.containsMouse && navEntry.why.length === 0 ? Theme.hoverWash : "transparent")
+                                    border.color: navEntry.active ? Theme.borderInput : "transparent"
+                                    border.width: 1
+
+                                    Rectangle {
+                                        visible: navEntry.active
+                                        x: 0
+                                        y: 8
+                                        width: 2.5
+                                        height: parent.height - 16
+                                        radius: 1.25
+                                        color: Theme.accentBlue
+                                    }
+                                    Text {
+                                        id: navTitle
+                                        x: 12
+                                        y: 6
+                                        width: parent.width - 28
+                                        elide: Text.ElideRight
+                                        text: Theme.tr(navEntry.modelData[0])
+                                        color: navEntry.active ? Theme.textMain : (navMouse.containsMouse ? Theme.textMutedBright : Theme.textMuted)
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 11
+                                        font.weight: navEntry.active ? Font.DemiBold : Font.Medium
+                                        font.letterSpacing: 0.6
+                                    }
+                                    Text {
+                                        id: navDesc
+                                        x: 12
+                                        anchors.top: navTitle.bottom
+                                        anchors.topMargin: 1
+                                        width: parent.width - 28
+                                        wrapMode: Text.Wrap
+                                        text: Theme.tr(navEntry.modelData[1])
+                                        color: Theme.textDim
+                                        font.family: Theme.fontUi
+                                        font.pixelSize: 10
+                                        font.letterSpacing: 0.2
+                                    }
+                                    StatusDot { anchors.right: parent.right; anchors.rightMargin: 10; visible: page.busy(navEntry.modelData[0]) }
                                 }
-                                Text {
-                                    id: navDesc
-                                    x: 19
-                                    anchors.top: navTitle.bottom
-                                    width: 130
-                                    wrapMode: Text.Wrap
-                                    text: Theme.tr(parent.modelData[1])
-                                    color: Theme.textDim
-                                    font.family: Theme.fontUi
-                                    font.pixelSize: Theme.fs2xs
-                                    font.letterSpacing: 0.5
+                                MouseArea {
+                                    id: navMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: navEntry.why.length === 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onClicked: if (navEntry.why.length === 0) page.current = navEntry.modelData[0]
                                 }
-                                StatusDot { anchors.right: parent.right; anchors.rightMargin: 10; visible: page.busy(parent.modelData[0]) }
-                                MouseArea { id: navMouse; anchors.fill: parent; hoverEnabled: true; onClicked: if (parent.why.length === 0) page.current = parent.modelData[0] }
                                 ToolTip.visible: why.length > 0 && navMouse.containsMouse
                                 ToolTip.text: Theme.tr(why)
                                 ToolTip.delay: 400
@@ -154,7 +204,7 @@ Item {
         }
     }
 
-    // ── Content ──
+    // ── Active subpage content ──
     Item {
         id: content
         x: nav.width
@@ -163,9 +213,9 @@ Item {
 
         Row {
             visible: page.current === "CONNECTION"
-            x: 86
-            y: 24
-            spacing: 21
+            x: Math.max(28, (content.width - (360 * 2 + 24)) / 2)
+            y: 28
+            spacing: 24
             ConnectionPanel { }
             SetupPanel {
                 title: "FIRMWARE INFO"
@@ -173,47 +223,41 @@ Item {
                     model: [["AUTOPILOT", Vehicle.connected ? Vehicle.autopilotName : "--"],
                             ["VEHICLE TYPE", Vehicle.connected ? Vehicle.vehicleTypeName : "--"],
                             ["SYSTEM ID", Vehicle.connected ? String(Vehicle.systemId) : "--"]]
-                    delegate: Column {
+                    delegate: Rectangle {
                         required property var modelData
-                        width: 320
-                        spacing: 5
-                        bottomPadding: 9
-                        CfgLabel { text: Theme.tr(parent.modelData[0]) }
-                        Text { text: Theme.tr(parent.modelData[1]); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 12 }
+                        width: parent.width
+                        height: 46
+                        radius: Theme.radiusSm
+                        color: Theme.bgRecessed
+                        border.color: Theme.borderSubtle
+                        border.width: 1
+                        CfgLabel {
+                            x: 12; y: 7
+                            font.pixelSize: 10
+                            font.letterSpacing: 1
+                            text: Theme.tr(parent.modelData[0])
+                        }
+                        Text {
+                            x: 12; y: 23
+                            text: Theme.tr(parent.modelData[1])
+                            color: Vehicle.connected ? Theme.textMain : Theme.textDim
+                            font.family: Theme.fontData
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
                     }
                 }
             }
         }
 
-        AccelCalPage {
-            visible: page.current === "ACCELEROMETER"
-            anchors.fill: parent
-        }
-        CompassCalPage {
-            visible: page.current === "COMPASS"
-            anchors.fill: parent
-        }
-        SensorCalPage {
-            visible: page.current === "GYRO / BARO"
-            anchors.fill: parent
-        }
+        AccelCalPage { visible: page.current === "ACCELEROMETER"; anchors.fill: parent }
+        CompassCalPage { visible: page.current === "COMPASS"; anchors.fill: parent }
+        SensorCalPage { visible: page.current === "GYRO / BARO"; anchors.fill: parent }
 
-        RtkPage {
-            visible: page.current === "RTK / GPS INJECT"
-            anchors.fill: parent
-        }
-        TelForwardPage {
-            visible: page.current === "TELEMETRY FORWARD"
-            anchors.fill: parent
-        }
-        CellularLinkPage {
-            visible: page.current === "CELLULAR LINK"
-            anchors.fill: parent
-        }
-        JoystickPage {
-            visible: page.current === "JOYSTICK / RC"
-            anchors.fill: parent
-        }
+        RtkPage { visible: page.current === "RTK / GPS INJECT"; anchors.fill: parent }
+        TelForwardPage { visible: page.current === "TELEMETRY FORWARD"; anchors.fill: parent }
+        CellularLinkPage { visible: page.current === "CELLULAR LINK"; anchors.fill: parent }
+        JoystickPage { visible: page.current === "JOYSTICK / RC"; anchors.fill: parent }
         FlightModesPage { visible: page.current === "FLIGHT MODES"; anchors.fill: parent }
         FailsafePage { visible: page.current === "FAILSAFE"; anchors.fill: parent }
         PidTuningPage { visible: page.current === "PID TUNING"; anchors.fill: parent }
@@ -224,13 +268,13 @@ Item {
         LidarPage { visible: page.current === "LIDAR"; anchors.fill: parent }
         RosPage { visible: page.current === "ROS"; anchors.fill: parent }
         SimulationPage { visible: page.current === "SIMULATION"; anchors.fill: parent }
+
         LogDownloadPage {
             visible: page.current === "LOG DOWNLOAD"
             x: 24; y: 24
             width: parent.width - 48
             height: parent.height - 48
         }
-
         ParametersPage {
             visible: page.current === "PARAMETERS"
             x: 24; y: 24

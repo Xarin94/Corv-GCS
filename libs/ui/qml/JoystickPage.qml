@@ -53,7 +53,7 @@ Flickable {
                 label: "STATUS"
                 Text {
                     text: Theme.tr(Joystick.status)
-                    color: Joystick.statusKind === "active" ? "#3dff6e" : Joystick.statusKind === "warning" ? "#ffaa00" : Theme.textMain
+                    color: Joystick.statusKind === "active" ? Theme.accentGreen : Joystick.statusKind === "warning" ? Theme.accentOrange : Theme.textMain
                     font.family: Theme.fontData
                     font.pixelSize: 11
                     wrapMode: Text.Wrap
@@ -62,7 +62,7 @@ Flickable {
             }
             CfgNote {
                 visible: !Joystick.available
-                color: "#ff3333"
+                color: Theme.statusRed
                 text: qsTr("This build has no SDL3: gamepads and joysticks are not available.")
             }
         }
@@ -119,16 +119,18 @@ Flickable {
                     // -1..1 as a bar growing from the centre
                     Rectangle {
                         width: 90; height: 8
+                        radius: 4
                         anchors.verticalCenter: parent.verticalCenter
-                        color: Qt.rgba(1, 1, 1, 0.06)
+                        color: Theme.bgTrack
                         border.color: Theme.borderInput
+                        clip: true
                         Rectangle { x: parent.width / 2; width: 1; height: parent.height; color: Theme.textDim }
                         Rectangle {
                             readonly property real v: row.rawValue === null || row.rawValue === undefined ? 0 : row.rawValue
                             x: v >= 0 ? parent.width / 2 : parent.width / 2 * (1 + v)
                             width: Math.abs(v) * parent.width / 2
                             height: parent.height
-                            color: "#75cffa"
+                            color: Theme.accentBlue
                         }
                     }
                     Text {
@@ -155,12 +157,14 @@ Flickable {
                     delegate: Rectangle {
                         required property int index
                         readonly property int pwm: Joystick.channels[index] || 0
-                        width: 62; height: 38
-                        color: pwm ? Qt.rgba(0.46, 0.81, 0.98, 0.12) : Qt.rgba(1, 1, 1, 0.04)
-                        border.color: pwm ? "#75cffa" : Theme.borderInput
+                        width: 62; height: 40
+                        radius: Theme.radiusSm
+                        color: pwm ? Qt.rgba(Theme.accentBlue.r, Theme.accentBlue.g, Theme.accentBlue.b, 0.12) : Theme.bgRecessed
+                        border.color: pwm ? Theme.accentBlue : Theme.borderSubtle
+                        border.width: 1
                         Column {
                             anchors.centerIn: parent
-                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "CH" + (index + 1); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10 }
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "CH" + (index + 1); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold }
                             Text { anchors.horizontalCenter: parent.horizontalCenter; text: pwm ? pwm : "--"; color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 12 }
                         }
                     }

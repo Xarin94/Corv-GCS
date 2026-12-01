@@ -1,28 +1,46 @@
-// Global header (60 px: brand, FPS counter) and the tab bar under it (32 px:
-// tabs on the left, the square view buttons on the right).
+// Unified 48 px Aerospace Top Bar: brand mark on the left, segmented pill navigation
+// in the centre-left, and vision controls + FPS + update pill on the right.
 import QtQuick
 import QtQuick.Controls.Basic
 
-Item {
+Rectangle {
     id: header
+    property var window: null
     property int currentTab: 0
     readonly property var tabs: ["FLIGHT DATA", "FLIGHT PLAN", "SETUP", "SYS CONFIG"]
     property real fps: 0
-    // View toggles (bound by Main to the 3D scene and the HUD)
     property bool satellite: true
-    property bool sunlight: true
     property bool firstPerson: true
     property bool horizonLock: false
     property bool trajectory: false
     signal toggleSatellite()
-    signal toggleSunlight()
     signal toggleCamera()
     signal toggleHorizonLock()
     signal toggleTrajectory()
     signal toggleTheme()
     signal openUpdate()
 
-    height: 93
+    height: Theme.chromeTop
+    color: Theme.glassToolbar
+    // Narrow windows: the FPS tag goes and the update pill shortens, so nothing overlaps the tabs
+    readonly property bool narrow: width < 1320
+
+    Rectangle {
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: Theme.hairline
+        color: Theme.borderTab
+    }
+
+    // Background drag area for the frameless window
+    MouseArea {
+        anchors.fill: parent
+        anchors.rightMargin: 114
+        onPressed: if (header.window) header.window.startSystemMove()
+        onDoubleClicked: if (header.window) {
+            header.window.visibility === Window.Maximized ? header.window.showNormal() : header.window.showMaximized()
+        }
+    }
 
     function openTab(i) { if (i !== 1 || Plan.missionsSupported) currentTab = i }
     Connections {
@@ -30,70 +48,182 @@ Item {
         function onPlatformChanged() { if (!Plan.missionsSupported && header.currentTab === 1) header.currentTab = 0 }
     }
     Component.onCompleted: if (!Plan.missionsSupported && currentTab === 1) currentTab = 0
-    // Ctrl+1 … Ctrl+4: the tabs
     Shortcut { sequence: "Ctrl+1"; onActivated: header.openTab(0) }
     Shortcut { sequence: "Ctrl+2"; onActivated: header.openTab(1) }
     Shortcut { sequence: "Ctrl+3"; onActivated: header.openTab(2) }
     Shortcut { sequence: "Ctrl+4"; onActivated: header.openTab(3) }
 
-    // ── Global header ──
-    Item {
-        id: global
-        width: parent.width
-        height: 60
+    // ── Brand mark ──
+    Row {
+        id: brand
+        x: 16
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 8
+
+        // Minimal geometric telemetry diamond/chevron mark
+        Canvas {
+            id: brandCanvas
+            width: 16
+            height: 16
+            anchors.verticalCenter: parent.verticalCenter
+            readonly property color strokeCol: Theme.textMain
+            onStrokeColChanged: requestPaint()
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.clearRect(0, 0, width, height)
+                ctx.strokeStyle = strokeCol.toString()
+                ctx.lineWidth = 1.6
+                ctx.beginPath()
+                ctx.moveTo(8, 1.5)
+                ctx.lineTo(14.5, 13.5)
+                ctx.lineTo(8, 10.2)
+                ctx.lineTo(1.5, 13.5)
+                ctx.closePath()
+                ctx.stroke()
+            }
+        }
+
         Row {
-            id: brand
-            x: 24
-            y: 15
-            height: 30
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 5
             Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "CORV "
+                text: "CORV"
                 color: Theme.textMain
-                font.family: Theme.fontUi
-                font.pixelSize: 24
+                font.family: Theme.fontDisplay
+                font.pixelSize: 15
                 font.weight: Font.Bold
-                font.letterSpacing: 4
+                font.letterSpacing: 3
             }
             Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "SYSTEMS"
-                color: Theme.accentCyan
-                font.family: Theme.fontUi
-                font.pixelSize: 24
-                font.weight: Font.Bold
-                font.letterSpacing: 4
+                text: "GCS"
+                color: Theme.textDim
+                font.family: Theme.fontDisplay
+                font.pixelSize: 13
+                font.weight: Font.Medium
+                font.letterSpacing: 2
+                anchors.baseline: parent.children[0].baseline
             }
         }
-        Item {
-            anchors.fill: brand
-            HoverHandler { cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: Qt.openUrlExternally("https://www.corvsystems.com") }
-            HoverTip { text: "www.corvsystems.com" }
+    }
+    Item {
+        x: brand.x
+        y: brand.y - 4
+        width: brand.width
+        height: brand.height + 8
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        TapHandler { onTapped: Qt.openUrlExternally("https://www.corvsystems.com") }
+        HoverTip { text: "www.corvsystems.com" }
+    }
+
+    // Subtle vertical divider
+    Rectangle {
+        id: brandDiv
+        x: brand.x + brand.width + 16
+        anchors.verticalCenter: parent.verticalCenter
+        width: 1
+        height: 18
+        color: Theme.borderSubtle
+    }
+
+    // ── Segmented Navigation Track (Tesla / SpaceX style) ──
+    Rectangle {
+        id: navTrack
+        x: brandDiv.x + 16
+        anchors.verticalCenter: parent.verticalCenter
+        width: tabRow.implicitWidth + 8
+        height: 38
+        radius: Theme.radiusMd
+        color: Theme.bgRecessed
+        border.color: Theme.borderSubtle
+        border.width: 1
+
+        Row {
+            id: tabRow
+            x: 4
+            y: 4
+            spacing: 3
+            Repeater {
+                model: header.tabs
+                delegate: Rectangle {
+                    required property string modelData
+                    required property int index
+                    readonly property bool active: header.currentTab === index
+                    readonly property bool off: index === 1 && !Plan.missionsSupported
+                    opacity: off ? 0.35 : 1
+                    width: label.implicitWidth + 28
+                    height: 30
+                    radius: Theme.radiusSm
+                    color: active ? Theme.bgActiveTab : (tabMouse.containsMouse && !off ? Theme.hoverWash : "transparent")
+                    border.width: active ? 1 : 0
+                    border.color: Theme.borderInput
+                    Behavior on color { ColorAnimation { duration: 130 } }
+
+                    ToolTip.visible: off && tabMouse.containsMouse
+                    ToolTip.text: Theme.tr(Plan.noMissionReason)
+                    ToolTip.delay: 400
+
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        Rectangle {
+                            visible: parent.parent.active
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 5
+                            height: 5
+                            radius: 2.5
+                            color: Theme.accentBlue
+                        }
+                        Text {
+                            id: label
+                            text: Theme.tr(parent.parent.modelData)
+                            color: parent.parent.active ? Theme.textMain : (tabMouse.containsMouse ? Theme.textMutedBright : Theme.textMuted)
+                            font.family: Theme.fontUi
+                            font.pixelSize: 12
+                            font.weight: parent.parent.active ? Font.DemiBold : Font.Medium
+                            font.letterSpacing: 1.1
+                        }
+                    }
+
+                    MouseArea {
+                        id: tabMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: parent.off ? Qt.ForbiddenCursor : Qt.PointingHandCursor
+                        onClicked: header.openTab(parent.index)
+                    }
+                }
+            }
         }
-        // A newer version on GitHub (Updates): opens the update dialog
+    }
+
+    // ── Right cluster: Update pill · FPS readout · Vision controls capsule ──
+    Row {
+        anchors.right: parent.right
+        anchors.rightMargin: 116      // Clears the 3 frameless window buttons cleanly
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 10
+
+        // Update notice pill
         Rectangle {
             id: updateBtn
             visible: Updates.notice
-            anchors.right: fpsText.left
-            anchors.rightMargin: 16
-            y: 18
+            anchors.verticalCenter: parent.verticalCenter
             width: updText.implicitWidth + 20
-            height: 24
-            radius: 4
-            color: updMouse.containsMouse ? Qt.rgba(0, 210 / 255, 1, 0.18) : Qt.rgba(0, 210 / 255, 1, 0.08)
-            border.color: Theme.accentCyan
+            height: 26
+            radius: Theme.radiusPill
+            color: updMouse.containsMouse ? Qt.rgba(76 / 255, 154 / 255, 1, 0.22) : Qt.rgba(76 / 255, 154 / 255, 1, 0.12)
+            border.color: Qt.rgba(76 / 255, 154 / 255, 1, 0.55)
             border.width: 1
             Text {
                 id: updText
                 anchors.centerIn: parent
-                text: (Updates.state === "downloading" ? qsTr("DOWNLOADING ") + (Updates.progress * 100).toFixed(0) + " %"
-                       : qsTr("UPDATE ") + Updates.latest)
-                color: Theme.accentCyan
+                text: (Updates.state === "downloading" ? (header.narrow ? "" : qsTr("DOWNLOADING ")) + (Updates.progress * 100).toFixed(0) + " %"
+                       : header.narrow ? qsTr("UPDATE") : qsTr("UPDATE ") + Updates.latest)
+                color: Theme.accentIce
                 font.family: Theme.fontUi
-                font.pixelSize: 12
+                font.pixelSize: 11
                 font.weight: Font.DemiBold
-                font.letterSpacing: 1
+                font.letterSpacing: 0.8
             }
             MouseArea {
                 id: updMouse
@@ -103,94 +233,58 @@ Item {
                 onClicked: header.openUpdate()
             }
         }
-        Text {
-            id: fpsText
-            anchors.right: parent.right
-            anchors.rightMargin: 24
-            y: 15
-            height: 30
-            verticalAlignment: Text.AlignVCenter
-            text: (header.fps > 0 ? header.fps.toFixed(0) : "--") + " FPS"
-            color: Theme.textDim
-            opacity: 0.7
-            font.family: Theme.fontData
-            font.pixelSize: 11
+
+        // Subtle FPS telemetry tag
+        Rectangle {
+            visible: !header.narrow
+            anchors.verticalCenter: parent.verticalCenter
+            width: fpsText.implicitWidth + 14
+            height: 24
+            radius: Theme.radiusSm
+            color: Theme.bgRecessed
+            border.color: Theme.borderSubtle
+            border.width: 1
+            Text {
+                id: fpsText
+                anchors.centerIn: parent
+                text: (header.fps > 0 ? header.fps.toFixed(0) : "--") + " FPS"
+                color: Theme.textDim
+                font.family: Theme.fontData
+                font.pixelSize: 10
+                font.letterSpacing: 0.5
+            }
         }
-    }
 
-    // ── Tab bar ──
-    Rectangle {
-        y: 60
-        width: parent.width
-        height: 33
-        color: Theme.glassToolbar
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Theme.borderTab }
+        // Vision & Camera Controls Capsule
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: visionRow.implicitWidth + 8
+            height: 42
+            radius: Theme.radiusMd
+            color: Theme.bgRecessed
+            border.color: Theme.borderSubtle
+            border.width: 1
 
-        Row {
-            x: 12
-            height: 32
-            Repeater {
-                model: header.tabs
-                delegate: Rectangle {
-                    required property string modelData
-                    required property int index
-                    readonly property bool active: header.currentTab === index
-                    // FLIGHT PLAN on a stack that cannot fly missions: greyed, the reason in the tooltip
-                    readonly property bool off: index === 1 && !Plan.missionsSupported
-                    opacity: off ? 0.4 : 1
-                    ToolTip.visible: off && tabMouse.containsMouse
-                    ToolTip.text: Theme.tr(Plan.noMissionReason)
-                    ToolTip.delay: 400
-                    width: label.implicitWidth + 28
-                    height: 32
-                    color: active ? Qt.rgba(0, 210 / 255, 1, 0.06) : "transparent"
-                    Text {
-                        id: label
-                        anchors.centerIn: parent
-                        text: Theme.tr(parent.modelData)
-                        color: parent.active ? Theme.accentCyan : (tabMouse.containsMouse ? Theme.textMutedBright : Theme.textDim)
-                        font.family: Theme.fontUi
-                        font.pixelSize: Theme.fsMd
-                        font.weight: Font.DemiBold
-                        font.letterSpacing: 1.5
-                    }
-                    Rectangle {
-                        anchors.bottom: parent.bottom
-                        width: parent.width
-                        height: 2
-                        color: parent.active ? Theme.accentCyan : "transparent"
-                    }
-                    MouseArea {
-                        id: tabMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: header.openTab(parent.index)
-                    }
+            Row {
+                id: visionRow
+                x: 4
+                y: 4
+                spacing: 4
+                SquareButton {
+                    objectName: "btnFpv"
+                    icon: Icons.fpv
+                    active: Fpv.active || Fpv.connecting
+                    accent: Fpv.mode === 2 ? Theme.accentOrange : Theme.accentBlue
+                    opacity: Fpv.connecting ? 0.6 : 1
+                    tooltip: Fpv.tip
+                    onClicked: Fpv.click()
                 }
+                SquareButton { icon: Icons.satellite; active: header.satellite; tooltip: "Satellite imagery (M) — off: schematic isoline view"; onClicked: header.toggleSatellite() }
+                SquareButton { label: header.firstPerson ? "1P" : "3P"; active: !header.firstPerson; tooltip: "Toggle 1st/3rd person camera"; onClicked: header.toggleCamera() }
+                SquareButton { icon: Icons.tilt; active: header.horizonLock; tooltip: "Horizon-lock view — pitch always level (T)"; onClicked: header.toggleHorizonLock() }
+                SquareButton { icon: Icons.trajectory; active: header.trajectory; tooltip: "Predicted trajectory corridor (P)"; onClicked: header.toggleTrajectory() }
+                SquareButton { icon: Icons.theme; active: Theme.light; tooltip: Theme.light ? "Switch to Black (Dark) mode" : "Switch to White (Light) mode"; onClicked: header.toggleTheme() }
             }
-        }
-
-        Row {
-            anchors.right: parent.right
-            anchors.rightMargin: 8
-            y: 1
-            spacing: 2
-            SquareButton {
-                objectName: "btnFpv"
-                icon: Icons.fpv
-                active: Fpv.active || Fpv.connecting
-                // Amber in AR, to tell it from the camera alone (#btn-fpv.ar-active)
-                accent: Fpv.mode === 2 ? "#ffaa00" : Theme.accentCyan
-                opacity: Fpv.connecting ? 0.6 : 1
-                tooltip: Fpv.tip
-                onClicked: Fpv.click()
-            }
-            SquareButton { icon: Icons.satellite; active: header.satellite; tooltip: "Satellite imagery (M) — off: schematic isoline view"; onClicked: header.toggleSatellite() }
-            SquareButton { icon: Icons.sun; active: header.sunlight; tooltip: "Toggle realistic sunlight (L)"; onClicked: header.toggleSunlight() }
-            SquareButton { label: header.firstPerson ? "1P" : "3P"; tooltip: "Toggle 1st/3rd person camera"; onClicked: header.toggleCamera() }
-            SquareButton { icon: Icons.tilt; active: header.horizonLock; tooltip: "Horizon-lock view — pitch always level (T)"; onClicked: header.toggleHorizonLock() }
-            SquareButton { icon: Icons.trajectory; active: header.trajectory; tooltip: "Predicted trajectory corridor (P)"; onClicked: header.toggleTrajectory() }
-            SquareButton { icon: Icons.theme; tooltip: "Toggle light/dark theme"; onClicked: header.toggleTheme() }
         }
     }
 }

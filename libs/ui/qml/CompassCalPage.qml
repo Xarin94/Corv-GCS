@@ -24,11 +24,11 @@ Flickable {
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
     }
     component Cell: Text {
-        height: 24
+        height: 26
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
         color: Theme.textMain
-        font.family: Theme.fontData; font.pointSize: 7.875
+        font.family: Theme.fontData; font.pixelSize: 11
     }
 
     Column {
@@ -118,8 +118,8 @@ Flickable {
                                 width: Math.max(108, implicitWidth)
                                 horizontalAlignment: Text.AlignRight
                                 text: Theme.tr(bar.modelData.text)
-                                color: Theme.textDim
-                                font.family: Theme.fontData; font.pointSize: 7.125
+                                color: Theme.textMuted
+                                font.family: Theme.fontData; font.pixelSize: 10
                             }
                         }
                     }
@@ -264,8 +264,8 @@ Flickable {
                 visible: Calibration.compassNote.length > 0
                 width: parent.width
                 text: Theme.tr(Calibration.compassNote)
-                color: Theme.textDim
-                font.family: Theme.fontData; font.pointSize: 7.875
+                color: Theme.textMuted
+                font.family: Theme.fontData; font.pixelSize: 11
             }
             CalButton {
                 width: parent.width

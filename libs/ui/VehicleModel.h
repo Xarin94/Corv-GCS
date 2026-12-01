@@ -105,6 +105,19 @@ class VehicleModel : public QObject
     Q_PROPERTY(double vn READ vn NOTIFY updated)
     Q_PROPERTY(double ve READ ve NOTIFY updated)
     Q_PROPERTY(double vd READ vd NOTIFY updated)
+    // Navigation and environment for the right rail (NAV_CONTROLLER_OUTPUT, WIND, EKF_STATUS_REPORT)
+    /// Wind the vehicle estimates: direction it blows FROM (deg) and speed (m/s); hasWind false when older than 5 s
+    Q_PROPERTY(bool hasWind READ hasWind NOTIFY updated)
+    Q_PROPERTY(double windDir READ windDir NOTIFY updated)
+    Q_PROPERTY(double windSpeed READ windSpeed NOTIFY updated)
+    /// Distance to the active waypoint and cross-track error (m); hasNav false when older than 3 s
+    Q_PROPERTY(bool hasNav READ hasNav NOTIFY updated)
+    Q_PROPERTY(double wpDist READ wpDist NOTIFY updated)
+    Q_PROPERTY(double xtrackError READ xtrackError NOTIFY updated)
+    /// Bearing from the vehicle to home (deg true); NaN without home
+    Q_PROPERTY(double homeBearing READ homeBearing NOTIFY updated)
+    /// Largest EKF variance (velocity, position, height, compass, terrain); NaN when older than 5 s
+    Q_PROPERTY(double ekfVariance READ ekfVariance NOTIFY updated)
 
 public:
     explicit VehicleModel(VehicleHub *hub, QObject *parent = nullptr);
@@ -180,6 +193,14 @@ public:
     double vn() const { return m_s->vn; }
     double ve() const { return m_s->ve; }
     double vd() const { return m_s->vd; }
+    bool hasWind() const;
+    double windDir() const { return m_s->windDir; }
+    double windSpeed() const { return m_s->windSpeed; }
+    bool hasNav() const;
+    double wpDist() const { return m_s->wpDist; }
+    double xtrackError() const { return m_s->xtrackError; }
+    double homeBearing() const;
+    double ekfVariance() const;
 
     std::shared_ptr<const VehicleState> state() const { return m_s; }
 

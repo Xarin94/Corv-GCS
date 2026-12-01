@@ -1,5 +1,4 @@
-// .fp-icon-btn: 24 px square, transparent; muted icon that turns white on a
-// faint cyan background under the mouse; 30 % when disabled.
+// Compact 26 px icon button used in the Flight Plan inspector & popovers.
 import QtQuick
 import QtQuick.Controls.Basic
 
@@ -7,19 +6,20 @@ Rectangle {
     id: b
     property var parts: []
     property real iconSize: 14
-    property string glyph: ""          // a text glyph instead of an icon (×)
+    property string glyph: ""
     property real glyphSize: 16
     property string tip: ""
     property color iconColor: hover.hovered && enabled ? Theme.textMain : Theme.textMuted
     signal clicked()
 
-    width: 24
-    height: 24
-    radius: 3
-    opacity: enabled ? 1 : 0.3
-    color: hover.hovered && enabled ? Qt.rgba(0, 210 / 255, 1, 0.1) : "transparent"
-    border.color: hover.hovered && enabled ? Theme.borderAccent : "transparent"
-    border.width: Theme.hairline
+    width: 26
+    height: 26
+    radius: Theme.radiusSm
+    opacity: enabled ? 1 : 0.32
+    color: hover.hovered && enabled ? Theme.bgControlHover : "transparent"
+    border.color: hover.hovered && enabled ? Theme.borderInput : "transparent"
+    border.width: 1
+    Behavior on color { ColorAnimation { duration: 120 } }
 
     SvgIcon {
         visible: b.glyph.length === 0
@@ -34,11 +34,12 @@ Rectangle {
         anchors.centerIn: parent
         text: b.glyph
         color: b.iconColor
-        font.pointSize: (b.glyphSize) * 0.75
+        font.family: Theme.fontUi
+        font.pixelSize: Math.round(b.glyphSize)
     }
     HoverHandler { id: hover; cursorShape: b.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
     TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; enabled: b.enabled; onTapped: b.clicked() }
     ToolTip.visible: tip.length > 0 && hover.hovered
     ToolTip.text: Theme.tr(tip)
-    ToolTip.delay: 600
+    ToolTip.delay: 500
 }

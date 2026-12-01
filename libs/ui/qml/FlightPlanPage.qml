@@ -1,7 +1,5 @@
-// FLIGHT PLAN tab (#tab-flight-plan, flight-plan.css): segment panel on the
-// left (route card, segment cards with their inspector, popovers), the map in
-// the middle with the tool palette and the layer buttons, the elevation
-// profile along the bottom. The logic is PlanController ("Plan").
+// FLIGHT PLAN workspace: left 332 px mission inspector dock, full-bleed map with floating
+// SpaceX/Anduril tool & layer capsules, and 172 px elevation & Fresnel link profile at bottom.
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
@@ -10,38 +8,37 @@ import Corv.Ui
 Item {
     id: page
     property bool shown: false
-    property string popover: ""          // route | camera | radio
+    property string popover: ""
     property bool menuOpen: false
     onShownChanged: Plan.pageShown(shown)
 
-    // ── Icons of FlightPlanController.js (24 px viewBox) ──
     readonly property var icon: ({
-        select: [{ d: "M5 3l14 8-6 2-3 6z", stroke: 2, join: "round" }],
-        waypoint: [{ d: "M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z", stroke: 2, join: "round" }, { d: Icons.circle(12, 9, 2.5), stroke: 2 }],
-        circle: [{ d: Icons.circle(12, 12, 8), stroke: 2 }, { d: Icons.circle(12, 12, 1.5), fill: true }, { d: "M12 12h8", stroke: 2, dash: [2, 2] }],
-        perimeter: [{ d: "M5 6l9-2 6 7-4 9-11-3z", stroke: 2, join: "round" }, { d: Icons.circle(5, 6, 1.5), fill: true },
+        select: [{ d: "M5 3l14 8-6 2-3 6z", stroke: 1.8, join: "round" }],
+        waypoint: [{ d: "M12 21s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z", stroke: 1.8, join: "round" }, { d: Icons.circle(12, 9, 2.4), stroke: 1.8 }],
+        circle: [{ d: Icons.circle(12, 12, 8), stroke: 1.8 }, { d: Icons.circle(12, 12, 1.5), fill: true }, { d: "M12 12h8", stroke: 1.8, dash: [2, 2] }],
+        perimeter: [{ d: "M5 6l9-2 6 7-4 9-11-3z", stroke: 1.8, join: "round" }, { d: Icons.circle(5, 6, 1.5), fill: true },
                     { d: Icons.circle(14, 4, 1.5), fill: true }, { d: Icons.circle(20, 11, 1.5), fill: true },
                     { d: Icons.circle(16, 20, 1.5), fill: true }, { d: Icons.circle(5, 17, 1.5), fill: true }],
-        area: [{ d: "M4 5l16-1v15L4 20z", stroke: 2, join: "round" }, { d: "M7 8h10M7 12h10M7 16h10", stroke: 1.3 }],
-        corridor: [{ d: "M3 18c4-2 5-9 9-9s5 6 9 4", stroke: 2, cap: "round" }, { d: "M3 13c4-2 5-9 9-9s5 6 9 4", stroke: 1.2, cap: "round", opacity: 0.6 },
+        area: [{ d: "M4 5l16-1v15L4 20z", stroke: 1.8, join: "round" }, { d: "M7 8.5h10M7 12h10M7 15.5h10", stroke: 1.3 }],
+        corridor: [{ d: "M3 18c4-2 5-9 9-9s5 6 9 4", stroke: 1.8, cap: "round" }, { d: "M3 13c4-2 5-9 9-9s5 6 9 4", stroke: 1.2, cap: "round", opacity: 0.6 },
                    { d: "M3 23c4-2 5-9 9-9s5 6 9 4", stroke: 1.2, cap: "round", opacity: 0.6 }],
-        poi: [{ d: Icons.circle(12, 12, 3), stroke: 2 }, { d: "M12 2v4M12 18v4M2 12h4M18 12h4", stroke: 2 }],
-        landing: [{ d: "M12 3v11", stroke: 2, cap: "round" }, { d: "M7 10l5 5 5-5", stroke: 2, cap: "round" }, { d: "M4 20h16", stroke: 2, cap: "round" }],
-        operator: [{ d: "M12 22v-9", stroke: 2, cap: "round" }, { d: Icons.circle(12, 10.5, 2.2), stroke: 2 },
-                   { d: "M8.3 6.8a5.2 5.2 0 0 0 0 7.4M15.7 6.8a5.2 5.2 0 0 1 0 7.4", stroke: 2, cap: "round" },
-                   { d: "M5.5 4a9.2 9.2 0 0 0 0 13M18.5 4a9.2 9.2 0 0 1 0 13", stroke: 2, cap: "round" }],
-        trash: [{ d: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3", stroke: 2, cap: "round" }],
-        warn: [{ d: "M12 3L2 21h20z", stroke: 2, join: "round" }, { d: "M12 10v5M12 18v.5", stroke: 2 }],
-        camera: [{ d: "M3 8h4l2-3h6l2 3h4v11H3z", stroke: 2, join: "round" }, { d: Icons.circle(12, 13, 3.5), stroke: 2 }],
-        gear: [{ d: Icons.circle(12, 12, 3), stroke: 2 },
-               { d: "M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z", stroke: 2 }],
-        menu: [{ d: Icons.circle(5, 12, 2), fill: true }, { d: Icons.circle(12, 12, 2), fill: true }, { d: Icons.circle(19, 12, 2), fill: true }],
-        undo: [{ d: "M9 14 4 9l5-5", stroke: 2, cap: "round" }, { d: "M4 9h11a5 5 0 0 1 0 10h-3", stroke: 2, cap: "round" }],
-        redo: [{ d: "m15 14 5-5-5-5", stroke: 2, cap: "round" }, { d: "M20 9H9a5 5 0 0 0 0 10h3", stroke: 2, cap: "round" }]
+        poi: [{ d: Icons.circle(12, 12, 3), stroke: 1.8 }, { d: "M12 2v4M12 18v4M2 12h4M18 12h4", stroke: 1.8, cap: "round" }],
+        landing: [{ d: "M12 3v11", stroke: 1.8, cap: "round" }, { d: "M7 10l5 5 5-5", stroke: 1.8, cap: "round", join: "round" }, { d: "M4 20h16", stroke: 1.8, cap: "round" }],
+        operator: [{ d: "M12 22v-9", stroke: 1.8, cap: "round" }, { d: Icons.circle(12, 10.5, 2.2), stroke: 1.8 },
+                   { d: "M8.3 6.8a5.2 5.2 0 0 0 0 7.4M15.7 6.8a5.2 5.2 0 0 1 0 7.4", stroke: 1.8, cap: "round" },
+                   { d: "M5.5 4a9.2 9.2 0 0 0 0 13M18.5 4a9.2 9.2 0 0 1 0 13", stroke: 1.8, cap: "round" }],
+        trash: [{ d: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3", stroke: 1.8, cap: "round", join: "round" }],
+        warn: [{ d: "M12 3L2 21h20z", stroke: 1.8, join: "round" }, { d: "M12 10v5M12 18v.5", stroke: 1.8, cap: "round" }],
+        camera: [{ d: "M3 8h4l2-3h6l2 3h4v11H3z", stroke: 1.8, join: "round" }, { d: Icons.circle(12, 13, 3.3), stroke: 1.8 }],
+        gear: [{ d: Icons.circle(12, 12, 3), stroke: 1.8 },
+               { d: "M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z", stroke: 1.7 }],
+        menu: [{ d: Icons.circle(5, 12, 1.8), fill: true }, { d: Icons.circle(12, 12, 1.8), fill: true }, { d: Icons.circle(19, 12, 1.8), fill: true }],
+        undo: [{ d: "M9 14 4 9l5-5", stroke: 1.8, cap: "round", join: "round" }, { d: "M4 9h11a5 5 0 0 1 0 10h-3", stroke: 1.8, cap: "round" }],
+        redo: [{ d: "m15 14 5-5-5-5", stroke: 1.8, cap: "round", join: "round" }, { d: "M20 9H9a5 5 0 0 0 0 10h3", stroke: 1.8, cap: "round" }]
     })
 
     function togglePopover(which) { menuOpen = false; popover = popover === which ? "" : which }
-    function boldify(s) { return String(s).replace(/<b>/g, "<font color=\"#cfd8dd\">").replace(/<\/b>/g, "</font>") }
+    function boldify(s) { return String(s).replace(/<b>/g, "<font color=\"" + (Theme.light ? "#0F172A" : "#E2E8F0") + "\">").replace(/<\/b>/g, "</font>") }
 
     Connections {
         target: Plan
@@ -50,7 +47,6 @@ Item {
         function onSaveFileRequested(name) { exportDialog.selectedFile = "file:///" + name; exportDialog.open() }
     }
 
-    // ── Keyboard (initKeyboard): text fields keep their own keys ──
     Shortcut { sequence: "Escape"; enabled: page.shown; onActivated: { ctxMenu.visible = false; page.popover = ""; page.menuOpen = false; Plan.escape() } }
     Shortcut { sequences: ["Return", "Enter"]; enabled: page.shown && Plan.drafting; onActivated: Plan.finishDraft() }
     Shortcut { sequences: ["Delete", "Backspace"]; enabled: page.shown && Plan.selectedId.length > 0; onActivated: Plan.deleteSelected() }
@@ -64,51 +60,50 @@ Item {
         }
     }
 
-    // ═══════════════════════ Layout ═══════════════════════
     Item {
         id: layout
         width: parent.width
-        height: parent.height - 177
+        height: parent.height - 174
 
-        // ── Side panel ──
+        // ── Left Mission Dock ──
         Rectangle {
             id: side
-            width: 321
+            width: 332
             height: parent.height
-            color: Theme.glassPanel
-            Rectangle { anchors.right: parent.right; width: Theme.hairline; height: parent.height; color: Theme.borderAccent }
+            color: Theme.bgDrawer
+            Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.borderAccent }
 
-            // Route card
+            // Route Summary Card
             Rectangle {
                 id: card
-                width: 320
-                height: cardCol.implicitHeight + 18
-                color: Qt.rgba(0, 15 / 255, 25 / 255, 0.5)
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Theme.borderAccent }
+                width: 331
+                height: cardCol.implicitHeight + 22
+                color: Theme.bgElevated
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.borderSubtle }
 
                 Column {
                     id: cardCol
-                    x: 12
-                    y: 10
-                    width: 296
+                    x: 14
+                    y: 11
+                    width: 303
                     spacing: 0
 
-                    // Head: status, name, camera, radio, settings, menu
+                    // Mission Title & Quick Popovers
                     Item {
                         width: parent.width
-                        height: 24
+                        height: 26
                         Rectangle {
                             id: statusDot
-                            width: 10; height: 10; radius: 5
+                            width: 8; height: 8; radius: 4
                             anchors.verticalCenter: parent.verticalCenter
                             color: Plan.status === "ok" ? Theme.accentGreen : Plan.status === "warn" ? Theme.accentOrange
-                                 : Plan.status === "error" ? "#ff3b3b" : Plan.status === "busy" ? Theme.accentCyan : "#3a4550"
+                                 : Plan.status === "error" ? Theme.accentRed : Plan.status === "busy" ? Theme.accentBlue : Theme.textDim
                             Rectangle {
                                 z: -1
                                 anchors.centerIn: parent
                                 width: 14; height: 14; radius: 7
-                                color: Plan.status === "ok" ? Qt.rgba(68 / 255, 1, 68 / 255, 0.3) : Plan.status === "warn" ? Qt.rgba(1, 170 / 255, 0, 0.3)
-                                     : Plan.status === "error" ? Qt.rgba(1, 60 / 255, 60 / 255, 0.35) : Qt.rgba(1, 1, 1, 0.06)
+                                color: Plan.status === "ok" ? Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.22) : Plan.status === "warn" ? Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.24)
+                                     : Plan.status === "error" ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.28) : Qt.rgba(1, 1, 1, 0.05)
                             }
                             SequentialAnimation on opacity {
                                 running: Plan.status === "busy"
@@ -123,28 +118,27 @@ Item {
                         }
                         TextField {
                             id: nameField
-                            x: 18
-                            width: 150
-                            height: 24
-                            leftPadding: 0
-                            rightPadding: 0
+                            x: 16
+                            width: 164
+                            height: 26
+                            leftPadding: 2
+                            rightPadding: 2
                             topPadding: 2
                             bottomPadding: 2
                             text: Plan.routeName
                             placeholderText: qsTr("Untitled route")
                             placeholderTextColor: Theme.textDim
                             color: Theme.textMain
-                            font.family: Theme.fontUi
-                            font.pixelSize: 15
+                            font.family: Theme.fontDisplay
+                            font.pixelSize: 14
                             font.weight: Font.Bold
-                            font.letterSpacing: 1
                             selectByMouse: true
                             background: Rectangle {
                                 color: "transparent"
                                 Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
-                                    height: Theme.hairline
+                                    height: 1
                                     color: nameField.activeFocus || nameHover.hovered ? Theme.borderAccentMid : "transparent"
                                 }
                             }
@@ -153,53 +147,58 @@ Item {
                         }
                         Row {
                             anchors.right: parent.right
-                            spacing: 8
-                            FpIconButton { parts: page.icon.camera; iconSize: 14; tip: "Camera & gimbal"; onClicked: page.togglePopover("camera") }
-                            FpIconButton { parts: page.icon.operator; iconSize: 14; tip: "Radio link"; onClicked: page.togglePopover("radio") }
-                            FpIconButton { parts: page.icon.gear; iconSize: 14; tip: "Route settings"; onClicked: page.togglePopover("route") }
-                            FpIconButton { parts: page.icon.menu; iconSize: 14; tip: "Route menu"; onClicked: { page.popover = ""; page.menuOpen = !page.menuOpen } }
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+                            FpIconButton { parts: page.icon.camera; iconSize: 15; tip: "Camera & gimbal"; onClicked: page.togglePopover("camera") }
+                            FpIconButton { parts: page.icon.operator; iconSize: 15; tip: "Radio link"; onClicked: page.togglePopover("radio") }
+                            FpIconButton { parts: page.icon.gear; iconSize: 15; tip: "Route settings"; onClicked: page.togglePopover("route") }
+                            FpIconButton { parts: page.icon.menu; iconSize: 15; tip: "Route menu"; onClicked: { page.popover = ""; page.menuOpen = !page.menuOpen } }
                         }
                     }
-                    Item { width: 1; height: 8 }
 
-                    // Stats
+                    Item { width: 1; height: 10 }
+
+                    // 4-Cell Telemetry Strip
                     Row {
-                        spacing: 4
+                        spacing: 5
                         Repeater {
                             model: ["LENGTH", "TIME", "WAYPOINTS", "MAX AGL"]
                             delegate: Rectangle {
                                 required property string modelData
                                 required property int index
-                                width: (296 - 12) / 4
-                                height: 37
-                                radius: 3
-                                color: Qt.rgba(0, 0, 0, 0.25)
+                                width: (303 - 15) / 4
+                                height: 42
+                                radius: Theme.radiusSm
+                                color: Theme.bgRecessed
                                 border.color: Theme.borderSubtle
-                                border.width: Theme.hairline
+                                border.width: 1
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    y: 5
+                                    y: 6
                                     text: Plan.stats[parent.index]
                                     color: Theme.textMain
-                                    font.family: Theme.fontData
+                                    font.family: Theme.fontDisplay
+                                    font.weight: Font.Bold
                                     font.pixelSize: 13
+                                    font.features: { "tnum": 1 }
                                 }
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    y: 22
+                                    y: 25
                                     text: Theme.tr(parent.modelData)
                                     color: Theme.textDim
                                     font.family: Theme.fontUi
                                     font.pixelSize: 8
                                     font.weight: Font.Bold
-                                    font.letterSpacing: 1
+                                    font.letterSpacing: 0.8
                                 }
                             }
                         }
                     }
-                    Item { width: 1; height: 8 }
 
-                    // Chips: the route settings at a glance (a click opens them)
+                    Item { width: 1; height: 9 }
+
+                    // Route Parameter Pills
                     Flow {
                         id: chips
                         width: parent.width
@@ -210,34 +209,34 @@ Item {
                             model: Plan.chips
                             delegate: Rectangle {
                                 required property var modelData
-                                readonly property color tone: modelData.cls === "link-good" ? "#60ff80" : modelData.cls === "link-degraded" ? "#ffaa00"
-                                                            : modelData.cls === "link-marginal" ? "#ff5c5c" : modelData.cls === "link-none" ? "#9aa4b0" : Theme.textMutedBright
+                                readonly property color tone: modelData.cls === "link-good" ? Theme.accentGreen : modelData.cls === "link-degraded" ? Theme.accentOrange
+                                                            : modelData.cls === "link-marginal" ? Theme.statusRed : modelData.cls === "link-none" ? Theme.textMuted : Theme.textMutedBright
                                 width: chipText.implicitWidth + 12
-                                height: 15
-                                radius: 2
-                                color: Qt.rgba(0, 210 / 255, 1, 0.06)
-                                border.color: modelData.cls ? Qt.rgba(tone.r, tone.g, tone.b, 0.45) : chipsHover.hovered ? Theme.borderAccentMid : Theme.borderAccent
-                                border.width: Theme.hairline
+                                height: 18
+                                radius: Theme.radiusXs
+                                color: Theme.bgControl
+                                border.color: modelData.cls ? Qt.rgba(tone.r, tone.g, tone.b, 0.42) : chipsHover.hovered ? Theme.borderHover : Theme.borderSubtle
+                                border.width: 1
                                 Text {
                                     id: chipText
                                     anchors.centerIn: parent
                                     text: Theme.tr(parent.modelData.text)
                                     color: parent.tone
                                     font.family: Theme.fontData
-                                    font.pixelSize: 9
-                                    font.letterSpacing: 0.3
+                                    font.pixelSize: 10
                                 }
                             }
                         }
                     }
-                    Item { width: 1; height: 6 }
 
-                    // Issues
+                    Item { width: 1; height: 8 }
+
+                    // Validation Issues
                     Column {
                         width: parent.width
-                        spacing: 2
+                        spacing: 3
                         visible: Plan.issues.length > 0
-                        bottomPadding: 6
+                        bottomPadding: 8
                         Repeater {
                             model: Plan.issues
                             delegate: Rectangle {
@@ -245,22 +244,21 @@ Item {
                                 readonly property bool err: modelData.level === "error"
                                 readonly property bool wrn: modelData.level === "warn"
                                 width: parent.width
-                                height: issueText.implicitHeight + 6
-                                color: err ? Qt.rgba(1, 60 / 255, 60 / 255, 0.1) : wrn ? Qt.rgba(1, 170 / 255, 0, 0.08) : Qt.rgba(1, 1, 1, 0.03)
-                                Rectangle { width: 2; height: parent.height; color: parent.err ? "#ff3b3b" : parent.wrn ? Theme.accentOrange : Theme.borderAccentMid }
+                                height: issueText.implicitHeight + 8
+                                radius: Theme.radiusXs
+                                color: err ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.12) : wrn ? Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.10) : Qt.rgba(1, 1, 1, 0.04)
+                                Rectangle { width: 2.5; height: parent.height; radius: 1; color: parent.err ? Theme.accentRed : parent.wrn ? Theme.accentOrange : Theme.accentBlue }
                                 Text {
                                     id: issueText
-                                    x: 8
-                                    y: 3
-                                    width: parent.width - 14
+                                    x: 9; y: 4
+                                    width: parent.width - 16
                                     wrapMode: Text.Wrap
                                     textFormat: Text.StyledText
-                                    text: (parent.modelData.where ? "<font face=\"Roboto Mono\" color=\"#ffffff\"><b>" + parent.modelData.where + "</b></font> " : "") + Theme.tr(parent.modelData.text)
-                                    color: parent.err ? "#ff9a9a" : parent.wrn ? "#ffd28a" : Theme.textMuted
+                                    text: (parent.modelData.where ? "<font face=\"IBM Plex Mono\" color=\"#F3F5F8\"><b>" + parent.modelData.where + "</b></font> " : "") + Theme.tr(parent.modelData.text)
+                                    color: parent.err ? "#FCA5A5" : parent.wrn ? "#FDE68A" : Theme.textMutedBright
                                     font.family: Theme.fontUi
-                                    font.pointSize: 7.875
-                                    font.weight: Font.DemiBold
-                                    font.letterSpacing: 0.3
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
                                 }
                                 MouseArea {
                                     anchors.fill: parent
@@ -273,9 +271,9 @@ Item {
                     }
 
                     Row {
-                        spacing: 6
+                        spacing: 7
                         GcsButton {
-                            width: 145; height: 27; fontSize: 10.5; spacing: 0.8
+                            width: 148; height: 29; fontSize: 10.5; spacing: 0.8
                             primary: true
                             blocked: Plan.uploadBlocked
                             text: Plan.uploadText
@@ -283,7 +281,7 @@ Item {
                             onClicked: Plan.upload()
                         }
                         GcsButton {
-                            width: 145; height: 27; fontSize: 10.5; spacing: 0.8
+                            width: 148; height: 29; fontSize: 10.5; spacing: 0.8
                             text: Plan.readText
                             tip: "Read the mission stored on the autopilot"
                             onClicked: Plan.read()
@@ -291,78 +289,80 @@ Item {
                     }
                     Item { width: 1; height: 6 }
                     Row {
-                        spacing: 6
-                        GcsButton { width: 145; height: 27; fontSize: 10.5; spacing: 0.8; text: Plan.saveText; tip: "Save to the local mission library"; onClicked: Plan.save() }
-                        GcsButton { width: 145; height: 27; fontSize: 10.5; spacing: 0.8; text: "LIBRARY"; tip: "Open the local mission library"; onClicked: Plan.openLibrary() }
+                        spacing: 7
+                        GcsButton { width: 148; height: 29; fontSize: 10.5; spacing: 0.8; text: Plan.saveText; tip: "Save to the local mission library"; onClicked: Plan.save() }
+                        GcsButton { width: 148; height: 29; fontSize: 10.5; spacing: 0.8; text: "LIBRARY"; tip: "Open the local mission library"; onClicked: Plan.openLibrary() }
                     }
                 }
             }
 
-            // List head
+            // Segments Header
             Item {
                 id: listHead
                 y: card.height
-                width: 320
+                width: 331
                 height: 38
                 Row {
-                    x: 12
-                    y: 13
-                    spacing: 0
-                    Text { text: qsTr("SEGMENTS "); color: Theme.accentCyan; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 2 }
-                    Text { text: Plan.segmentCount ? "(" + Plan.segmentCount + ")" : ""; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold }
+                    x: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+                    Text { text: qsTr("SEGMENTS"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1.6 }
+                    Text { text: Plan.segmentCount ? String(Plan.segmentCount) : ""; color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 11; font.weight: Font.DemiBold }
                 }
                 Row {
-                    x: 258
-                    y: 8
+                    anchors.right: parent.right
+                    anchors.rightMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
                     FpIconButton { parts: page.icon.undo; enabled: Plan.canUndo; tip: Plan.undoTip; onClicked: Plan.undo() }
                     FpIconButton { parts: page.icon.redo; enabled: Plan.canRedo; tip: Plan.redoTip; onClicked: Plan.redo() }
                 }
             }
 
-            // Empty plan
+            // Empty Plan Hint
             Column {
                 visible: Plan.segmentCount === 0
                 x: 18
-                y: listHead.y + listHead.height + 18
-                width: 320 - 36
-                spacing: 6
-                Text { text: qsTr("No segments yet"); color: Theme.textMain; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 1 }
+                y: listHead.y + listHead.height + 16
+                width: 331 - 36
+                spacing: 8
+                Text { text: qsTr("No segments yet"); color: Theme.textMain; font.family: Theme.fontDisplay; font.pixelSize: 14; font.weight: Font.Bold }
                 Text {
                     width: parent.width
                     wrapMode: Text.Wrap
                     textFormat: Text.StyledText
-                    lineHeight: 1.5
-                    text: qsTr("Pick a tool on the map: a <font color=\"#cfd8dd\"><b>waypoint</b></font>, a <font color=\"#cfd8dd\"><b>circle</b></font>, a <font color=\"#cfd8dd\"><b>perimeter</b></font> to fly around, an <font color=\"#cfd8dd\"><b>area</b></font> to scan, a <font color=\"#cfd8dd\"><b>corridor</b></font> to map, a <font color=\"#cfd8dd\"><b>POI</b></font> for the camera, a <font color=\"#cfd8dd\"><b>landing</b></font>.")
+                    lineHeight: 1.45
+                    text: qsTr("Pick a tool on the map: a <b>waypoint</b>, a <b>circle</b>, a <b>perimeter</b> to fly around, an <b>area</b> to scan, a <b>corridor</b> to map, a <b>POI</b> for the camera, a <b>landing</b>.")
                     color: Theme.textMuted
                     font.family: Theme.fontUi
-                    font.pointSize: 8.625
+                    font.pixelSize: 12
                 }
                 Text {
-                    topPadding: 4
+                    topPadding: 2
                     width: parent.width
                     wrapMode: Text.Wrap
                     textFormat: Text.StyledText
-                    text: qsTr("The route is calculated as you draw. Open <font color=\"#cfd8dd\"><b>⚙ Route settings</b></font> for altitude mode, speed, take-off and what happens at the end.")
+                    lineHeight: 1.4
+                    text: qsTr("The route is calculated as you draw. Open <b>⚙ Route settings</b> for altitude mode, speed, take-off and what happens at the end.")
                     color: Theme.textDim
                     font.family: Theme.fontUi
-                    font.pointSize: 7.875
+                    font.pixelSize: 11
                 }
             }
 
-            // Segment cards
+            // Segment Cards List
             ListView {
                 id: segList
-                x: 8
+                x: 10
                 y: listHead.y + listHead.height
-                width: 304
+                width: 311
                 height: side.height - y
                 clip: true
-                spacing: 4
-                bottomMargin: 12
+                spacing: 5
+                bottomMargin: 14
                 boundsBehavior: Flickable.StopAtBounds
                 model: Plan.segmentModel
-                ScrollBar.vertical: ScrollBar { width: 6 }
+                ScrollBar.vertical: ScrollBar { width: 5 }
                 property int dragFrom: -1
                 property int dragOver: -1
 
@@ -379,46 +379,48 @@ Item {
                     required property bool open
 
                     width: segList.width
-                    height: segHead.height + (open ? inspector.height : 0) + 2 * Theme.hairline
-                    radius: 3
-                    color: open ? Qt.rgba(0, 210 / 255, 1, 0.05) : segHover.hovered ? Qt.rgba(0, 210 / 255, 1, 0.04) : Qt.rgba(0, 0, 0, 0.2)
-                    border.color: worst === "error" ? Qt.rgba(1, 60 / 255, 60 / 255, 0.35) : open ? Theme.borderAccentMid : Theme.borderSubtle
-                    border.width: Theme.hairline
+                    height: segHead.height + (open ? inspector.height : 0) + 2
+                    radius: Theme.radiusMd
+                    color: open ? Theme.bgSurfaceHover : segHover.hovered ? Theme.bgSurface : Theme.bgElevated
+                    border.color: worst === "error" ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.45) : open ? Theme.borderHover : Theme.borderSubtle
+                    border.width: 1
                     opacity: segList.dragFrom === segIndex ? 0.4 : 1
                     HoverHandler { id: segHover }
 
-                    // border-left: 3px solid var(--seg-color)
-                    Rectangle { width: 2.67; height: parent.height; color: seg.segColor; radius: 1 }
-                    Rectangle { visible: segList.dragOver === seg.segIndex && segList.dragFrom !== seg.segIndex; width: parent.width; height: 2; color: Theme.accentCyan }
+                    Rectangle { x: 0; y: 4; width: 3; height: parent.height - 8; color: seg.segColor; radius: 1.5 }
+                    Rectangle { visible: segList.dragOver === seg.segIndex && segList.dragFrom !== seg.segIndex; width: parent.width; height: 2; color: Theme.accentBlue }
 
                     Item {
                         id: segHead
                         width: parent.width
-                        height: 37
+                        height: 40
                         Rectangle {
                             id: idxPill
                             x: 11
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(18, idxText.implicitWidth) + 8
-                            height: 18
-                            radius: 9
-                            color: seg.segColor
-                            Text { id: idxText; anchors.centerIn: parent; text: seg.segIndex + 1; color: "#000000"; font.family: Theme.fontData; font.pixelSize: 10; font.weight: Font.Bold }
+                            width: Math.max(20, idxText.implicitWidth + 8)
+                            height: 20
+                            radius: Theme.radiusSm
+                            color: Qt.rgba(Qt.color(seg.segColor).r, Qt.color(seg.segColor).g, Qt.color(seg.segColor).b, 0.18)
+                            border.color: Qt.rgba(Qt.color(seg.segColor).r, Qt.color(seg.segColor).g, Qt.color(seg.segColor).b, 0.55)
+                            border.width: 1
+                            Text { id: idxText; anchors.centerIn: parent; text: seg.segIndex + 1; color: seg.segColor; font.family: Theme.fontData; font.pixelSize: 11; font.weight: Font.Bold }
                         }
                         SvgIcon {
                             id: segIcon
-                            x: idxPill.x + idxPill.width + 7
+                            x: idxPill.x + idxPill.width + 8
                             anchors.verticalCenter: parent.verticalCenter
                             width: 15; height: 15
                             parts: page.icon[seg.segType] || []
                             color: seg.segColor
                         }
                         Column {
-                            x: segIcon.x + 15 + 7
+                            x: segIcon.x + 22
                             anchors.verticalCenter: parent.verticalCenter
-                            width: delBtn.x - x - 7 - (badge.visible ? 20 : 0)
-                            Text { width: parent.width; elide: Text.ElideRight; text: Theme.tr(seg.segLabel); color: Theme.textMain; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 0.8 }
-                            Text { width: parent.width; elide: Text.ElideRight; text: Theme.tr(seg.summary); color: Theme.textMuted; font.family: Theme.fontData; font.pixelSize: 9 }
+                            width: delBtn.x - x - 6 - (badge.visible ? 20 : 0)
+                            spacing: 1
+                            Text { width: parent.width; elide: Text.ElideRight; text: Theme.tr(seg.segLabel); color: Theme.textMain; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold }
+                            Text { width: parent.width; elide: Text.ElideRight; text: Theme.tr(seg.summary); color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 10 }
                         }
                         SvgIcon {
                             id: badge
@@ -427,15 +429,14 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             width: 13; height: 13
                             parts: page.icon.warn
-                            color: seg.worst === "error" ? "#ff3b3b" : Theme.accentOrange
+                            color: seg.worst === "error" ? Theme.statusRed : Theme.accentOrange
                             HoverHandler { id: badgeHover }
                             ToolTip.visible: badgeHover.hovered
                             ToolTip.text: Theme.tr(seg.issuesText)
                         }
-                        // Head clicks: open / close (double click also pans), drag to reorder
                         MouseArea {
                             anchors.fill: parent
-                            anchors.rightMargin: 30
+                            anchors.rightMargin: 32
                             property real pressY: 0
                             property bool dragging: false
                             cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
@@ -462,31 +463,31 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             parts: page.icon.trash
                             opacity: segHover.hovered || seg.open ? 1 : 0
-                            iconColor: hovered2.hovered ? "#ff5c5c" : Theme.textMuted
+                            iconColor: hovered2.hovered ? Theme.statusRed : Theme.textMuted
                             tip: "Delete segment"
                             HoverHandler { id: hovered2 }
                             onClicked: Plan.deleteSegment(seg.segId)
                         }
                     }
 
-                    // Inspector
+                    // Expanded Segment Inspector
                     Item {
                         id: inspector
                         visible: seg.open
                         y: segHead.height
                         width: parent.width
-                        height: seg.open ? inspCol.implicitHeight + 12 : 0
-                        Rectangle { width: parent.width; height: Theme.hairline; color: Theme.borderSubtle }
+                        height: seg.open ? inspCol.implicitHeight + 14 : 0
+                        Rectangle { x: 10; width: parent.width - 20; height: 1; color: Theme.borderSubtle }
                         Column {
                             id: inspCol
-                            x: 11
-                            y: 4
-                            width: parent.width - 19
+                            x: 12
+                            y: 6
+                            width: parent.width - 22
                             spacing: 0
 
                             Column {
                                 width: parent.width
-                                spacing: 2
+                                spacing: 3
                                 topPadding: 4
                                 bottomPadding: 6
                                 visible: seg.open && Plan.inspectorIssues.length > 0
@@ -497,16 +498,17 @@ Item {
                                         readonly property bool err: modelData.level === "error"
                                         width: parent.width
                                         height: it.implicitHeight + 6
-                                        color: err ? Qt.rgba(1, 60 / 255, 60 / 255, 0.1) : Qt.rgba(1, 170 / 255, 0, 0.08)
-                                        Rectangle { width: 2; height: parent.height; color: parent.err ? "#ff3b3b" : Theme.accentOrange }
+                                        radius: Theme.radiusXs
+                                        color: err ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.12) : Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.10)
+                                        Rectangle { width: 2; height: parent.height; color: parent.err ? Theme.accentRed : Theme.accentOrange }
                                         Text {
                                             id: it
                                             x: 8; y: 3
                                             width: parent.width - 14
                                             wrapMode: Text.Wrap
                                             text: Theme.tr(parent.modelData.text)
-                                            color: parent.err ? "#ff9a9a" : "#ffd28a"
-                                            font.family: Theme.fontUi; font.pointSize: 7.875; font.weight: Font.DemiBold; font.letterSpacing: 0.3
+                                            color: parent.err ? "#FCA5A5" : "#FDE68A"
+                                            font.family: Theme.fontUi; font.pixelSize: 11
                                         }
                                     }
                                 }
@@ -514,7 +516,7 @@ Item {
 
                             Column {
                                 width: parent.width
-                                spacing: 3
+                                spacing: 4
                                 Repeater {
                                     model: seg.open ? Plan.inspectorFields : []
                                     delegate: FpField {
@@ -526,18 +528,19 @@ Item {
                                 }
                             }
 
-                            // .fp-derived
                             Rectangle {
                                 visible: seg.open && Plan.inspectorDerived.length > 0
                                 width: parent.width
-                                height: visible ? derivedFlow.implicitHeight + 10 + 8 : 0
+                                height: visible ? derivedFlow.implicitHeight + 18 : 0
                                 color: "transparent"
                                 Rectangle {
                                     y: 6
                                     width: parent.width
                                     height: derivedFlow.implicitHeight + 10
-                                    radius: 2
-                                    color: Qt.rgba(0, 0, 0, 0.25)
+                                    radius: Theme.radiusSm
+                                    color: Theme.bgRecessed
+                                    border.color: Theme.borderSubtle
+                                    border.width: 1
                                     Flow {
                                         id: derivedFlow
                                         x: 8; y: 5
@@ -551,7 +554,7 @@ Item {
                                                 text: Theme.tr(page.boldify(modelData))
                                                 color: Theme.textDim
                                                 font.family: Theme.fontData
-                                                font.pixelSize: 9
+                                                font.pixelSize: 10
                                                 bottomPadding: 3
                                             }
                                         }
@@ -559,7 +562,7 @@ Item {
                                 }
                             }
 
-                            // Actions
+                            // Segment Actions
                             Column {
                                 visible: seg.open && Plan.inspectorCanAct
                                 width: parent.width
@@ -567,18 +570,18 @@ Item {
                                 spacing: 0
                                 Item {
                                     width: parent.width
-                                    height: 22
+                                    height: 24
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: qsTr("ACTIONS")
-                                        color: Theme.accentCyan
-                                        font.family: Theme.fontUi; font.pointSize: 7.125; font.weight: Font.Bold; font.letterSpacing: 1.5
+                                        color: Theme.textMuted
+                                        font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4
                                     }
                                     CfgSelect {
                                         anchors.right: parent.right
                                         anchors.verticalCenter: parent.verticalCenter
-                                        width: 120
-                                        height: 19
+                                        width: 124
+                                        height: 21
                                         fontSize: 10
                                         options: Plan.addActionOptions
                                         value: ""
@@ -592,28 +595,28 @@ Item {
                                         id: act
                                         required property var modelData
                                         width: parent.width
-                                        height: actCol.implicitHeight + 8 + 3
+                                        height: actCol.implicitHeight + 12
                                         color: "transparent"
                                         Rectangle {
                                             width: parent.width
                                             height: actCol.implicitHeight + 8
-                                            radius: 2
-                                            color: Qt.rgba(0, 0, 0, 0.22)
+                                            radius: Theme.radiusSm
+                                            color: Theme.bgRecessed
                                             border.color: Theme.borderSubtle
-                                            border.width: Theme.hairline
+                                            border.width: 1
                                             opacity: act.modelData.unsupported ? 0.5 : 1
                                             Column {
                                                 id: actCol
-                                                x: 6; y: 4
-                                                width: parent.width - 12
+                                                x: 8; y: 4
+                                                width: parent.width - 16
                                                 Item {
                                                     width: parent.width
-                                                    height: 18
+                                                    height: 20
                                                     Text {
                                                         anchors.verticalCenter: parent.verticalCenter
                                                         text: Theme.tr(act.modelData.label)
                                                         color: Theme.textMutedBright
-                                                        font.family: Theme.fontUi; font.pointSize: 7.875; font.weight: Font.DemiBold
+                                                        font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold
                                                     }
                                                     Text {
                                                         anchors.right: actDel.left
@@ -621,14 +624,14 @@ Item {
                                                         anchors.verticalCenter: parent.verticalCenter
                                                         text: Theme.tr(act.modelData.summary)
                                                         color: Theme.textDim
-                                                        font.family: Theme.fontData; font.pixelSize: 9
+                                                        font.family: Theme.fontData; font.pixelSize: 10
                                                         font.italic: act.modelData.unsupported
                                                     }
                                                     FpIconButton {
                                                         id: actDel
                                                         anchors.right: parent.right
                                                         anchors.verticalCenter: parent.verticalCenter
-                                                        width: 18; height: 18
+                                                        width: 20; height: 20
                                                         glyph: "×"; glyphSize: 13
                                                         tip: "Remove action"
                                                         onClicked: Plan.removeAction(seg.segId, act.modelData.idx)
@@ -665,8 +668,7 @@ Item {
                                 text: seg.open ? Plan.inspectorCoords : ""
                                 color: Theme.textDim
                                 font.family: Theme.fontData
-                                font.pointSize: 6.375
-                                font.letterSpacing: 0.2
+                                font.pixelSize: 9
                             }
                         }
                     }
@@ -679,37 +681,37 @@ Item {
                 title: "ROUTE SETTINGS"
                 onCloseRequested: page.popover = ""
                 Column {
-                    x: 10
-                    width: parent.width - 20
-                    topPadding: 8
-                    bottomPadding: 8
-                    spacing: 4
+                    x: 12
+                    width: parent.width - 24
+                    topPadding: 10
+                    bottomPadding: 10
+                    spacing: 5
                     Repeater {
                         model: page.popover === "route" ? Plan.routeForm : []
                         delegate: FpField {
                             required property var modelData
                             field: modelData
-                            selectWidth: 150
+                            selectWidth: 156
                             width: parent.width
                             onEdited: (key, value) => Plan.setField("route", "", -1, key, value)
                         }
                     }
                 }
-                Rectangle { width: parent.width; height: Theme.hairline; color: Theme.borderSubtle }
+                Rectangle { width: parent.width; height: 1; color: Theme.borderSubtle }
                 Column {
-                    x: 10
-                    width: parent.width - 20
-                    topPadding: 8
-                    bottomPadding: 10
-                    Text { text: qsTr("TAKE-OFF POINT"); color: Theme.accentCyan; font.family: Theme.fontUi; font.pointSize: 7.125; font.weight: Font.Bold; font.letterSpacing: 1.5 }
-                    Text { topPadding: 3; bottomPadding: 4; width: parent.width; wrapMode: Text.Wrap; text: Theme.tr(Plan.homeDesc); color: Theme.textMutedBright; font.family: Theme.fontData; font.pixelSize: 10 }
+                    x: 12
+                    width: parent.width - 24
+                    topPadding: 10
+                    bottomPadding: 12
+                    Text { text: qsTr("TAKE-OFF POINT"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4 }
+                    Text { topPadding: 4; bottomPadding: 4; width: parent.width; wrapMode: Text.Wrap; text: Theme.tr(Plan.homeDesc); color: Theme.textMutedBright; font.family: Theme.fontData; font.pixelSize: 10 }
                     Row {
                         topPadding: 6
                         spacing: 6
-                        GcsButton { width: (parent.parent.width - 6) / 2; height: 27; fontSize: 10.5; spacing: 0.8; text: "VEHICLE"; tip: "Use the vehicle's current position"; onClicked: Plan.setHomeVehicle() }
-                        GcsButton { width: (parent.parent.width - 6) / 2; height: 27; fontSize: 10.5; spacing: 0.8; text: "AUTO"; tip: "Follow the vehicle's home position"; onClicked: Plan.resetHome() }
+                        GcsButton { width: (parent.parent.width - 6) / 2; height: 28; fontSize: 10.5; spacing: 0.8; text: "VEHICLE"; tip: "Use the vehicle's current position"; onClicked: Plan.setHomeVehicle() }
+                        GcsButton { width: (parent.parent.width - 6) / 2; height: 28; fontSize: 10.5; spacing: 0.8; text: "AUTO"; tip: "Follow the vehicle's home position"; onClicked: Plan.resetHome() }
                     }
-                    Text { topPadding: 6; width: parent.width; wrapMode: Text.Wrap; text: qsTr("Drag the H marker on the map to move it"); color: Theme.textDim; font.family: Theme.fontUi; font.pointSize: 7.125 }
+                    Text { topPadding: 6; width: parent.width; wrapMode: Text.Wrap; text: qsTr("Drag the H marker on the map to move it"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10 }
                 }
             }
 
@@ -718,22 +720,22 @@ Item {
                 title: "CAMERA & GIMBAL"
                 onCloseRequested: page.popover = ""
                 Column {
-                    x: 10
-                    width: parent.width - 20
-                    topPadding: 8
-                    bottomPadding: 8
-                    spacing: 4
+                    x: 12
+                    width: parent.width - 24
+                    topPadding: 10
+                    bottomPadding: 10
+                    spacing: 5
                     Repeater {
                         model: page.popover === "camera" ? Plan.cameraForm : []
                         delegate: FpField {
                             required property var modelData
                             field: modelData
-                            selectWidth: 170
+                            selectWidth: 174
                             width: parent.width
                             onEdited: (key, value) => Plan.setField("camera", "", -1, key, value)
                         }
                     }
-                    Text { topPadding: 8; text: qsTr("GIMBAL"); color: Theme.accentCyan; font.family: Theme.fontUi; font.pointSize: 7.125; font.weight: Font.Bold; font.letterSpacing: 1.5 }
+                    Text { topPadding: 8; text: qsTr("GIMBAL"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4 }
                     Repeater {
                         model: page.popover === "camera" ? Plan.gimbalForm : []
                         delegate: FpField {
@@ -745,11 +747,13 @@ Item {
                     }
                 }
                 Rectangle {
-                    x: 10
-                    width: parent.width - 20
+                    x: 12
+                    width: parent.width - 24
                     height: camFlow.implicitHeight + 10
-                    radius: 2
-                    color: Qt.rgba(0, 0, 0, 0.25)
+                    radius: Theme.radiusSm
+                    color: Theme.bgRecessed
+                    border.color: Theme.borderSubtle
+                    border.width: 1
                     Flow {
                         id: camFlow
                         x: 8; y: 5
@@ -757,22 +761,23 @@ Item {
                         spacing: 10
                         Repeater {
                             model: Plan.cameraDerived
-                            delegate: Text { required property string modelData; textFormat: Text.StyledText; text: Theme.tr(page.boldify(modelData)); color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 9; bottomPadding: 3 }
+                            delegate: Text { required property string modelData; textFormat: Text.StyledText; text: Theme.tr(page.boldify(modelData)); color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 10; bottomPadding: 3 }
                         }
                     }
                 }
                 Item { width: 1; height: 8 }
-                Rectangle { width: parent.width; height: Theme.hairline; color: Theme.borderSubtle }
+                Rectangle { width: parent.width; height: 1; color: Theme.borderSubtle }
                 Text {
-                    x: 10
-                    width: parent.width - 20
-                    topPadding: 14
-                    bottomPadding: 10
+                    x: 12
+                    width: parent.width - 24
+                    topPadding: 12
+                    bottomPadding: 12
                     wrapMode: Text.Wrap
+                    lineHeight: 1.35
                     text: qsTr("A red dot on the route marks every photo (trigger-by-distance along survey lanes, single shots). Hover a dot to see the ground footprint at the planned height, heading and camera pitch. While a POI is active, hover a waypoint to see the wedge the camera is looking through.")
                     color: Theme.textDim
                     font.family: Theme.fontUi
-                    font.pointSize: 7.125
+                    font.pixelSize: 10
                 }
             }
 
@@ -781,19 +786,19 @@ Item {
                 title: "RADIO LINK"
                 onCloseRequested: page.popover = ""
                 Column {
-                    x: 10
-                    width: parent.width - 20
-                    topPadding: 8
-                    bottomPadding: 8
-                    Text { text: qsTr("OPERATOR POSITION"); color: Theme.accentCyan; font.family: Theme.fontUi; font.pointSize: 7.125; font.weight: Font.Bold; font.letterSpacing: 1.5 }
-                    Text { topPadding: 3; bottomPadding: 4; width: parent.width; wrapMode: Text.Wrap; text: Theme.tr(Plan.operatorDesc); color: Theme.textMutedBright; font.family: Theme.fontData; font.pixelSize: 10 }
+                    x: 12
+                    width: parent.width - 24
+                    topPadding: 10
+                    bottomPadding: 10
+                    Text { text: qsTr("OPERATOR POSITION"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4 }
+                    Text { topPadding: 4; bottomPadding: 4; width: parent.width; wrapMode: Text.Wrap; text: Theme.tr(Plan.operatorDesc); color: Theme.textMutedBright; font.family: Theme.fontData; font.pixelSize: 10 }
                     Row {
                         topPadding: 6
                         spacing: 6
-                        GcsButton { width: (parent.parent.width - 6) / 2; height: 27; fontSize: 10.5; spacing: 0.8; text: "PLACE ON MAP"; tip: "Click on the map to place the ground antenna (O)"; onClicked: { page.popover = ""; Plan.placeOperator() } }
-                        GcsButton { width: (parent.parent.width - 6) / 2; height: 27; fontSize: 10.5; spacing: 0.8; text: "TAKE-OFF"; enabled: Plan.operatorPlaced; tip: "Put the operator back at the take-off point"; onClicked: Plan.resetOperator() }
+                        GcsButton { width: (parent.parent.width - 6) / 2; height: 28; fontSize: 10.5; spacing: 0.8; text: "PLACE ON MAP"; tip: "Click on the map to place the ground antenna (O)"; onClicked: { page.popover = ""; Plan.placeOperator() } }
+                        GcsButton { width: (parent.parent.width - 6) / 2; height: 28; fontSize: 10.5; spacing: 0.8; text: "TAKE-OFF"; enabled: Plan.operatorPlaced; tip: "Put the operator back at the take-off point"; onClicked: Plan.resetOperator() }
                     }
-                    Text { topPadding: 6; width: parent.width; wrapMode: Text.Wrap; text: qsTr("Drag the antenna marker on the map to move it"); color: Theme.textDim; font.family: Theme.fontUi; font.pointSize: 7.125 }
+                    Text { topPadding: 6; width: parent.width; wrapMode: Text.Wrap; text: qsTr("Drag the antenna marker on the map to move it"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10 }
                     Item { width: 1; height: 8 }
                     FpField {
                         width: parent.width
@@ -801,13 +806,13 @@ Item {
                         onEdited: (key, value) => Plan.showLink = value
                     }
                 }
-                Rectangle { width: parent.width; height: Theme.hairline; color: Theme.borderSubtle }
+                Rectangle { width: parent.width; height: 1; color: Theme.borderSubtle }
                 Column {
-                    x: 10
-                    width: parent.width - 20
-                    topPadding: 8
-                    bottomPadding: 8
-                    spacing: 4
+                    x: 12
+                    width: parent.width - 24
+                    topPadding: 10
+                    bottomPadding: 10
+                    spacing: 5
                     Repeater {
                         model: page.popover === "radio" ? Plan.radioForm : []
                         delegate: FpField {
@@ -820,11 +825,13 @@ Item {
                     }
                 }
                 Rectangle {
-                    x: 10
-                    width: parent.width - 20
+                    x: 12
+                    width: parent.width - 24
                     height: radioFlow.implicitHeight + 10
-                    radius: 2
-                    color: Qt.rgba(0, 0, 0, 0.25)
+                    radius: Theme.radiusSm
+                    color: Theme.bgRecessed
+                    border.color: Theme.borderSubtle
+                    border.width: 1
                     Flow {
                         id: radioFlow
                         x: 8; y: 5
@@ -832,57 +839,58 @@ Item {
                         spacing: 10
                         Repeater {
                             model: Plan.radioDerived
-                            delegate: Text { required property string modelData; textFormat: Text.StyledText; text: Theme.tr(page.boldify(modelData)); color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 9; bottomPadding: 3 }
+                            delegate: Text { required property string modelData; textFormat: Text.StyledText; text: Theme.tr(page.boldify(modelData)); color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 10; bottomPadding: 3 }
                         }
                     }
                 }
                 Item { width: 1; height: 8 }
-                Rectangle { width: parent.width; height: Theme.hairline; color: Theme.borderSubtle }
+                Rectangle { width: parent.width; height: 1; color: Theme.borderSubtle }
                 Column {
-                    x: 10
-                    width: parent.width - 20
+                    x: 12
+                    width: parent.width - 24
                     topPadding: 8
-                    bottomPadding: 10
+                    bottomPadding: 12
                     Flow {
                         width: parent.width
                         spacing: 10
-                        topPadding: 6
+                        topPadding: 4
                         Repeater {
-                            model: [["good link", Qt.rgba(96 / 255, 1, 128 / 255, 0.5)], ["degraded", Qt.rgba(1, 170 / 255, 0, 0.6)],
-                                    ["below margin", Qt.rgba(1, 60 / 255, 60 / 255, 0.6)], ["no link", Qt.rgba(154 / 255, 164 / 255, 176 / 255, 0.6)]]
+                            model: [["good link", Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.55)], ["degraded", Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.65)],
+                                    ["below margin", Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.65)], ["no link", Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.5)]]
                             delegate: Row {
                                 required property var modelData
                                 spacing: 5
-                                Rectangle { width: 14; height: 8; radius: 1; anchors.verticalCenter: parent.verticalCenter; color: parent.modelData[1]; border.color: Qt.rgba(1, 1, 1, 0.15); border.width: Theme.hairline }
-                                Text { text: Theme.tr(parent.modelData[0]); color: Theme.textMuted; font.family: Theme.fontUi; font.pointSize: 7.125 }
+                                Rectangle { width: 12; height: 8; radius: 2; anchors.verticalCenter: parent.verticalCenter; color: parent.modelData[1] }
+                                Text { text: Theme.tr(parent.modelData[0]); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 10 }
                             }
                         }
                     }
                     Text {
-                        topPadding: 6
+                        topPadding: 8
                         width: parent.width
                         wrapMode: Text.Wrap
+                        lineHeight: 1.35
                         text: qsTr("Line of sight and first Fresnel zone are checked against the elevation model between the ground antenna and the aircraft. Green: clear zone and margin above the safety budget. Orange: the terrain intrudes into the Fresnel zone or blocks the line of sight (diffraction path). Red: link possible but below the safety budget. The map overlay is computed at the route default altitude; the route band and the profile use the planned altitude of every point. Preset figures are typical datasheet values — verify them against your radio and air rate.")
                         color: Theme.textDim
                         font.family: Theme.fontUi
-                        font.pointSize: 7.125
+                        font.pixelSize: 10
                     }
                 }
             }
 
-            // Route menu
+            // Route Dropdown Menu
             Rectangle {
                 id: menu
                 visible: page.menuOpen
                 z: 31
-                x: side.width - 1 - 10 - width
-                y: 40
-                width: 180
+                x: side.width - 12 - width
+                y: 42
+                width: 188
                 height: menuCol.implicitHeight + 8
-                radius: 4
-                color: Qt.rgba(4 / 255, 8 / 255, 14 / 255, 0.98)
-                border.color: Theme.borderAccentMid
-                border.width: Theme.hairline
+                radius: Theme.radiusMd
+                color: Theme.bgPopup
+                border.color: Theme.borderHover
+                border.width: 1
                 Column {
                     id: menuCol
                     y: 4
@@ -893,18 +901,19 @@ Item {
                         delegate: Item {
                             required property var modelData
                             width: menuCol.width
-                            height: modelData[0] === "-" ? 9 : 28
-                            Rectangle { visible: parent.modelData[0] === "-"; y: 4; width: parent.width; height: Theme.hairline; color: Theme.borderSubtle }
+                            height: modelData[0] === "-" ? 9 : 30
+                            Rectangle { visible: parent.modelData[0] === "-"; x: 8; y: 4; width: parent.width - 16; height: 1; color: Theme.borderSubtle }
                             Rectangle {
                                 visible: parent.modelData[0] !== "-"
-                                anchors.fill: parent
-                                color: mh.hovered ? (parent.modelData[2] ? Qt.rgba(1, 60 / 255, 60 / 255, 0.12) : Qt.rgba(0, 210 / 255, 1, 0.12)) : "transparent"
+                                x: 4; width: parent.width - 8; height: parent.height
+                                radius: Theme.radiusXs
+                                color: mh.hovered ? (parent.modelData[2] ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.14) : Theme.bgControlHover) : "transparent"
                                 Text {
-                                    x: 14
+                                    x: 10
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: parent.parent.modelData[1] || ""
-                                    color: parent.parent.modelData[2] ? (mh.hovered ? "#ff9090" : "#ff7070") : (mh.hovered ? Theme.accentCyan : Theme.textMain)
-                                    font.family: Theme.fontUi; font.pointSize: 8.625; font.weight: Font.DemiBold; font.letterSpacing: 0.5
+                                    color: parent.parent.modelData[2] ? Theme.statusRed : Theme.textMain
+                                    font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium
                                 }
                                 HoverHandler { id: mh; cursorShape: Qt.PointingHandCursor }
                                 TapHandler {
@@ -922,7 +931,7 @@ Item {
             }
         }
 
-        // ── Map ──
+        // ── Map Canvas & Floating Capsules ──
         Item {
             id: mapWrap
             x: side.width
@@ -941,31 +950,30 @@ Item {
                 ToolTip.text: Theme.tr(map.zoneTip)
                 ToolTip.delay: 300
             }
-            // UAS zones key while they are on (GeoZoneLayer.js legend)
+
             GeoZoneLegend {
                 visible: GeoZones.enabled && GeoZones.inReach > 0
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
-                anchors.margins: 10
+                anchors.margins: 12
                 z: 5
             }
 
-            // Tool palette
+            // Floating Map Tool Dock (left)
             Rectangle {
                 id: tools
-                x: 10
-                y: 10
-                width: 35
-                height: toolCol.implicitHeight + 2
-                radius: 4
-                color: Qt.rgba(5 / 255, 12 / 255, 20 / 255, 0.95)
-                border.color: Theme.borderAccent
-                border.width: Theme.hairline
-                clip: true
+                x: 12
+                y: 12
+                width: 40
+                height: toolCol.implicitHeight + 6
+                radius: Theme.radiusLg
+                color: Theme.glassPanel
+                border.color: Theme.borderInput
+                border.width: 1
                 Column {
                     id: toolCol
-                    x: 0.67
-                    y: 0.67
+                    x: 3; y: 3
+                    spacing: 2
                     Repeater {
                         model: Plan.tools
                         delegate: Rectangle {
@@ -975,68 +983,61 @@ Item {
                             readonly property bool active: Plan.tool === modelData.id
                             width: 34
                             height: 34
-                            color: active ? Qt.rgba(0, 210 / 255, 1, 0.22) : th.hovered && !modelData.disabled ? Qt.rgba(0, 210 / 255, 1, 0.12) : "transparent"
+                            radius: Theme.radiusSm
+                            color: active ? Qt.rgba(76 / 255, 154 / 255, 1, 0.22) : th.hovered && !modelData.disabled ? Qt.rgba(1, 1, 1, 0.07) : "transparent"
+                            border.width: active ? 1 : 0
+                            border.color: Theme.borderAccentMid
                             opacity: modelData.disabled ? 0.28 : 1
-                            Rectangle { visible: tb.active; width: 3; height: parent.height; color: Theme.accentCyan }
-                            Rectangle { visible: tb.modelData.aux; width: parent.width; height: Theme.hairline; color: Theme.borderAccent }
-                            Rectangle {
-                                visible: tb.index < Plan.tools.length - 1 && !Plan.tools[tb.index + 1].aux
-                                anchors.bottom: parent.bottom
-                                width: parent.width
-                                height: Theme.hairline
-                                color: tb.index === 0 ? Theme.borderAccent : Theme.borderSubtle
-                            }
                             SvgIcon {
                                 anchors.centerIn: parent
-                                width: 18; height: 18
+                                width: 17; height: 17
                                 parts: page.icon[tb.modelData.id] || []
-                                color: tb.active ? Theme.accentCyan : th.hovered && !tb.modelData.disabled ? "#ffffff" : "#aaaabb"
+                                color: tb.active ? Theme.textMain : th.hovered && !tb.modelData.disabled ? Theme.textMain : Theme.textMutedBright
                             }
                             HoverHandler { id: th; cursorShape: tb.modelData.disabled ? Qt.ForbiddenCursor : Qt.PointingHandCursor }
                             TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: Plan.setTool(tb.modelData.id) }
                             ToolTip.visible: th.hovered
                             ToolTip.text: Theme.tr(tb.modelData.title)
-                            ToolTip.delay: 500
+                            ToolTip.delay: 450
                         }
                     }
                 }
             }
 
-            // Drawing hint
+            // Drawing Hint Pill
             Rectangle {
                 visible: Plan.hint.length > 0
-                x: 56
-                y: 12
-                width: hintText.implicitWidth + 20
-                height: hintText.implicitHeight + 10
-                radius: 3
-                color: Qt.rgba(5 / 255, 12 / 255, 20 / 255, 0.95)
+                x: 62
+                y: 15
+                width: hintText.implicitWidth + 24
+                height: 30
+                radius: Theme.radiusPill
+                color: Theme.glassPanel
                 border.color: Theme.borderAccentMid
-                border.width: Theme.hairline
+                border.width: 1
                 Text {
                     id: hintText
                     anchors.centerIn: parent
                     text: Theme.tr(Plan.hint)
-                    color: Theme.accentCyan
-                    font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.5
+                    color: Theme.textMain
+                    font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium
                 }
             }
 
-            // Layers: SAT WP CAM LINK FIT
+            // Floating Layers Segmented Capsule (top-right)
             Rectangle {
-                x: mapWrap.width - 52 - width
-                y: 10
-                width: layerRow.implicitWidth + 2
-                height: 30
-                radius: 4
-                color: Qt.rgba(5 / 255, 12 / 255, 20 / 255, 0.95)
-                border.color: Theme.borderAccent
-                border.width: Theme.hairline
-                clip: true
+                x: mapWrap.width - 54 - width
+                y: 12
+                width: layerRow.implicitWidth + 6
+                height: 34
+                radius: Theme.radiusMd
+                color: Theme.glassPanel
+                border.color: Theme.borderInput
+                border.width: 1
                 Row {
                     id: layerRow
-                    x: 1
-                    y: 1
+                    x: 3; y: 3
+                    spacing: 2
                     Repeater {
                         model: [["SAT", "Satellite imagery"], ["WP", "Show calculated waypoints"], ["CAM", "Show camera footprints and POI view cones"],
                                 ["LINK", "Radio link coverage from the operator position"], ["FIT", "Zoom to route"]]
@@ -1047,14 +1048,16 @@ Item {
                             readonly property bool active: index === 0 ? Plan.showSat : index === 1 ? Plan.showCalc : index === 2 ? Plan.showCam : index === 3 ? Plan.showLink : false
                             width: lbText.implicitWidth + 20
                             height: 28
-                            color: active ? Qt.rgba(0, 210 / 255, 1, 0.16) : lh.hovered ? Qt.rgba(0, 210 / 255, 1, 0.1) : "transparent"
-                            Rectangle { visible: lb.index < 4; anchors.right: parent.right; width: Theme.hairline; height: parent.height; color: Theme.borderSubtle }
+                            radius: Theme.radiusSm
+                            color: active ? Theme.bgActiveTab : lh.hovered ? Theme.hoverWash : "transparent"
+                            border.width: active ? 1 : 0
+                            border.color: Theme.borderInput
                             Text {
                                 id: lbText
                                 anchors.centerIn: parent
                                 text: Theme.tr(lb.modelData[0])
-                                color: lb.active ? Theme.accentCyan : lh.hovered ? Theme.textMain : Theme.textMuted
-                                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1
+                                color: lb.active ? Theme.textMain : lh.hovered ? Theme.textMutedBright : Theme.textMuted
+                                font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 0.9
                             }
                             SequentialAnimation on opacity {
                                 running: lb.index === 3 && Plan.linkBusy
@@ -1076,25 +1079,26 @@ Item {
                             }
                             ToolTip.visible: lh.hovered
                             ToolTip.text: Theme.tr(lb.modelData[1])
-                            ToolTip.delay: 600
+                            ToolTip.delay: 500
                         }
                     }
                 }
             }
 
-            // Zoom control (Leaflet's, restyled by vendors.css)
+            // Floating Map Zoom Capsule
             Rectangle {
-                x: mapWrap.width - 10 - width
-                y: 10
-                width: 32
-                height: 63
-                radius: 4
-                color: "transparent"
-                border.color: Qt.rgba(0, 210 / 255, 1, 0.6)
-                border.width: Theme.hairline
+                x: mapWrap.width - 12 - width
+                y: 12
+                width: 34
+                height: 68
+                radius: Theme.radiusMd
+                color: Theme.glassPanel
+                border.color: Theme.borderInput
+                border.width: 1
                 clip: true
                 Column {
-                    x: 1; y: 1
+                    x: 2; y: 2
+                    spacing: 2
                     Repeater {
                         model: ["+", "−"]
                         delegate: Rectangle {
@@ -1102,16 +1106,16 @@ Item {
                             required property string modelData
                             required property int index
                             width: 30
-                            height: 30.5
-                            color: zh.hovered ? Qt.rgba(0, 0, 0, 0.95) : Qt.rgba(0, 0, 0, 0.9)
-                            Rectangle { visible: zb.index === 0; anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Qt.rgba(0, 210 / 255, 1, 0.35) }
+                            height: 31
+                            radius: Theme.radiusSm
+                            color: zh.hovered ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
                             Text {
                                 anchors.centerIn: parent
                                 text: zb.modelData
-                                color: zh.hovered ? Theme.accentCyan : Theme.textMain
-                                font.family: "Lucida Console"
-                                font.pixelSize: 18
-                                font.bold: true
+                                color: Theme.textMain
+                                font.family: Theme.fontUi
+                                font.pixelSize: 17
+                                font.weight: Font.DemiBold
                             }
                             HoverHandler { id: zh; cursorShape: Qt.PointingHandCursor }
                             TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: zb.index === 0 ? map.zoomIn() : map.zoomOut() }
@@ -1120,7 +1124,7 @@ Item {
                 }
             }
 
-            // Context menu
+            // Map Context Menu
             Rectangle {
                 id: ctxMenu
                 visible: false
@@ -1132,16 +1136,16 @@ Item {
                 property var items: []
                 function show(px, py, list, la, ln, sid, pi) {
                     items = list; lat = la; lng = ln; segId = sid; pointIdx = pi
-                    x = Math.min(px, mapWrap.width - width - 4)
-                    y = Math.min(py, mapWrap.height - height - 4)
+                    x = Math.min(px, mapWrap.width - width - 6)
+                    y = Math.min(py, mapWrap.height - height - 6)
                     visible = true
                 }
-                width: 170
+                width: 180
                 height: ctxCol.implicitHeight + 8
-                radius: 4
-                color: Qt.rgba(4 / 255, 8 / 255, 14 / 255, 0.98)
-                border.color: Theme.borderAccentMid
-                border.width: Theme.hairline
+                radius: Theme.radiusMd
+                color: Theme.bgPopup
+                border.color: Theme.borderHover
+                border.width: 1
                 Column {
                     id: ctxCol
                     y: 4
@@ -1150,15 +1154,17 @@ Item {
                         model: ctxMenu.items
                         delegate: Rectangle {
                             required property var modelData
-                            width: ctxCol.width
+                            x: 4
+                            width: ctxCol.width - 8
                             height: 28
-                            color: ch.hovered ? (modelData[2] ? Qt.rgba(1, 60 / 255, 60 / 255, 0.12) : Qt.rgba(0, 210 / 255, 1, 0.12)) : "transparent"
+                            radius: Theme.radiusXs
+                            color: ch.hovered ? (modelData[2] ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.14) : Theme.bgControlHover) : "transparent"
                             Text {
-                                x: 14
+                                x: 10
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: Theme.tr(parent.modelData[1])
-                                color: parent.modelData[2] ? (ch.hovered ? "#ff9090" : "#ff7070") : (ch.hovered ? Theme.accentCyan : Theme.textMain)
-                                font.family: Theme.fontUi; font.pointSize: 8.625; font.weight: Font.DemiBold; font.letterSpacing: 0.5
+                                color: parent.modelData[2] ? Theme.statusRed : Theme.textMain
+                                font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium
                             }
                             HoverHandler { id: ch; cursorShape: Qt.PointingHandCursor }
                             TapHandler {
@@ -1175,14 +1181,14 @@ Item {
         }
     }
 
-    // ── Elevation profile ──
+    // ── Elevation & RF Link Profile ──
     Rectangle {
         id: profileBox
         y: layout.height
         width: parent.width
-        height: 177
-        color: Qt.rgba(5 / 255, 12 / 255, 20 / 255, 0.95)
-        Rectangle { width: parent.width; height: Theme.hairline; color: Theme.borderAccent }
+        height: 174
+        color: "#090C11"   // Dark instrument plot bezel for elevation/Fresnel profile
+        Rectangle { width: parent.width; height: 1; color: Theme.borderAccent }
         ProfileItem {
             id: profile
             y: 1
@@ -1193,21 +1199,21 @@ Item {
             visible: profile.tipVisible
             x: profile.tipX
             y: profile.tipY + 1
-            width: tipText.implicitWidth + 16
-            height: tipText.implicitHeight + 8
-            radius: 3
-            color: Qt.rgba(4 / 255, 8 / 255, 14 / 255, 0.98)
-            border.color: Theme.borderAccentMid
-            border.width: Theme.hairline
+            width: tipText.implicitWidth + 18
+            height: tipText.implicitHeight + 10
+            radius: Theme.radiusSm
+            color: Theme.bgPopup
+            border.color: Theme.borderHover
+            border.width: 1
             Text {
                 id: tipText
-                x: 8; y: 4
+                x: 9; y: 5
                 textFormat: Text.StyledText
-                text: Theme.tr(profile.tipText.replace(/<b>/g, "<font color=\"#ffffff\">").replace(/<\/b>/g, "</font>"))
+                text: Theme.tr(profile.tipText.replace(/<b>/g, "<font color=\"#F3F5F8\">").replace(/<\/b>/g, "</font>"))
                 color: Theme.textMutedBright
                 font.family: Theme.fontData
-                font.pointSize: 7.125
-                lineHeight: 1.5
+                font.pixelSize: 10
+                lineHeight: 1.45
             }
         }
     }

@@ -71,6 +71,25 @@ double VehicleModel::homeDistance() const
     return flatDistance(*m_s->homeLat, *m_s->homeLon, m_s->lat, m_s->lon);
 }
 
+double VehicleModel::homeBearing() const
+{
+    if (!m_s->homeLat || !m_s->homeLon) return std::numeric_limits<double>::quiet_NaN();
+    const double dN = *m_s->homeLat - m_s->lat;
+    const double dE = (*m_s->homeLon - m_s->lon) * std::cos(m_s->lat * M_PI / 180.0);
+    if (dN == 0 && dE == 0) return std::numeric_limits<double>::quiet_NaN();
+    const double b = std::atan2(dE, dN) * kRad;
+    return b < 0 ? b + 360 : b;
+}
+
+bool VehicleModel::hasWind() const { return (m_s->connected || m_s->isDemo()) && m_s->windDataTime && wallMs() - m_s->windDataTime < 5000; }
+bool VehicleModel::hasNav() const { return m_s->connected && m_s->navDataTime && wallMs() - m_s->navDataTime < 3000; }
+
+double VehicleModel::ekfVariance() const
+{
+    if (!m_s->connected || !m_s->ekfDataTime || wallMs() - m_s->ekfDataTime > 5000) return std::numeric_limits<double>::quiet_NaN();
+    return m_s->ekfVariance;   // the largest of the variances (StateMapper)
+}
+
 QString VehicleModel::gpsFixName() const { return modes::gpsFixName(m_s->gpsFix); }
 
 bool VehicleModel::gpsStale() const
