@@ -1,9 +1,9 @@
-# Only the macOS DMG (universal, ad-hoc signed, not notarized): Windows and Linux are
-# built locally. On a v* tag the DMG goes to the GitHub release of the tag; started by
-# hand for a tag it stays an artifact of the run. The tag is the version the program
-# reports and the update check compares (CORV_VERSION_LABEL). The Windows and Linux
-# steps below are kept: they run again when their row returns to the matrix, with the
-# push to main and the pull requests among the triggers.
+# The macOS DMG (universal, ad-hoc signed, not notarized) and the Linux AppImage (built on
+# the oldest Ubuntu LTS supported); Windows is built locally. On a v* tag the packages go
+# to the GitHub release of the tag; started by hand for a tag they stay artifacts of the
+# run. The tag is the version the program reports and the update check compares
+# (CORV_VERSION_LABEL). The Windows steps below are kept: they run again when its row
+# returns to the matrix.
 # (guide, "Build, pacchetti e CI").
 name: build
 
@@ -35,6 +35,9 @@ jobs:
           - os: macos-15
             preset: macos-release
             qt_arch: clang_64
+          - os: ubuntu-22.04
+            preset: linux-release
+            qt_arch: linux_gcc_64
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write   # the packages go to the GitHub release of a tag
@@ -115,11 +118,11 @@ jobs:
       # AppImage: tools/build-appimage.sh on the build above, behind the AppImage
       # type-2 runtime
       - name: Package (Linux)
-        if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/')
+        if: runner.os == 'Linux'
         run: |
           mkdir -p build/appimage-tools
           curl -fsSL -o build/appimage-tools/runtime-x86_64 https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
-          QT_DIR="$QT_ROOT_DIR" CORV_VERSION_LABEL="${GITHUB_REF_NAME#v}" tools/build-appimage.sh
+          QT_DIR="$QT_ROOT_DIR" CORV_VERSION_LABEL="${TAG#v}" tools/build-appimage.sh
 
       # DMG: macdeployqt (Qt frameworks and QML modules into the bundle), an
       # ad-hoc signature (arm64 runs nothing unsigned), the bundle as "CORV GCS"
@@ -164,6 +167,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.dmg
+          files: |
+            dist/*.dmg
+            dist/*.AppImage
           fail_on_unmatched_files: false
           prerelease: ${{ contains(github.ref_name, '-') }}

@@ -11,8 +11,8 @@ Rectangle {
     signal clicked()
     HoverTip { text: tab.tip }
 
-    width: 22
-    height: col.implicitHeight + 22
+    width: 26
+    height: col.implicitHeight + 24
     color: mouse.containsMouse ? Theme.toggleBgHover : Theme.toggleBg
     border.color: open ? Theme.borderAccentMid : Theme.borderInput
     border.width: 1

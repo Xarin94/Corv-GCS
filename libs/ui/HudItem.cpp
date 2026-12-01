@@ -46,6 +46,8 @@ HudItem::HudItem(QQuickItem *parent) : QQuickItem(parent)
     m_instruments.push_back(new HudHeadingStrip(this, m_headingClip));
     m_instruments.push_back(new HudTapeDiamond(this, m_headingClip));
     m_instruments.push_back(new HudNavBug(this, this));
+    m_instruments.push_back(new HudSpeedBox(this, this));
+    m_instruments.push_back(new HudAltBox(this, this));
     m_instruments.push_back(new HudVario(this, this));
     m_instruments.push_back(new HudFma(this, this));
     m_messages = new HudMessages(this, this);
@@ -78,6 +80,20 @@ void HudItem::setSmoothing(double v)
     if (v == m_tau) return;
     m_tau = v;
     emit smoothingChanged();
+}
+
+void HudItem::setLeftInset(double v)
+{
+    if (v == m_leftInset) return;
+    m_leftInset = v;
+    emit leftInsetChanged();
+}
+
+void HudItem::setRightInset(double v)
+{
+    if (v == m_rightInset) return;
+    m_rightInset = v;
+    emit rightInsetChanged();
 }
 
 void HudItem::setMessagesLeft(double v)
@@ -163,6 +179,8 @@ void HudItem::frame(double nowMs)
     f.pose = m_smoother.update(PoseSmoother::fromState(s), nowMs, m_tau);
     f.W = width();
     f.H = height();
+    f.leftInset = m_leftInset;
+    f.rightInset = m_rightInset;
     f.pxPerDeg = 12;   // HUDRenderer.js settings.pixelPerDeg, whatever the window size
     f.pxPerRad = f.pxPerDeg * kRad;
     f.pitchLocked = m_pitchLocked;

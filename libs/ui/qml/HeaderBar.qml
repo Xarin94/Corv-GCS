@@ -234,9 +234,9 @@ Rectangle {
             }
         }
 
-        // Subtle FPS telemetry tag
+        // Subtle FPS telemetry tag (shown on FLIGHT DATA where the 3D viewport renders)
         Rectangle {
-            visible: !header.narrow
+            visible: header.currentTab === 0 && !header.narrow
             anchors.verticalCenter: parent.verticalCenter
             width: fpsText.implicitWidth + 14
             height: 24
@@ -255,7 +255,8 @@ Rectangle {
             }
         }
 
-        // Vision & Camera Controls Capsule
+        // Vision & Theme Controls Capsule: 3D/FPV viewport toggles appear only on FLIGHT DATA
+        // (Control-Display Integration: no hidden-target toggles on FLIGHT PLAN / SETUP / SYS CONFIG)
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             width: visionRow.implicitWidth + 8
@@ -271,6 +272,7 @@ Rectangle {
                 y: 4
                 spacing: 4
                 SquareButton {
+                    visible: header.currentTab === 0
                     objectName: "btnFpv"
                     icon: Icons.fpv
                     active: Fpv.active || Fpv.connecting
@@ -279,10 +281,10 @@ Rectangle {
                     tooltip: Fpv.tip
                     onClicked: Fpv.click()
                 }
-                SquareButton { icon: Icons.satellite; active: header.satellite; tooltip: "Satellite imagery (M) — off: schematic isoline view"; onClicked: header.toggleSatellite() }
-                SquareButton { label: header.firstPerson ? "1P" : "3P"; active: !header.firstPerson; tooltip: "Toggle 1st/3rd person camera"; onClicked: header.toggleCamera() }
-                SquareButton { icon: Icons.tilt; active: header.horizonLock; tooltip: "Horizon-lock view — pitch always level (T)"; onClicked: header.toggleHorizonLock() }
-                SquareButton { icon: Icons.trajectory; active: header.trajectory; tooltip: "Predicted trajectory corridor (P)"; onClicked: header.toggleTrajectory() }
+                SquareButton { visible: header.currentTab === 0; icon: Icons.satellite; active: header.satellite; tooltip: "Satellite imagery (M) — off: schematic isoline view"; onClicked: header.toggleSatellite() }
+                SquareButton { visible: header.currentTab === 0; label: header.firstPerson ? "1P" : "3P"; active: !header.firstPerson; tooltip: "Toggle 1st/3rd person camera (C)"; onClicked: header.toggleCamera() }
+                SquareButton { visible: header.currentTab === 0; icon: Icons.tilt; active: header.horizonLock; tooltip: "Horizon-lock view — pitch always level (T)"; onClicked: header.toggleHorizonLock() }
+                SquareButton { visible: header.currentTab === 0; icon: Icons.trajectory; active: header.trajectory; tooltip: "Predicted trajectory corridor (P)"; onClicked: header.toggleTrajectory() }
                 SquareButton { icon: Icons.theme; active: Theme.light; tooltip: Theme.light ? "Switch to Black (Dark) mode" : "Switch to White (Light) mode"; onClicked: header.toggleTheme() }
             }
         }

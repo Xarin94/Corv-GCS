@@ -1,6 +1,7 @@
 // FLIGHT DATA screen — full-bleed 3D / FPV view with the HUD, the alert (CAS) column on its left
 // and the 2D map PiP bottom-left; the right TELEMETRY column groups every live value by
-// function in glass cards over the scene (FLIGHT · NAVIGATION · PROPULSION · TRAFFIC · CELLULAR LINK);
+// function in glass cards over the scene (FLIGHT · NAVIGATION · TRAFFIC · CELLULAR LINK); the rotor
+// load floats right of the mini-map, with no card and no title;
 // vehicle health (battery included) and commands are in the bottom bar (CommandBar). Left edge: the EKF STATUS · FFT · GCS OPTIONS drawers.
 import QtQuick
 import QtQuick.Controls.Basic
@@ -63,11 +64,17 @@ Item {
     Shortcut { sequence: "C"; enabled: view.visible; onActivated: scene.thirdPerson = !scene.thirdPerson }
 
     function cell(i) {
-        const c = SysConfig.hudCells[i]
-        if (!c) return { label: "", value: "---", unit: "", color: "" }
-        const m = c.multiplier || 1
+        const raw = SysConfig.hudCells[i]
+        if (!raw) return { label: "", value: "---", unit: "", color: "" }
+        // Automatic switch for ArduRover & ArduSub: Airspeed/TAS is replaced by Ground Speed
+        const swapAsToGs = Vehicle.groundSpeedOnly && raw.field === "as"
+        const gsCell = swapAsToGs && SysConfig.hudCells[1] && SysConfig.hudCells[1].field === "gs" ? SysConfig.hudCells[1] : null
+        const field = swapAsToGs ? "gs" : raw.field
+        const label = swapAsToGs ? (gsCell ? gsCell.label : "Ground Spd") : raw.label
+        const m = (gsCell ? gsCell.multiplier : raw.multiplier) || 1
+        const unit = swapAsToGs ? (gsCell ? gsCell.unit : (raw.unit || "m/s")) : raw.unit
         let v = "---", col = ""
-        switch (c.field) {
+        switch (field) {
         case "as": v = (Vehicle.airspeed * m).toFixed(1); break
         case "gs": v = (Vehicle.groundspeed * m).toFixed(1); break
         case "vs": v = (Vehicle.climb * m).toFixed(1); break
@@ -107,7 +114,7 @@ Item {
         case "rtkBaseline": v = (Vehicle.rtkBaseline * m).toFixed(0); break
         case "rtkAccuracy": v = (Vehicle.rtkAccuracy * m).toFixed(0); break
         }
-        return { label: c.label, value: v, unit: c.unit, color: col }
+        return { label: label, value: v, unit: unit, color: col }
     }
 
     component TfcRow: Item {
@@ -377,39 +384,55 @@ Item {
             }
         }
 
-        // PiP label chip
+        // PiP label chip (with explicit vector swap affordance icon)
         Rectangle {
             x: miniFrame.x + 8
             y: miniFrame.y + 8
             z: 8
-            width: pipLbl.implicitWidth + 12
-            height: 18
+            width: pipRow.implicitWidth + 12
+            height: 20
             radius: Theme.radiusXs
             color: Theme.glassHudStrong
             border.color: Theme.borderGlass
             border.width: 1
-            Text {
-                id: pipLbl
+            Row {
+                id: pipRow
                 anchors.centerIn: parent
-                text: view.swapped ? "3D VIEW" : "2D MAP"
-                color: Theme.textMutedBright
-                font.family: Theme.fontUi
-                font.pixelSize: 9
-                font.weight: Font.Bold
-                font.letterSpacing: 1
+                spacing: 5
+                SvgIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 10; height: 10
+                    viewBox: 16
+                    parts: [{ d: "M10 2h4v4M14 2L9.5 6.5M6 14H2v-4M2 14l4.5-4.5", stroke: 1.7, cap: "round", join: "round" }]
+                    color: Theme.textMuted
+                }
+                Text {
+                    id: pipLbl
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: view.swapped ? "3D VIEW" : "2D MAP"
+                    color: Theme.textMutedBright
+                    font.family: Theme.fontUi
+                    font.pixelSize: 9
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1
+                }
             }
         }
 
-        // Map zoom capsule
+        // Map zoom capsule (always visible at calm opacity so Windows touch tablets without hover can zoom)
+        // Note: uses `btnSize` (not `side`, which would be shadowed by `GcsSidebar { id: side }`)
         Column {
             id: mapZoom
             objectName: "mapZoom"
-            readonly property real side: view.swapped ? 34 : 24
-            visible: view.swapped || mapHover.hovered
-            x: view.swapped ? miniFrame.x + miniFrame.width + 10 : miniFrame.x + miniFrame.width - side - 8
+            readonly property real btnSize: view.swapped ? 34 : 28
+            visible: true
+            opacity: view.swapped || mapHover.hovered || mzStripHover.hovered ? 1.0 : 0.74
+            Behavior on opacity { NumberAnimation { duration: 140 } }
+            x: view.swapped ? miniFrame.x + miniFrame.width + 10 : miniFrame.x + miniFrame.width - mapZoom.btnSize - 8
             y: view.swapped ? miniFrame.y + miniFrame.height - height : miniFrame.y + 8
             z: 8
-            spacing: 3
+            spacing: 4
+            HoverHandler { id: mzStripHover }
             Repeater {
                 model: ["+", "−", "◎"]
                 delegate: Rectangle {
@@ -418,8 +441,8 @@ Item {
                     required property int index
                     readonly property bool usable: index < 2 || !miniMap.follow
                     visible: index < 2 || view.swapped
-                    width: mapZoom.side
-                    height: mapZoom.side
+                    width: mapZoom.btnSize
+                    height: mapZoom.btnSize
                     radius: Theme.radiusSm
                     opacity: usable ? 1 : 0.38
                     color: mzHover.hovered && usable ? Theme.toggleBgHover : Theme.toggleBg
@@ -430,7 +453,7 @@ Item {
                         text: mz.modelData
                         color: Theme.textMain
                         font.family: Theme.fontUi
-                        font.pixelSize: Math.round(mapZoom.side * 0.52)
+                        font.pixelSize: Math.round(mapZoom.btnSize * 0.52)
                         font.weight: Font.DemiBold
                     }
                     HoverHandler { id: mzHover; cursorShape: Qt.PointingHandCursor }
@@ -469,7 +492,7 @@ Item {
             id: rotorFloat
             objectName: "rotorFloat"
             visible: rotor.shown
-            x: miniFrame.x + miniFrame.width + Theme.gutter + (view.swapped ? mapZoom.side + 10 : 0)
+            x: miniFrame.x + miniFrame.width + Theme.gutter + (view.swapped ? mapZoom.btnSize + 10 : 0)
             y: miniFrame.y + miniFrame.height - height
             z: 7
             spacing: 18
@@ -498,14 +521,16 @@ Item {
             }
         }
 
-        // High-visibility Green HUD
+        // High-visibility Basic-T HUD (inset-aware so side readouts & VSI clear CAS and the telemetry column)
         HudItem {
             id: hud
             anchors.fill: parent
             z: 1
             visible: !scene.thirdPerson || Fpv.mode === 1
+            leftInset: Math.max(38, view.leftDrawerW + Theme.gutter)
+            rightInset: rail.width + 20
             messagesLeft: miniFrame.x
-            messagesBottom: miniFrame.height + Theme.gutter + 24
+            messagesBottom: miniFrame.height + Theme.gutter + 20
             smoothing: SysConfig.smoothingTau
             lightScene: scene.schematic && scene.lightTheme
             readonly property real lookAngle: Math.acos(Math.max(-1, Math.min(1, Math.cos(scene.lookYaw) * Math.cos(scene.lookPitch))))
@@ -513,27 +538,67 @@ Item {
             transform: Matrix4x4 { matrix: view.hudLookMatrix(scene.lookYaw, scene.lookPitch, hud.width, hud.height, hud.fovDeg) }
         }
 
-        // Clean CAS alert overlays
-        Item {
-            id: ui
-            anchors.fill: parent
-            z: 2
+        // Top-left Crew Alerting System (CAS / WCA) stack, bounded cleanly above the mini-map
+        Flickable {
+            id: casScroll
+            z: 4
+            x: Math.max(38, view.leftDrawerW + Theme.gutter)
+            y: Theme.gutter
+            width: Theme.annunW
+            height: Math.min(casCol.implicitHeight, Math.max(96, miniFrame.y - Theme.gutter * 2 - 8))
+            contentWidth: width
+            contentHeight: casCol.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+            Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
-            // Top left: the annunciators, then the zone flags, clear of the edge tabs; they move
-            // right with the map when a left drawer opens
-            AnnunciatorColumn {
-                id: annunCol
-                x: Math.max(34, view.leftDrawerW + Theme.gutter)
-                y: Theme.gutter
-                width: Theme.annunW
-                height: implicitHeight
-                Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+            Column {
+                id: casCol
+                width: parent.width
+                spacing: 6
+                AnnunciatorColumn {
+                    id: annunCol
+                    width: Theme.annunW
+                    height: implicitHeight
+                }
+                ZoneAnnunciators {
+                    width: Theme.annunW
+                }
             }
+        }
 
-            ZoneAnnunciators {
-                x: annunCol.x
-                y: annunCol.y + annunCol.height + (annunCol.height > 0 ? 8 : 0)
-                width: Theme.annunW
+        // Center-top transient notifications: placed cleanly below HudFma (y = 88..132) so they never
+        // collide with Heading Tape, FMA mode/waypoint readout, or each other.
+        readonly property real bannerBaseY: hud.visible ? 138 : 20
+
+        ModeBanner {
+            id: modeBanner
+            z: 8
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: flight.bannerBaseY
+        }
+
+        // FPV stream status pill
+        Rectangle {
+            id: fpvPill
+            z: 9
+            objectName: "fpvStatus"
+            visible: Fpv.status.length > 0
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: flight.bannerBaseY + (modeBanner.visible ? 42 : 0)
+            width: fpvText.implicitWidth + 32
+            height: 32
+            radius: Theme.radiusPill
+            color: Theme.glassHudStrong
+            border.color: Fpv.statusError ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.55) : Theme.borderAccentMid
+            border.width: 1
+            Text {
+                id: fpvText
+                anchors.centerIn: parent
+                text: Theme.tr(Fpv.status)
+                color: Fpv.statusError ? Theme.statusRed : Theme.textMain
+                font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; font.letterSpacing: 0.9
             }
         }
 
@@ -544,7 +609,7 @@ Item {
             readonly property var a: GeoZones.armAlert
             visible: !!a.title
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 124
+            y: flight.bannerBaseY + (modeBanner.visible ? 42 : 0) + (fpvPill.visible ? 40 : 0)
             width: Math.max(zaTitle.implicitWidth, zaDetail.implicitWidth) + 40
             height: zaCol.implicitHeight + 18
             radius: Theme.radiusMd
@@ -574,14 +639,15 @@ Item {
             HoverTip { text: "Click to close" }
         }
 
-        // LiDAR and ROS live strips
+        // LiDAR and ROS live strips (lifted cleanly above ReplayTimeline when a log is open)
+        readonly property real stripLift: Replay.loaded ? 56 : 0
         SensorStrip {
             id: lidarStrip
             z: 8
             visible: Lidar.enabled
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 14
+            anchors.bottomMargin: 14 + flight.stripLift
             title: "LIDAR"
             state: Lidar.stripState
             label: Lidar.stripLabel
@@ -594,7 +660,7 @@ Item {
             visible: Ros.enabled
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: lidarStrip.visible ? 54 : 14
+            anchors.bottomMargin: (lidarStrip.visible ? 54 : 14) + flight.stripLift
             title: "ROS"
             state: Ros.stripState
             label: Ros.stripLabel
@@ -631,41 +697,14 @@ Item {
                 font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; font.letterSpacing: 1.8
             }
         }
-
-        // FPV stream status pill
-        Rectangle {
-            z: 9
-            objectName: "fpvStatus"
-            visible: Fpv.status.length > 0
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 84
-            width: fpvText.implicitWidth + 32
-            height: 32
-            radius: Theme.radiusPill
-            color: Theme.glassHudStrong
-            border.color: Fpv.statusError ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.55) : Theme.borderAccentMid
-            border.width: 1
-            Text {
-                id: fpvText
-                anchors.centerIn: parent
-                text: Theme.tr(Fpv.status)
-                color: Fpv.statusError ? Theme.statusRed : Theme.textMain
-                font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; font.letterSpacing: 0.9
-            }
-        }
-
-        ModeBanner {
-            z: 8
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 84
-        }
     }
 
-    // ── Right TELEMETRY column: smoked-glass cards floating over the 3D scene (no solid rail), as
-    // a pilot scans them: FLIGHT (aviate: the two main fields one over the other, the other four in
-    // a 2x2 grid) · NAVIGATION (navigate: the mission's progress, the waypoint, home, the target) ·
-    // TRAFFIC · CELLULAR LINK. The rotor load floats right of the mini-map; vehicle health (battery
-    // included) and commands are in the bottom bar. ──
+    // ── Right TELEMETRY column: functional smoked-glass subsystem cards (NASA OpenMCT / Airbus EIS):
+    //   1. FLIGHT      — Aviation 2-column Speed/Load (left) | Altitude/Clearance (right) matrix + Wind
+    //   2. NAVIGATION  — Mission progress, active waypoint, cross-track, home, target, coordinates
+    //   3. TRAFFIC     — Nearest ADS-B contacts
+    //   4. CELLULAR    — Serving LTE cell & RF link telemetry
+    // The rotor load floats right of the mini-map, with no card and no title.
     Item {
         id: rail
         objectName: "telemetryRail"
@@ -675,7 +714,7 @@ Item {
         height: view.height - 20
         z: 12
 
-        // Every card open would not fit: TRAFFIC and CELLULAR LINK fold to their titles
+        // Progressive disclosure: FLIGHT and NAVIGATION stay open; secondary cards fold to their headers when short
         readonly property real fullNeed: 8 + [flightSec, navSec, trafficSec, cellSec]
             .reduce((sum, c) => sum + (c.visible ? c.fullHeight + 8 : 0), 0)
         readonly property bool tight: fullNeed > height
@@ -704,49 +743,78 @@ Item {
                 width: rail.width
                 spacing: 8
 
-                // ── FLIGHT: speeds, altitudes, load, wind (attitude too when the HUD is hidden) ──
+                // ── FLIGHT: Basic-T 2-column matrix (Left: Speed/Load [0,1,2] · Right: Altitude/AGL [3,4,5]) ──
+                // For ArduRover & ArduSub (`Vehicle.groundSpeedOnly`), Cell 0 automatically switches from
+                // Airspeed/TAS to Ground Speed, and a duplicate Ground Speed in Cell 1 collapses cleanly.
                 RailSection {
                     id: flightSec
                     objectName: "railFlight"
                     title: "FLIGHT"
+                    readonly property bool singleGsMode: Vehicle.groundSpeedOnly
+                        && SysConfig.hudCells.length >= 2
+                        && SysConfig.hudCells[0].field === "as"
+                        && SysConfig.hudCells[1].field === "gs"
 
-                    // The two main fields, one over the other: SYS CONFIG → HUD DATA FIELDS 1 and 4
-                    // (airspeed, altitude by default)
-                    Column {
+                    Row {
+                        id: flightCols
                         width: parent.width
                         spacing: 6
-                        Repeater {
-                            model: [0, 3]
-                            delegate: DataCell {
-                                required property int modelData
-                                readonly property var c: view.cell(modelData)
+                        readonly property real cw: (width - 6) / 2
+
+                        // Left column: Speed & Load ([0, 1, 2], or [0=GS, 2] on ArduRover / ArduSub)
+                        Column {
+                            width: flightCols.cw
+                            spacing: 6
+                            DataCell {
+                                readonly property var c: view.cell(0)
                                 width: parent.width
+                                height: flightSec.singleGsMode ? Math.max(implicitHeight, rightFlightCol.implicitHeight - cellLeftBottom.implicitHeight - 6) : implicitHeight
                                 primary: true
                                 label: c.label
                                 value: c.value
                                 unit: c.unit
                                 valueColor: c.color.length ? c.color : Theme.hudText
                             }
-                        }
-                    }
-
-                    // Fields 2, 5, 3, 6 (ground speed, terrain altitude, G load, LiDAR by default)
-                    Grid {
-                        width: parent.width
-                        columns: 2
-                        spacing: 6
-                        readonly property real cw: (width - 6) / 2
-                        Repeater {
-                            model: [1, 4, 2, 5]
-                            delegate: DataCell {
-                                required property int modelData
-                                readonly property var c: view.cell(modelData)
-                                width: parent.cw
+                            DataCell {
+                                visible: !flightSec.singleGsMode
+                                readonly property var c: view.cell(1)
+                                width: parent.width
                                 compact: true
                                 label: c.label
                                 value: c.value
                                 unit: c.unit
                                 valueColor: c.color.length ? c.color : Theme.hudTextSub
+                            }
+                            DataCell {
+                                id: cellLeftBottom
+                                readonly property var c: view.cell(2)
+                                width: parent.width
+                                compact: true
+                                label: c.label
+                                value: c.value
+                                unit: c.unit
+                                valueColor: c.color.length ? c.color : Theme.hudTextSub
+                            }
+                        }
+
+                        // Right column: Altitude & Clearance ([3, 4, 5])
+                        Column {
+                            id: rightFlightCol
+                            width: flightCols.cw
+                            spacing: 6
+                            Repeater {
+                                model: [3, 4, 5]
+                                delegate: DataCell {
+                                    required property int modelData
+                                    readonly property var c: view.cell(modelData)
+                                    width: rightFlightCol.width
+                                    primary: modelData === 3
+                                    compact: modelData !== 3
+                                    label: c.label
+                                    value: c.value
+                                    unit: c.unit
+                                    valueColor: c.color.length ? c.color : (modelData === 3 ? Theme.hudText : Theme.hudTextSub)
+                                }
                             }
                         }
                     }
@@ -885,15 +953,44 @@ Item {
 
                     Rectangle { width: parent.width; height: 1; color: Theme.borderSection }
 
+                    // Compact side-by-side LAT · LON in GPS mode; 3-axis velocity rows in relative mode
+                    Row {
+                        visible: !Vehicle.relativeMode
+                        width: parent.width
+                        spacing: 8
+                        Repeater {
+                            model: [["LAT", Vehicle.lat.toFixed(6)], ["LON", Vehicle.lon.toFixed(6)]]
+                            delegate: Row {
+                                required property var modelData
+                                required property int index
+                                width: (parent.width - 8) / 2
+                                spacing: 5
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: parent.modelData[0]
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontUi; font.pixelSize: 9; font.weight: Font.Bold; font.letterSpacing: 0.7
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 26
+                                    horizontalAlignment: Text.AlignRight
+                                    elide: Text.ElideRight
+                                    text: parent.modelData[1]
+                                    color: Theme.textMain
+                                    font.family: Theme.fontData; font.pixelSize: 11; font.weight: Font.Medium; font.features: { "tnum": 1 }
+                                }
+                            }
+                        }
+                    }
+
                     Repeater {
-                        model: Vehicle.relativeMode
-                               ? [["VN · NORTH", Vehicle.vn], ["VE · EAST", Vehicle.ve], ["VD · DOWN", Vehicle.vd]]
-                               : [["LATITUDE", Vehicle.lat.toFixed(6)], ["LONGITUDE", Vehicle.lon.toFixed(6)]]
+                        model: Vehicle.relativeMode ? [["VN · NORTH", Vehicle.vn], ["VE · EAST", Vehicle.ve], ["VD · DOWN", Vehicle.vd]] : []
                         delegate: RailRow {
                             required property var modelData
                             label: modelData[0]
-                            value: Vehicle.relativeMode ? (modelData[1] >= 0 ? "+" : "−") + Math.abs(modelData[1]).toFixed(2) : modelData[1]
-                            unit: Vehicle.relativeMode ? "m/s" : ""
+                            value: (modelData[1] >= 0 ? "+" : "−") + Math.abs(modelData[1]).toFixed(2)
+                            unit: "m/s"
                         }
                     }
                 }

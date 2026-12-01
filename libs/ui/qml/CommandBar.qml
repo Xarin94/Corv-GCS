@@ -1,10 +1,10 @@
-// Bottom VEHICLE STATE & COMMAND bar (solid, full width), read left to right as the operator's checklist:
-// 1. FLIGHT STATE: armed / disarmed and the flight timer
-// 2. SYSTEM HEALTH: LINK · GNSS · BATT · EKF chips, neutral when nominal, amber / red only when not
-// 3. COMMANDS: flight mode selector and the quick mode actions (TAKEOFF and LAND slide to confirm)
-// 4. MISSION SPEED: the DO_CHANGE_SPEED setter
-// 5. SAFETY: pre-arm readiness beside ARM / DISARM, isolated at the far right
-// Telemetry (speeds, altitudes, navigation, power, traffic) lives in the right rail of FLIGHT DATA.
+// Bottom I/O VEHICLE STATE & COMMAND console (NASA-STD-3001 / STANAG 4586 / MIL-STD-1472H):
+// Strict left-to-right Input/Output partitioning:
+//   OUTPUTS (Left):  1. FLIGHT STATE (ARMED/DISARMED + mission clock)
+//                    2. SYSTEM HEALTH (LINK · GNSS · BATT · EKF — dark-cockpit neutral, click-to-drill-down)
+//   INPUTS  (Right): 3. GUIDANCE & RECOVERY (mode selector + spatially fixed TAKEOFF/AUTO/HOLD | RTL/LAND)
+//                    4. SPEED COMMAND (DO_CHANGE_SPEED)
+//                    5. PROPULSION SAFETY INTERLOCK (PRE-ARM + isolated ARM / DISARM)
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
@@ -15,9 +15,14 @@ Rectangle {
     height: Theme.cmdBarH
     color: Theme.bgBar
     signal armRequested()
+    signal linkRequested()
+    signal gnssRequested()
+    signal battRequested()
     signal ekfRequested()
     /// TAKEOFF / LAND: the slide-to-confirm panel (Main) sends them; RTL and the modes go at once
     signal confirmRequested(string action)
+    /// Horizontal centre of the guidance/recovery command cluster, for anchoring ConfirmSlider directly above it
+    readonly property real commandCenterX: mainRow.x + cmdGroup.x + cmdGroup.width / 2
 
     readonly property bool linked: Vehicle.connected
     readonly property bool hasState: linked || Replay.loaded
@@ -26,8 +31,8 @@ Rectangle {
     readonly property bool hasGps: hasState && !(lte && Vehicle.gpsReceiver === 0)
     readonly property bool compact: width < 1500     // chip details shortened, field labels hidden
     readonly property bool tight: width < 1360       // chip details, pre-arm text and the type's quick mode hidden
-    // Airborne (as the ARM dialog judges it): TAKEOFF is offered only on the ground
-    readonly property bool airborne: hasState && Vehicle.armed
+    // Airborne (as the ARM dialog judges it): TAKEOFF is offered only on aircraft on the ground
+    readonly property bool airborne: hasState && Vehicle.armed && !Vehicle.groundSpeedOnly
         && ((Vehicle.homeSet && Vehicle.altRel > 2) || Vehicle.groundspeed > 1.5 || Vehicle.airspeed > 1.5)
 
     property bool flash: true
@@ -146,6 +151,7 @@ Rectangle {
     }
 
     RowLayout {
+        id: mainRow
         anchors.fill: parent
         anchors.topMargin: 1
         anchors.leftMargin: 12
@@ -222,7 +228,9 @@ Rectangle {
                 detail: hb ? Vehicle.linkType + " " + (Vehicle.linkKbps >= 100 ? Math.round(Vehicle.linkKbps) : Vehicle.linkKbps.toFixed(1)) + " kbps" : ""
                 shortDetail: hb ? Vehicle.linkType : ""
                 level: !bar.linked ? -1 : !hb ? 2 : bars >= 0 && bars <= 1 ? 2 : bars === 2 ? 1 : 0
-                tip: "Telemetry link: signal (RSSI / remote RSSI, or link quality), link type and data rate"
+                clickable: true
+                tip: "Telemetry link: signal, link type and data rate. Click to open connection settings"
+                onClicked: bar.linkRequested()
                 SignalBars { bars: linkChip.bars; tone: linkChip.glyphTone }
             }
 
@@ -237,7 +245,9 @@ Rectangle {
                 level: !bar.hasState || (bar.lte && Vehicle.gpsReceiver === 0) ? -1
                      : !fresh || Vehicle.gpsFix < 3 ? 2
                      : Vehicle.gpsHdop > 2 ? 1 : 0
-                tip: "Satellite positioning: fix type, satellites in use and HDOP (above 2.0 is a caution)"
+                clickable: true
+                tip: "Satellite positioning: fix type, satellites and HDOP. Click for RTK / GPS settings"
+                onClicked: bar.gnssRequested()
                 SvgIcon { width: 16; height: 16; parts: Icons.gps; color: gnssChip.glyphTone }
             }
 
@@ -253,9 +263,11 @@ Rectangle {
                       : (BatteryState.pct >= 0 ? volts : "") + (Vehicle.batteryCurrent > 0 ? (BatteryState.pct >= 0 && volts ? " · " : "") + Vehicle.batteryCurrent.toFixed(1) + " A" : "")
                 shortDetail: bar.hasState && BatteryState.pct >= 0 ? volts : ""
                 level: !bar.hasState || !BatteryState.known ? -1 : BatteryState.level
-                tip: qsTr("Battery: charge, pack voltage and current%1. WARN %2 · CRIT %3 (GCS OPTIONS → BATTERY THRESHOLDS)")
+                clickable: true
+                tip: qsTr("Battery: charge, pack voltage and current%1. WARN %2 · CRIT %3 — click for thresholds")
                          .arg(BatteryState.vCell > 0 ? " · " + BatteryState.vCell.toFixed(2) + " V/cell" : "")
                          .arg(BatteryState.thresholdText(SysConfig.batWarnV)).arg(BatteryState.thresholdText(SysConfig.batCritV))
+                onClicked: bar.battRequested()
                 // Mini pack gauge
                 Item {
                     width: 20; height: 11
@@ -296,16 +308,16 @@ Rectangle {
 
         Item { Layout.fillWidth: true; Layout.minimumWidth: 4 }
 
-        // ── 3. COMMANDS: flight mode selector and quick mode actions ──
-        // Right-anchored so RTL and LAND keep their place when TAKEOFF comes and goes.
+        // ── 3. GUIDANCE & RECOVERY COMMANDS: spatially fixed slots + active mode illumination ──
         Row {
+            id: cmdGroup
             Layout.alignment: Qt.AlignVCenter
             spacing: bar.tight ? 4 : 6
 
             DarkCombo {
                 id: modeBox
                 objectName: "cmdMode"
-                width: bar.tight ? 104 : bar.compact ? 116 : 136
+                width: bar.tight ? 104 : bar.compact ? 116 : 134
                 height: 36
                 enabled: bar.canCommand
                 HoverTip { text: "Flight mode" }
@@ -351,13 +363,16 @@ Rectangle {
                 }
             }
 
+            // TAKEOFF keeps its fixed spatial slot while airborne (dimmed rather than removed)
+            // so adjacent flight controls never jump position mid-liftoff (NASA-STD-3001 spatial consistency)
             CmdButton {
                 objectName: "cmdTakeoff"
-                visible: !bar.airborne
+                visible: !bar.tight || !bar.airborne
                 implicitHeight: 36
-                enabled: bar.canCommand
+                enabled: bar.canCommand && !bar.airborne
+                activeMode: bar.hasState && (Vehicle.flightMode === "TAKEOFF" || Vehicle.flightMode === "QTAKEOFF")
                 text: "TAKEOFF"
-                tooltip: "Takeoff: slide to confirm"
+                tooltip: bar.airborne ? "Takeoff (available on the ground only)" : "Takeoff: slide to confirm"
                 onClicked: bar.confirmRequested("takeoff")
             }
             CmdButton {
@@ -365,6 +380,7 @@ Rectangle {
                 enabled: bar.canCommand
                 text: "AUTO"
                 accent: Theme.accentGreen
+                activeMode: bar.hasState && Vehicle.flightMode === "AUTO"
                 tooltip: "Start AUTO mission"
                 onClicked: Gcs.setMode("AUTO")
             }
@@ -374,6 +390,7 @@ Rectangle {
                 implicitHeight: 36
                 text: "FBWA"
                 accent: Theme.accentBlue
+                activeMode: bar.hasState && Vehicle.flightMode === "FBWA"
                 tooltip: "Fly By Wire A"
                 onClicked: Gcs.setMode("FBWA")
             }
@@ -383,22 +400,35 @@ Rectangle {
                 implicitHeight: 36
                 text: "POSHOLD"
                 accent: Theme.accentBlue
+                activeMode: bar.hasState && (Vehicle.flightMode === "POSHOLD" || Vehicle.flightMode === "LOITER")
                 tooltip: "Position Hold"
                 onClicked: Gcs.setMode("POSHOLD")
             }
+
+            // Subtle functional clearance separating normal guidance from contingency recovery (RTL · LAND)
+            Rectangle {
+                visible: !bar.tight
+                anchors.verticalCenter: parent.verticalCenter
+                width: 1
+                height: 20
+                color: Theme.borderSubtle
+            }
+
             CmdButton {
                 implicitHeight: 36
                 enabled: bar.canCommand
                 text: "RTL"
                 accent: Theme.accentOrange
-                tooltip: "Return to Launch"
+                activeMode: bar.hasState && ["RTL", "SMART_RTL", "QRTL", "AUTO_RTL"].indexOf(Vehicle.flightMode) >= 0
+                tooltip: "Return to Launch (immediate)"
                 onClicked: Gcs.returnToLaunch()
             }
             CmdButton {
                 implicitHeight: 36
                 enabled: bar.canCommand
                 text: "LAND"
-                accent: Theme.statusRed
+                accent: Theme.accentOrange
+                activeMode: bar.hasState && ["LAND", "QLAND", "SURFACE"].indexOf(Vehicle.flightMode) >= 0
                 tooltip: "Land: slide to confirm"
                 onClicked: bar.confirmRequested("land")
             }

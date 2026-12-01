@@ -89,6 +89,7 @@ public:
 protected:
     void draw(QPainter *p) override;
     double m_pxPerDeg = 12;
+    double m_horizonHalf = 200;
 };
 
 class HudSkyPointer : public HudInstrument
@@ -201,6 +202,32 @@ public:
 
 protected:
     void draw(QPainter *p) override;
+};
+
+/// MIL-STD-1787B / NASA Basic-T left speed reference box (IAS when available, else GS)
+class HudSpeedBox : public HudInstrument
+{
+    Q_OBJECT
+public:
+    using HudInstrument::HudInstrument;
+    void sync(const HudFrame &f) override;
+
+protected:
+    void draw(QPainter *p) override;
+    QString m_tag, m_main, m_sub;
+};
+
+/// MIL-STD-1787B / NASA Basic-T right altitude reference box (MSL + AGL/RALT sub-readout)
+class HudAltBox : public HudInstrument
+{
+    Q_OBJECT
+public:
+    using HudInstrument::HudInstrument;
+    void sync(const HudFrame &f) override;
+
+protected:
+    void draw(QPainter *p) override;
+    QString m_main, m_sub;
 };
 
 class HudVario : public HudInstrument

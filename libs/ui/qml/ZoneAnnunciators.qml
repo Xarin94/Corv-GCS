@@ -1,4 +1,5 @@
-// UAS geographical zone CAS pills, under the annunciators at the top left.
+// UAS geographical zone CAS pills, stacked seamlessly under the primary WCA annunciators
+// with identical left-edge severity bar and MIL-STD-1472H warning/caution pulse behaviour.
 import QtQuick
 import QtQuick.Controls.Basic
 import Corv.Ui
@@ -17,53 +18,68 @@ Column {
             readonly property var parts: Annunciators.glyph(modelData.icon)
 
             width: Theme.annunW
-            height: Math.max(46, textCol.implicitHeight + 16)
+            height: Math.max(42, textCol.implicitHeight + 14)
             radius: Theme.radiusSm
             color: am.containsMouse ? Theme.glassPanel : Theme.glassHudStrong
             border.width: 1
             border.color: Qt.rgba(tone.r, tone.g, tone.b, pulse)
 
-            property real pulse: 0.55
+            property real pulse: 0.68
             SequentialAnimation on pulse {
-                loops: Animation.Infinite
+                loops: a.warning ? Animation.Infinite : 3
                 running: true
-                NumberAnimation { from: 0.85; to: 0.25; duration: a.warning ? 420 : 750; easing.type: Easing.InOutSine }
-                NumberAnimation { from: 0.25; to: 0.85; duration: a.warning ? 420 : 750; easing.type: Easing.InOutSine }
+                NumberAnimation { from: 0.90; to: 0.25; duration: a.warning ? 420 : 620; easing.type: Easing.InOutSine }
+                NumberAnimation { from: 0.25; to: a.warning ? 0.90 : 0.68; duration: a.warning ? 420 : 620; easing.type: Easing.InOutSine }
             }
 
+            // Left severity accent bar (aligned with AnnunciatorColumn)
             Rectangle {
-                x: parent.width - width; y: 4
-                width: 3
-                height: parent.height - 8
-                radius: 1.5
+                x: 0; y: 5
+                width: 4
+                height: parent.height - 10
+                radius: 2
                 color: a.tone
-                opacity: 0.45 + 0.55 * a.pulse
+                opacity: a.warning ? (0.45 + 0.55 * a.pulse) : 0.92
             }
 
             SvgIcon {
-                x: 13
+                x: 12
                 anchors.verticalCenter: parent.verticalCenter
-                width: 24
-                height: 24
+                width: 22
+                height: 22
                 color: a.tone
                 parts: a.parts
             }
 
             Column {
                 id: textCol
-                x: 46
+                x: 42
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 56
+                width: parent.width - 50
                 spacing: 1
-                Text {
+                Row {
                     width: parent.width
-                    elide: Text.ElideRight
-                    text: Theme.tr(a.modelData.label)
-                    color: a.tone
-                    font.family: Theme.fontUi
-                    font.pixelSize: 15
-                    font.weight: Font.Bold
-                    font.letterSpacing: 1.0
+                    spacing: 4
+                    Text {
+                        width: parent.width - zTag.implicitWidth - 6
+                        elide: Text.ElideRight
+                        text: Theme.tr(a.modelData.label)
+                        color: a.tone
+                        font.family: Theme.fontUi
+                        font.pixelSize: 14
+                        font.weight: Font.Bold
+                        font.letterSpacing: 0.9
+                    }
+                    Text {
+                        id: zTag
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: a.warning ? "ZONE" : "LIM"
+                        color: a.tone
+                        opacity: 0.72
+                        font.family: Theme.fontData
+                        font.pixelSize: 9
+                        font.weight: Font.Bold
+                    }
                 }
                 Text {
                     width: parent.width
@@ -72,7 +88,7 @@ Column {
                     text: Theme.tr(a.modelData.value)
                     color: Theme.textMain
                     font.family: Theme.fontData
-                    font.pixelSize: 12
+                    font.pixelSize: 11
                 }
             }
 

@@ -1,7 +1,7 @@
-// Telemetry cell of the FLIGHT card (right column): the label on top (full width, never
-// squeezed by the unit), the value below in tabular figures with its unit right after it;
-// primary cells (the two main fields, one over the other) are larger with a blue edge, compact
-// ones (the 2x2 grid of the other four) smaller. The figures grow with the cell's width.
+// Telemetry cell of the FLIGHT card (right column): Aviation Basic-T 2-column alignment
+// (Left column = Speed / Energy / Load; Right column = Altitude / Terrain Clearance).
+// Primary cells (top row: Airspeed | Altitude) are larger with a blue datum bar; secondary
+// cells below sit on the same 2-column grid so eye scan paths stay strictly vertical.
 import QtQuick
 
 Rectangle {
@@ -16,11 +16,11 @@ Rectangle {
     property bool topBorder: false
 
     // Windows shorter than 1080 px get slightly tighter cells, so the telemetry column fits
-    readonly property real dens: Math.max(0.75, Math.min(1, Theme.winH / 1080))
-    readonly property real padH: primary ? 12 : 10
-    readonly property real padV: Math.round((primary ? 9 : (compact ? 7 : 8)) * dens)
-    readonly property int valuePx: Math.round(dens * (primary ? Math.max(26, Math.min(40, width * 0.16))
-                                                             : Math.max(17, Math.min(compact ? 24 : 26, width * 0.145))))
+    readonly property real dens: Math.max(0.78, Math.min(1, Theme.winH / 1040))
+    readonly property real padH: primary ? 11 : 10
+    readonly property real padV: Math.round((primary ? 8 : (compact ? 6 : 7)) * dens)
+    readonly property int valuePx: Math.round(dens * (primary ? Math.max(22, Math.min(30, width * 0.195))
+                                                             : Math.max(17, Math.min(compact ? 21 : 24, width * 0.142))))
     implicitHeight: padV * 2 + lbl.implicitHeight + valRow.height + (primary ? 2 : 0)
 
     radius: Theme.radiusSm

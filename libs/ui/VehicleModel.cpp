@@ -56,6 +56,10 @@ QStringList VehicleModel::availableModes() const
 }
 
 QString VehicleModel::vehicleTypeName() const { return modes::vehicleTypeName(m_s->vehicleType); }
+bool VehicleModel::groundSpeedOnly() const
+{
+    return modes::isRoverType(m_s->vehicleType) || modes::isSubType(m_s->vehicleType);
+}
 double VehicleModel::rollDeg() const { return m_s->roll * kRad; }
 double VehicleModel::pitchDeg() const { return m_s->pitch * kRad; }
 

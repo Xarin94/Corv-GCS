@@ -44,6 +44,8 @@ struct HudFrame {
     Pose pose;
     QColor color;
     double W = 0, H = 0;           // HUD size
+    double leftInset = 18;         // Unobstructed flight corridor left margin (clears CAS / left drawers)
+    double rightInset = 20;        // Unobstructed flight corridor right margin (clears telemetry rail)
     double pxPerDeg = 12, pxPerRad = 12 * 57.29577951308232;
     bool pitchLocked = false;
     double pitchShift = 0;         // ladder shift reference (0 in horizon lock)
@@ -59,6 +61,9 @@ class HudItem : public QQuickItem
     Q_PROPERTY(double fovDeg READ fovDeg WRITE setFovDeg NOTIFY fovDegChanged)
     Q_PROPERTY(bool pitchLocked READ pitchLocked WRITE setPitchLocked NOTIFY pitchLockedChanged)
     Q_PROPERTY(double smoothing READ smoothing WRITE setSmoothing NOTIFY smoothingChanged)
+    /// Lateral insets of the unobstructed primary flight corridor (left drawers / CAS, right telemetry cards)
+    Q_PROPERTY(double leftInset READ leftInset WRITE setLeftInset NOTIFY leftInsetChanged)
+    Q_PROPERTY(double rightInset READ rightInset WRITE setRightInset NOTIFY rightInsetChanged)
     /// Where the message list stands: its left edge, and the height kept free under it at the bottom
     /// (the flight view keeps it over the mini-map, following the map when a left drawer opens)
     Q_PROPERTY(double messagesLeft READ messagesLeft WRITE setMessagesLeft NOTIFY messagesLeftChanged)
@@ -80,6 +85,10 @@ public:
     void setPitchLocked(bool v);
     double smoothing() const { return m_tau; }
     void setSmoothing(double v);
+    double leftInset() const { return m_leftInset; }
+    void setLeftInset(double v);
+    double rightInset() const { return m_rightInset; }
+    void setRightInset(double v);
     double messagesLeft() const { return m_messagesLeft; }
     void setMessagesLeft(double v);
     double messagesBottom() const { return m_messagesBottom; }
@@ -104,6 +113,8 @@ signals:
     void fovDegChanged();
     void pitchLockedChanged();
     void smoothingChanged();
+    void leftInsetChanged();
+    void rightInsetChanged();
     void messagesLeftChanged();
     void messagesBottomChanged();
     void lightSceneChanged();
@@ -123,6 +134,8 @@ private:
     double m_fovDeg = 60;
     bool m_pitchLocked = false;
     double m_tau = 0.075;
+    double m_leftInset = 18;
+    double m_rightInset = 20;
     double m_messagesLeft = 0;
     double m_messagesBottom = 60;
     bool m_lightScene = false;

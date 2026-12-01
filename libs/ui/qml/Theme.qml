@@ -28,12 +28,12 @@ QtObject {
     readonly property real chromeTop: 52          // Unified single-row top navigation & vision bar
     readonly property real cmdBarH: 58            // Solid full-width bottom vehicle status & command bar
     readonly property real leftRailW: 0
-    // The aircraft's data on the right: wide enough for the two main fields and the 2x2 grid
-    readonly property real rightRailW: clamp(250, 17.5 * vw, 336)
+    // Right telemetry column: sized for the 2-column aviation Speed | Altitude matrix and Propulsion card
+    readonly property real rightRailW: clamp(272, 18.2 * vw, 344)
     // The mini-map at rest (hover makes it larger still); touch screens have no hover, so this is the size they see
     readonly property real minimapW: clamp(280, 22.0 * vw, 460)
     readonly property real minimapH: clamp(194, 15.2 * vw, 318)
-    readonly property real annunW: clamp(170, 12.5 * vw, 240)
+    readonly property real annunW: clamp(178, 12.8 * vw, 244)
     readonly property real ekfBarW: clamp(308, 20.5 * vw, 410)
     readonly property real hairline: 1
 

@@ -41,6 +41,8 @@ class VehicleModel : public QObject
     Q_PROPERTY(QString modeClass READ modeClass NOTIFY updated)
     Q_PROPERTY(QStringList availableModes READ availableModes NOTIFY updated)
     Q_PROPERTY(QString vehicleTypeName READ vehicleTypeName NOTIFY updated)
+    /// ArduRover (ground rover, boat, sailboat) and ArduSub: only Ground Speed applies, never Airspeed / TAS
+    Q_PROPERTY(bool groundSpeedOnly READ groundSpeedOnly NOTIFY updated)
     Q_PROPERTY(int systemStatus READ systemStatus NOTIFY updated)
     // Attitude and position
     Q_PROPERTY(double rollDeg READ rollDeg NOTIFY updated)
@@ -137,6 +139,7 @@ public:
     QString modeClass() const;
     QStringList availableModes() const;
     QString vehicleTypeName() const;
+    bool groundSpeedOnly() const;
     int systemStatus() const { return m_s->systemStatus; }
     double rollDeg() const;
     double pitchDeg() const;

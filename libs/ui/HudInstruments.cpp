@@ -2,6 +2,8 @@
 
 #include "core/Clock.h"
 #include "core/Geo.h"
+#include "terrain/Hgt.h"
+#include "vehicle/FlightModes.h"
 
 #include <QElapsedTimer>
 #include <QFontMetricsF>
@@ -258,11 +260,13 @@ void HudLadder::sync(const HudFrame &f)
 {
     setTint(f.color);
     m_pxPerDeg = f.pxPerDeg;
+    const double rightClear = std::clamp((f.W - f.rightInset - f.W / 2) - 122.0, 144.0, 208.0);
+    m_horizonHalf = std::round(std::clamp(rightClear - 12.0, 132.0, 200.0));
     const double halfH = 90 * f.pxPerDeg + 40;
     resizeTo(480, 2 * halfH);
     // In the roll frame (origin on the HUD centre): the horizon sits pitchShift below it
     place(-240, -halfH + f.pitchShift * f.pxPerRad);
-    repaintIf(HudKey() << qint64(std::lround(f.pxPerDeg * 100)));
+    repaintIf(HudKey() << qint64(std::lround(f.pxPerDeg * 100)) << qint64(m_horizonHalf));
 }
 
 void HudLadder::draw(QPainter *p)
@@ -272,7 +276,7 @@ void HudLadder::draw(QPainter *p)
         p->save();
         p->translate(cx, cy);
         {   // Horizon line with wider uncluttered centre aperture
-            const double length = 400, space = 96, q = 9;
+            const double length = 2 * m_horizonHalf, space = 96, q = 9;
             QPainterPath path;
             path.moveTo(space / 2, 0); path.lineTo(length / 2 - q, 0); path.lineTo(length / 2, q);
             path.moveTo(-space / 2, 0); path.lineTo(-(length / 2 - q), 0); path.lineTo(-length / 2, q);
@@ -597,6 +601,131 @@ void HudNavBug::draw(QPainter *p)
     fillPolygon(p, kCyan, {{8, 2}, {2, 13}, {14, 13}});
 }
 
+// ── Basic-T Speed & Altitude reference boxes (MIL-STD-1787B / NASA PFD) ────
+
+namespace {
+double varioScaleX(const HudFrame &f)
+{
+    const double cx = f.W / 2;
+    return std::min(cx + 332.0, f.W - f.rightInset - 54.0);
+}
+double datumOffset(const HudFrame &f)
+{
+    // Full ±208 px clearance on wide displays, tightening smoothly to ±146 px on compact 1100 px tablets
+    return std::clamp((f.W - f.rightInset - f.W / 2) - 122.0, 144.0, 208.0);
+}
+} // namespace
+
+void HudSpeedBox::sync(const HudFrame &f)
+{
+    const VehicleState &s = *f.s;
+    setTint(f.color);
+    const double cx = std::round(f.W / 2), cy = std::round(f.H / 2);
+    constexpr double kBoxW = 86, kBoxH = 54;
+    const double rightEdge = cx - datumOffset(f);
+    const double x = std::max(f.leftInset, rightEdge - kBoxW);
+    setVisible(rightEdge - f.leftInset >= kBoxW - 6);
+
+    // ArduRover (rover/boat) and ArduSub have no aerodynamic airspeed/TAS: always display GS only
+    const bool gsOnly = modes::isRoverType(s.vehicleType) || modes::isSubType(s.vehicleType);
+    const bool hasAirspeed = !gsOnly && (modes::isPlaneType(s.vehicleType) || std::abs(s.as) >= 0.5);
+    const double spd = std::isfinite(hasAirspeed ? s.as : s.gs) ? std::max(0.0, hasAirspeed ? s.as : s.gs) : 0.0;
+    const double gs = std::isfinite(s.gs) ? std::max(0.0, s.gs) : 0.0;
+    m_tag = hasAirspeed ? u"IAS"_s : u"GS"_s;
+    m_main = QString::number(spd, 'f', 1);
+    m_sub = hasAirspeed ? u"GS %1"_s.arg(gs, 0, 'f', 1) : u"M/S"_s;
+
+    resizeTo(kBoxW + 8, kBoxH + 8);
+    place(x - 4, cy - kBoxH / 2 - 4);
+    repaintIf(HudKey() << m_tag << m_main << m_sub);
+}
+
+void HudSpeedBox::draw(QPainter *p)
+{
+    constexpr double w = 78, h = 30, x0 = 4, y0 = 15;
+    p->save();
+    p->setPen(Qt::NoPen);
+    p->setBrush(QColor(0, 0, 0, 115));
+    p->drawRoundedRect(QRectF(x0, y0, w, h), 3, 3);
+    p->restore();
+
+    withShadow(p, [&](const QColor &c, double lw) {
+        p->setPen(c);
+        p->setFont(hudFont(10));
+        textAt(p, x0 + w - 2, y0 - 3, m_tag, Qt::AlignRight, Qt::AlignBottom);
+        p->setPen(hudPen(c, lw));
+        p->setBrush(Qt::NoBrush);
+        p->drawRoundedRect(QRectF(x0, y0, w, h), 3, 3);
+        // Rightward datum pointer aimed at the horizon / pitch ladder
+        fillPolygon(p, c, {{x0 + w + 1, y0 + h / 2 - 4}, {x0 + w + 1, y0 + h / 2 + 4}, {x0 + w + 7, y0 + h / 2}});
+        p->setPen(c);
+        p->setFont(hudFont(16.5));
+        textAt(p, x0 + w - 7, y0 + h / 2, m_main, Qt::AlignRight, Qt::AlignVCenter);
+        QColor sub = c;
+        sub.setAlphaF(c.alphaF() * 0.85);
+        p->setPen(sub);
+        p->setFont(hudFont(10));
+        textAt(p, x0 + w - 2, y0 + h + 4, m_sub, Qt::AlignRight, Qt::AlignTop);
+    });
+}
+
+void HudAltBox::sync(const HudFrame &f)
+{
+    const VehicleState &s = *f.s;
+    setTint(f.color);
+    const double cx = std::round(f.W / 2), cy = std::round(f.H / 2);
+    constexpr double kBoxW = 90, kBoxH = 54;
+    const double leftMin = cx + datumOffset(f);
+    const double maxRight = varioScaleX(f) - 22.0;
+    const double x = std::max(leftMin, std::min(cx + 212.0, maxRight - kBoxW));
+    setVisible(maxRight - leftMin >= kBoxW - 4);
+
+    const double msl = std::isfinite(s.rawAlt) ? s.rawAlt + s.offsetAlt : 0.0;
+    m_main = QString::number(std::lround(msl));
+    if (s.rangefinderDist && std::isfinite(*s.rangefinderDist) && *s.rangefinderDist > 0) {
+        m_sub = u"R %1m"_s.arg(*s.rangefinderDist, 0, 'f', *s.rangefinderDist < 20 ? 1 : 0);
+    } else if (s.relativeMode) {
+        m_sub = u"REL M"_s;
+    } else if (const auto elev = HgtStore::instance().elevation(s.lat, s.lon)) {
+        m_sub = u"AGL %1m"_s.arg(std::lround(msl - *elev));
+    } else {
+        m_sub = u"MSL M"_s;
+    }
+
+    resizeTo(kBoxW + 8, kBoxH + 8);
+    place(x - 4, cy - kBoxH / 2 - 4);
+    repaintIf(HudKey() << m_main << m_sub);
+}
+
+void HudAltBox::draw(QPainter *p)
+{
+    constexpr double w = 84, h = 30, x0 = 10, y0 = 15;
+    p->save();
+    p->setPen(Qt::NoPen);
+    p->setBrush(QColor(0, 0, 0, 115));
+    p->drawRoundedRect(QRectF(x0, y0, w, h), 3, 3);
+    p->restore();
+
+    withShadow(p, [&](const QColor &c, double lw) {
+        p->setPen(c);
+        p->setFont(hudFont(10));
+        textAt(p, x0 + 2, y0 - 3, u"ALT"_s, Qt::AlignLeft, Qt::AlignBottom);
+        p->setPen(hudPen(c, lw));
+        p->setBrush(Qt::NoBrush);
+        p->drawRoundedRect(QRectF(x0, y0, w, h), 3, 3);
+        // Leftward datum pointer aimed at the horizon / pitch ladder
+        fillPolygon(p, c, {{x0 - 1, y0 + h / 2 - 4}, {x0 - 1, y0 + h / 2 + 4}, {x0 - 7, y0 + h / 2}});
+        p->setPen(c);
+        p->setFont(hudFont(16.5));
+        textAt(p, x0 + w - 7, y0 + h / 2, m_main, Qt::AlignRight, Qt::AlignVCenter);
+        QColor sub = c;
+        sub.setAlphaF(c.alphaF() * 0.85);
+        p->setPen(sub);
+        p->setFont(hudFont(10));
+        textAt(p, x0 + 2, y0 + h + 4, m_sub, Qt::AlignLeft, Qt::AlignTop);
+    });
+}
+
 // ── VSI (drawVSI, drawVertTape) ─────────────────────────────────────────────
 
 namespace {
@@ -613,8 +742,8 @@ double varioY(double v, double tapeH)
 void HudVario::sync(const HudFrame &f)
 {
     setTint(f.color);
-    const double cx = f.W / 2, cy = f.H / 2;
-    const double x = std::min(cx + 320, f.W - 150);
+    const double cy = f.H / 2;
+    const double x = varioScaleX(f);
     m_tapeH = std::round(std::min(110.0, f.H * 0.16));
     const double vs = std::isfinite(f.s->vs) ? f.s->vs : 0;
     m_vs = std::round(vs * 10) / 10;
@@ -665,7 +794,7 @@ void HudFma::sync(const HudFrame &f)
 {
     const VehicleState &s = *f.s;
     setTint(f.color);
-    const double cx = std::round(f.W / 2), windX = std::max(20.0, cx - 290);
+    const double cx = std::round(f.W / 2), windX = std::max(f.leftInset + 20.0, cx - 290);
     m_mode = s.flightMode.isEmpty() ? u"---"_s : s.flightMode;
     m_wp.clear();
     if (f.navFresh && s.wpDist > 0) {

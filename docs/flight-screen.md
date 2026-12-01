@@ -10,12 +10,13 @@ The **FLIGHT DATA** tab: the terrain ahead in 3D, an aviation-style head-up disp
 annunciators beside it, a mini-map, and two bars that split the work:
 
 - the **right column** shows what the vehicle is doing, one glass card per function over the 3D
-  view: FLIGHT (the six data cells: the two main ones large, one over the other, the other four in
-  a 2×2 grid), NAVIGATION (the mission's progress, the waypoint, home, the target), TRAFFIC and
-  CELLULAR LINK; the annunciators stand at the top left, the rotor load floats by the mini-map;
-- the **command bar** along the bottom shows whether it is fit to fly and lets you command it:
-  arming state and flight time, the health of link, GNSS, battery and navigation filter, the flight
-  mode and the mode buttons, the mission speed, ARM / DISARM.
+  view: FLIGHT (the six data cells in an aviation 2-column matrix: speeds and load on the left,
+  altitudes and clearance on the right), NAVIGATION (the mission's progress, the waypoint, home, the
+  target, coordinates), TRAFFIC and CELLULAR LINK; the annunciators stand at the top left, the
+  rotor load floats by the mini-map;
+- the **command bar** along the bottom splits outputs (left) from inputs (right): arming state and
+  flight time, the health of link, GNSS, battery and navigation filter (each clickable to open its
+  settings or diagnostics), then the flight mode and mode buttons, the mission speed, and ARM / DISARM.
 
 This page goes through it element by element.
 
@@ -25,16 +26,16 @@ This page goes through it element by element.
 |-------|------|---------|
 | Top edge of the window | Title bar (minimise, maximise, close) — appears when the mouse reaches the top edge | [Window](#window-header-and-tabs) |
 | Top, left | **CORV SYSTEMS** (opens corvsystems.com), the tabs, the **FPS** counter | [Window](#window-header-and-tabs) |
-| Top, right | The six view buttons | [View buttons](#view-buttons) |
-| Centre | The HUD over the 3D view | [The HUD](#the-hud) |
-| Right | The right column: FLIGHT (six data cells, wind), NAVIGATION, TRAFFIC, CELLULAR LINK | [Right column](#right-column) |
-| Top left | Annunciators: red warnings, amber cautions | [Annunciators](#annunciators) |
+| Top, right | The view buttons (five 3D/FPV switches on FLIGHT DATA, plus the global theme switch) | [View buttons](#view-buttons) |
+| Centre | The Basic-T HUD over the 3D view | [The HUD](#the-hud) |
+| Right | The right column: FLIGHT (2-column Speed/Altitude matrix, wind), NAVIGATION, TRAFFIC, CELLULAR LINK | [Right column](#right-column) |
+| Top left | Annunciators: red warnings (pulsing), amber cautions (3× onset pulse, then steady) | [Annunciators](#annunciators) |
 | Under the annunciators | Zone flags: NO-FLY, MAX n m, ALT LIMIT, when RESTRICTED ZONES is on | [Restricted zones](#restricted-zones) |
 | Left edge | EKF STATUS tab; open, a bar with three charts of the estimator's last 20 s | [EKF status](#ekf-status) |
 | Left edge, under it | FFT tab; open, the IMU vibration spectrum now and over the last 60 s | [Vibration FFT](#vibration-fft) |
 | Over the mini-map | Autopilot messages | [Messages and banners](#messages-and-banners) |
-| Top centre | LIDAR and ROS strips, when those features are on | [Strips](#lidar-and-ros-strips) |
-| Bottom left | Mini-map | [Mini-map](#mini-map) |
+| Bottom centre | LIDAR and ROS strips, when those features are on (lifted above the replay bar) | [Strips](#lidar-and-ros-strips) |
+| Bottom left | Mini-map (with touch-accessible + / − zoom buttons) | [Mini-map](#mini-map) |
 | Bottom, right of the mini-map | Rotor load, flaps, or sail and rudder | [Rotor load](#rotor-load) |
 | Bottom | Command bar: state, health, commands | [Command bar](#command-bar) |
 | Left edge, under FFT | GCS OPTIONS tab: the side panel (vehicle, actions, RTL, target, messages, log replay) | [Side panel](side-panel.md) |
@@ -82,20 +83,22 @@ draws them, so the picture reads at a glance:
 - **Flight-path marker** (the small circle with wings): where the aircraft is actually moving through
   the air, with the wind estimate taken out — not just where the nose points. On a crabbing plane it
   sits off to the side; in a climb it sits above the horizon.
-- **Speed tape** (left) and **altitude tape** (right), the **VS** tape (vertical speed, m/s) beside the altitude,
-  **heading tape** along the bottom.
-- **Top line**: the flight mode and, in AUTO, the distance to the active waypoint and the cross-track
-  error (how far off the line between waypoints).
-- **DISARMED** banner across the HUD while the motors are disarmed.
-- *TERRAIN: vehicle SD card not readable* when the autopilot's terrain database is stuck (see
-  [mission planning](mission-planning.md#altitudes-and-terrain)).
+- **Speed box** (left of the pitch ladder: IAS on fixed-wing or aircraft with an airspeed sensor, GS
+  only on ArduRover, boats, ArduSub and copters without airspeed)
+  and **altitude box** (right of the pitch ladder: MSL with RALT / AGL underneath), the **VS** tape
+  (vertical speed, m/s) beside the altitude, **heading tape** along the top.
+- **Top FMA line**: the flight mode, wind vector, and (in AUTO / GUIDED / RTL) the distance to the active
+  waypoint and cross-track error.
 
 ## Data cells
 
-The six cells of the FLIGHT card, at the top of the [right column](#right-column): the two main ones
-large, one over the other, **Airspeed** and **Altitude** (m MSL) by default; under them a 2×2 grid,
-**Ground Spd** and **Terr Alt** (height above the terrain model, m AGL), **G-Load** and **LiDAR** (the
-downward rangefinder, m). The unit follows the figure.
+The six cells of the FLIGHT card, at the top of the [right column](#right-column), arranged in an
+aviation 2-column matrix (speeds and load on the left, altitudes and clearance on the right): the
+top primary row shows **Airspeed** (left) and **Altitude** (m MSL, right) in larger framed figures;
+under them sit **Ground Spd** and **Terr Alt** (height above the terrain model, m AGL), then
+**G-Load** and **LiDAR** (the downward rangefinder, m). On **ArduRover** (rovers and boats) and
+**ArduSub**, where aerodynamic airspeed / TAS does not apply, the primary speed cell switches
+automatically to **Ground Spd** alone (collapsing the duplicate speed cell). The unit follows the figure.
 
 Each cell can show any of: airspeed, ground speed, vertical speed, G-load, altitude MSL, height above
 terrain, LiDAR/rangefinder, roll, pitch, heading, battery V / A / %, GPS satellites, HDOP, link
@@ -393,7 +396,7 @@ says what levels to worry about.
 
 ## LiDAR and ROS strips
 
-Two thin strips at the top centre, shown only while their feature is on:
+Two thin strips at the bottom centre (lifted cleanly above the replay bar when a log is loaded), shown only while their feature is on:
 
 - **LIDAR** — state LED, state (ACCUMULATING, LIVE ONLY · reason, DEMO…), point count, **CLEAR MAP**,
   **SAVE** (`.ply`). See [LiDAR point cloud](LIDAR.md).
@@ -462,8 +465,8 @@ aircraft) and open with a click; the column then scrolls.
 
 | Card | |
 |------|---|
-| **FLIGHT** | The six [data cells](#data-cells); **WIND** as the vehicle estimates it (`WIND`): the direction it blows from, its speed, and an arrow showing where it blows relative to the nose — shown while the vehicle reports it. In the third-person view, where the HUD is hidden, also ROLL, PITCH, HDG and V/S. |
-| **NAVIGATION** | **MISSION**: active item / number of items and how far through the mission (`MISSION_CURRENT`), with a bar ticked at each waypoint (up to 24); *none* without a mission. In AUTO, GUIDED and the return modes, **TO WP** (distance to the active waypoint) and **CROSS-TRACK** (distance from the planned track, amber past 50 m), from `NAV_CONTROLLER_OUTPUT`. **HOME**: straight-line distance, with an arrow pointing home relative to the nose. **TARGET** when one is set (see [side panel → TARGET](side-panel.md#target)). Then LATITUDE and LONGITUDE — in the relative navigation mode the **VN · NORTH, VE · EAST, VD · DOWN** velocities in m/s instead. |
+| **FLIGHT** | The six [data cells](#data-cells) in a 2-column Speed / Altitude matrix; **WIND** as the vehicle estimates it (`WIND`): the direction it blows from, its speed, and an arrow showing where it blows relative to the nose — shown while the vehicle reports it. In the third-person view, where the HUD is hidden, also ROLL, PITCH, HDG and V/S. |
+| **NAVIGATION** | **MISSION**: active item / number of items and how far through the mission (`MISSION_CURRENT`), with a bar ticked at each waypoint (up to 24); *none* without a mission. In AUTO, GUIDED and the return modes, **TO WP** (distance to the active waypoint) and **CROSS-TRACK** (distance from the planned track, amber past 50 m), from `NAV_CONTROLLER_OUTPUT`. **HOME**: straight-line distance, with an arrow pointing home relative to the nose. **TARGET** when one is set (see [side panel → TARGET](side-panel.md#target)). Then compact side-by-side LAT and LON — in the relative navigation mode the **VN · NORTH, VE · EAST, VD · DOWN** velocities in m/s instead. |
 | **TRAFFIC** | The 4 nearest ADS-B aircraft, their number in the title — see [ADS-B traffic](#ads-b-traffic); *No traffic reported* when there is none. Hidden when ADS-B is off. |
 | **CELLULAR LINK** | On the cellular link, while the module reports its cell: **LTE CELL** (operator, eNB/sector), **FREQ · PCI** (downlink carrier frequency in MHz, from the EARFCN; the band, e.g. B20, if the frequency is not known), **RSSI** (the same value as the signal in the command bar), **RSRP · SINR**, **NEIGHBOURS** (cells the modem measures besides the serving one), **CELL CHANGES** since the module started, **MAST DIST** (to the serving site of the [mini-map](#lte-cells); NOT IN DB when the site is neither in the cell database nor found online). The rows turn amber for 5 s after a cell change; **LTE OVERLAY** in the side panel's GCS OPTIONS hides the card. |
 
@@ -486,19 +489,20 @@ when the vehicle has flaps. It moves along with the map.
 
 ![Command bar](images/command-bar.png)
 
-Left to right: the vehicle's state, its health, then the commands, with ARM / DISARM apart at the
-right end. The health indicators stay neutral while all is well and turn **amber** (caution) or
-**red** (warning) only when something needs you, so a colour in the bar always means something.
+Left to right: outputs on the left (the vehicle's state and its subsystem health), inputs on the
+right (guidance, contingency recovery, speed, and the isolated ARM / DISARM interlock). Both the
+health chips and the unengaged mode buttons stay neutral while nominal and light up only when
+something needs attention or when a mode is actively engaged.
 
 | | |
 |---|---|
 | **ARMED / DISARMED** | Arming state: a filled white badge when armed, an outline when disarmed (*DEMO* in the demo). Under it the **flight time**, which counts while armed, pauses when disarmed and adds up over the session. |
-| **LINK** | The signal: radio RSSI and the remote end's (`RADIO_STATUS`, SiK-style radios, e.g. `RSSI 180/175`), or the link quality in %, or on a cellular link the LTE signal in dBm; five bars beside it. Then the link type and the data rate received (`TCP 75.8 kbps`, `SERIAL`, `UDP`, `LTE`). *OFFLINE* with no link; red *NO HEARTBEAT* when none has arrived for 3 s; amber at two bars, red at one. |
-| **GNSS** | Fix type, satellites, HDOP. The better of the vehicle's two receivers (`GPS_RAW_INT` and `GPS2_RAW`): *GNSS 2* when it is the second, e.g. a receiver on the second GPS port while the first is set but empty. Red without a 3D fix (nothing from either receiver for 5 s shows *NO GPS*), amber with HDOP above 2.0. |
-| **BATT** | Charge in %, pack voltage and current, and the cells (*BATT 3S*); the tooltip adds the voltage per cell and the thresholds. The percentage comes from the vehicle, or is computed from the cells and the voltage per cell of [SYS CONFIG → BATTERY GAUGE](sys-config.md#battery-gauge) when the vehicle reports none. Amber below the WARNING cell voltage, red below the CRITICAL one (side panel → BATTERY THRESHOLDS). |
+| **LINK** | The signal: radio RSSI and the remote end's (`RADIO_STATUS`, SiK-style radios, e.g. `RSSI 180/175`), or the link quality in %, or on a cellular link the LTE signal in dBm; five bars beside it. Then the link type and the data rate received (`TCP 75.8 kbps`, `SERIAL`, `UDP`, `LTE`). *OFFLINE* with no link; red *NO HEARTBEAT* when none has arrived for 3 s; amber at two bars, red at one. Click it to open **SETUP → CONNECTION** (or **CELLULAR LINK** on LTE). |
+| **GNSS** | Fix type, satellites, HDOP. The better of the vehicle's two receivers (`GPS_RAW_INT` and `GPS2_RAW`): *GNSS 2* when it is the second, e.g. a receiver on the second GPS port while the first is set but empty. Red without a 3D fix (nothing from either receiver for 5 s shows *NO GPS*), amber with HDOP above 2.0. Click it to open **SETUP → RTK / GPS INJECT**. |
+| **BATT** | Charge in %, pack voltage and current, and the cells (*BATT 3S*); the tooltip adds the voltage per cell and the thresholds. The percentage comes from the vehicle, or is computed from the cells and the voltage per cell of [SYS CONFIG → BATTERY GAUGE](sys-config.md#battery-gauge) when the vehicle reports none. Amber below the WARNING cell voltage, red below the CRITICAL one. Click it to open **GCS OPTIONS** (battery thresholds). |
 | **EKF** | Health of the navigation filter: the largest variance of `EKF_STATUS_REPORT` (velocity, position, height, compass, terrain) — *OK*, amber *HIGH* above 0.5, red *BAD* above 0.8. Click it to open [EKF STATUS](#ekf-status). |
-| **Flight mode** | The current mode, its dot coloured by kind — yellow manual, blue assisted, green automatic, orange return / land — and the list to change it. See [Flight modes](flight-modes.md). |
-| **TAKEOFF** | Only on the ground. Opens the **slide-to-confirm** panel with the height above ground (default 10 m, the last one typed after that); drag the knob to the end of its track and it switches to [GUIDED](https://ardupilot.org/copter/docs/ac2_guidedmode.html), **arms the motors if they are not armed**, and sends `MAV_CMD_NAV_TAKEOFF` to that height, each step once the one before is confirmed by the vehicle. A plane goes to [TAKEOFF](https://ardupilot.org/plane/docs/takeoff-mode.html) instead, with `TKOFF_ALT` set to the height. Refused on a rover, a boat and a sub; a step that fails says which. |
+| **Flight mode** | The current mode, its dot coloured by kind — yellow manual, blue assisted, green automatic, orange return / land — and the list to change it. Each quick mode button beside it wears a subtle class dot at rest and illuminates when its mode is engaged. See [Flight modes](flight-modes.md). |
+| **TAKEOFF** | Enabled on the ground (dimmed in place once airborne so no adjacent control shifts). Opens the **slide-to-confirm** panel with the height above ground (default 10 m, the last one typed after that); drag the knob to the end of its track and it switches to [GUIDED](https://ardupilot.org/copter/docs/ac2_guidedmode.html), **arms the motors if they are not armed**, and sends `MAV_CMD_NAV_TAKEOFF` to that height, each step once the one before is confirmed by the vehicle. A plane goes to [TAKEOFF](https://ardupilot.org/plane/docs/takeoff-mode.html) instead, with `TKOFF_ALT` set to the height. Refused on a rover, a boat and a sub; a step that fails says which. |
 | **AUTO** | [AUTO](https://ardupilot.org/copter/docs/auto-mode.html): fly the mission loaded on the vehicle. |
 | **FBWA** | Planes only: [Fly-By-Wire A](https://ardupilot.org/plane/docs/fbwa-mode.html), the stabilised manual mode to take over. |
 | **POSHOLD** | Copters only: [PosHold](https://ardupilot.org/copter/docs/poshold-mode.html), stop and hold position. |

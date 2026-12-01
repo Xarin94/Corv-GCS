@@ -64,6 +64,7 @@ Window {
             shown: visible && !library.visible
         }
         SetupPage {
+            id: setupPage
             objectName: "setupPage"
             anchors.fill: parent
             visible: header.currentTab === 2
@@ -84,11 +85,24 @@ Window {
         height: Theme.cmdBarH
         z: 20
         onConfirmRequested: (action) => confirmSlider.show(action)
+        onLinkRequested: {
+            setupPage.current = Vehicle.linkType === "LTE" ? "CELLULAR LINK" : "CONNECTION"
+            header.currentTab = 2
+        }
+        onGnssRequested: {
+            setupPage.current = "RTK / GPS INJECT"
+            header.currentTab = 2
+        }
+        onBattRequested: {
+            flightView.sidebarOpen = !(header.currentTab === 0 && flightView.sidebarOpen)
+            header.currentTab = 0
+        }
         onEkfRequested: {
             Ekf.enabled = !(header.currentTab === 0 && Ekf.enabled)
             header.currentTab = 0
         }
-        onArmRequested: armDialog.show(Vehicle.armed, (Vehicle.homeSet && Vehicle.altRel > 2) || Vehicle.groundspeed > 1.5 || Vehicle.airspeed > 1.5,
+        onArmRequested: armDialog.show(Vehicle.armed,
+                                       !Vehicle.groundSpeedOnly && ((Vehicle.homeSet && Vehicle.altRel > 2) || Vehicle.groundspeed > 1.5 || Vehicle.airspeed > 1.5),
                                        Vehicle.preArm === 1)
     }
 
@@ -102,12 +116,11 @@ Window {
         z: 50
     }
 
-    // Slide-to-confirm for TAKEOFF and LAND, over the bar's command group
+    // Slide-to-confirm for TAKEOFF and LAND, centred directly over the bar's command group
     ConfirmSlider {
         id: confirmSlider
         objectName: "confirmSlider"
-        // right edge just inboard of the FLIGHT DATA cards, over the bar's command group
-        x: Math.max(12, parent.width - Theme.rightRailW - 24 - width)
+        x: Math.round(Theme.clamp(12, commandBar.commandCenterX - width / 2, parent.width - width - 12))
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Theme.cmdBarH + 10
         z: 60

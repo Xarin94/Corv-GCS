@@ -1,12 +1,14 @@
-// Crew Alerting System (CAS) strip: compact dark-glass aerospace alert pills
-// with a left severity bar, crisp vector glyph, and legible status readout. Click silences.
+// Crew Alerting System (CAS / WCA) strip (NASA-STD-3001 / MIL-STD-1472H):
+// - Red WARNINGS pulse continuously and carry redundant "WARN" tag;
+// - Amber CAUTIONS pulse 3x on onset then hold steady to prevent peripheral alarm fatigue;
+// - Left 4 px severity bar + vector glyph + live engineering readout. Click silences.
 import QtQuick
 import QtQuick.Controls.Basic
 import Corv.Ui
 
 Item {
     id: col
-    readonly property real gap: 8
+    readonly property real gap: 6
 
     component Annun: Rectangle {
         id: a
@@ -16,55 +18,69 @@ Item {
         readonly property var parts: Annunciators.glyph(modelData.icon)
 
         width: Theme.annunW
-        height: Math.max(46, textCol.implicitHeight + 16)
+        height: Math.max(42, textCol.implicitHeight + 14)
         radius: Theme.radiusSm
         color: am.containsMouse ? Theme.glassPanel : Theme.glassHudStrong
         border.width: 1
         border.color: Qt.rgba(tone.r, tone.g, tone.b, pulse)
 
-        property real pulse: 0.55
+        property real pulse: 0.68
         SequentialAnimation on pulse {
-            loops: Animation.Infinite
+            loops: a.warning ? Animation.Infinite : 3
             running: true
-            NumberAnimation { from: 0.85; to: 0.25; duration: a.warning ? 420 : 750; easing.type: Easing.InOutSine }
-            NumberAnimation { from: 0.25; to: 0.85; duration: a.warning ? 420 : 750; easing.type: Easing.InOutSine }
+            NumberAnimation { from: 0.90; to: 0.25; duration: a.warning ? 420 : 620; easing.type: Easing.InOutSine }
+            NumberAnimation { from: 0.25; to: a.warning ? 0.90 : 0.68; duration: a.warning ? 420 : 620; easing.type: Easing.InOutSine }
         }
 
-        // Left severity accent bar
+        // Left severity accent bar (unified across CAS & GeoZone alerts)
         Rectangle {
             x: 0; y: 5
             width: 4
             height: parent.height - 10
             radius: 2
             color: a.tone
-            opacity: 0.45 + 0.55 * a.pulse
+            opacity: a.warning ? (0.45 + 0.55 * a.pulse) : 0.92
         }
 
         SvgIcon {
             id: ico
-            x: 13
+            x: 12
             anchors.verticalCenter: parent.verticalCenter
-            width: 24
-            height: 24
+            width: 22
+            height: 22
             color: a.tone
             parts: a.parts
         }
 
         Column {
             id: textCol
-            x: 46
+            x: 42
             anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - 54
+            width: parent.width - 50
             spacing: 1
-            Text {
+            Row {
                 width: parent.width
-                elide: Text.ElideRight
-                text: Theme.tr(a.modelData.label)
-                color: a.tone
-                font.family: Theme.fontUi
-                font.pixelSize: 15
-                font.weight: Font.Bold
-                font.letterSpacing: 1.0
+                spacing: 4
+                Text {
+                    width: parent.width - sevTag.implicitWidth - 6
+                    elide: Text.ElideRight
+                    text: Theme.tr(a.modelData.label)
+                    color: a.tone
+                    font.family: Theme.fontUi
+                    font.pixelSize: 14
+                    font.weight: Font.Bold
+                    font.letterSpacing: 0.9
+                }
+                Text {
+                    id: sevTag
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: a.warning ? "WARN" : "CAUT"
+                    color: a.tone
+                    opacity: 0.72
+                    font.family: Theme.fontData
+                    font.pixelSize: 9
+                    font.weight: Font.Bold
+                }
             }
             Text {
                 width: parent.width
@@ -73,7 +89,7 @@ Item {
                 text: Theme.tr(a.modelData.value)
                 color: Theme.textMain
                 font.family: Theme.fontData
-                font.pixelSize: 12
+                font.pixelSize: 11
             }
         }
 
