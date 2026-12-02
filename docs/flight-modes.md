@@ -71,8 +71,9 @@ flow, visual odometry, a DVL or USBL on a sub —
 | 27 | AUTO_RTL | orange | **yes** | [Auto](https://ardupilot.org/copter/docs/auto-mode.html) — the mission's landing sequence |
 | 28 | TURTLE | cyan | no | [Turtle](https://ardupilot.org/copter/docs/turtle-mode.html) — flips a crashed multirotor back over |
 
-The command bar has shortcut buttons for **RTL**, **AUTO** and **LAND**, and **TAKEOFF** (GUIDED
-take-off) — see [Flight screen](flight-screen.md#command-bar).
+The command bar has shortcut buttons for **RTL**, **AUTO** (**RESTART** while in AUTO: the mission
+again from a chosen item) and **LAND**, and **TAKEOFF** (GUIDED take-off) — see
+[Flight screen](flight-screen.md#command-bar).
 
 ## Plane and QuadPlane
 
