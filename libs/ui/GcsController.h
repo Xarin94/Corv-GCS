@@ -103,9 +103,12 @@ public:
     Q_INVOKABLE void disarm(bool force = false);
     Q_INVOKABLE void setMode(const QString &mode);
     Q_INVOKABLE void takeoff(double altitude);
-    /// Before the slide-to-confirm of TAKEOFF / LAND ("takeoff" | "land"): {allowed, text (what it
-    /// will do)}; a TAKEOFF this vehicle cannot do says so in a toast and comes back not allowed.
+    /// Before the slide-to-confirm of TAKEOFF / LAND / RESTART ("takeoff" | "land" | "restart"):
+    /// {allowed, text (what it will do)}; one this vehicle cannot do says so in a toast and comes
+    /// back not allowed. RESTART adds {total (last item, 0 unknown), current, labels (index = seq)}.
     Q_INVOKABLE QVariantMap prepareAction(const QString &action);
+    /// RESTART in AUTO: the mission starts again from item `seq`, DO_JUMP counters rewound.
+    Q_INVOKABLE void restartMission(int seq);
     Q_INVOKABLE void land();
     Q_INVOKABLE void returnToLaunch();
 

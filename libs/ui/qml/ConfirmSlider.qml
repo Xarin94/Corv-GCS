@@ -1,18 +1,28 @@
-// Slide-to-confirm panel above the bottom bar for TAKEOFF and LAND: what the command will do,
-// the take-off height, and a knob to drag to the end of its track. Let go early and the knob
-// springs back; ✕, Esc, 20 s without a touch or a lost link cancel. RTL stays immediate.
+// Slide-to-confirm panel above the bottom bar for TAKEOFF, LAND and RESTART (the mission again
+// from a chosen item, in AUTO): what the command will do, the take-off height or the item, and a
+// knob to drag to the end of its track. Let go early and the knob springs back; ✕, Esc, 20 s
+// without a touch or a lost link cancel, and RESTART also when the vehicle leaves AUTO. RTL
+// stays immediate.
 import QtQuick
 import QtQuick.Controls.Basic
 import Corv.Ui
 
 Rectangle {
     id: cs
-    property string action: ""                 // "takeoff" | "land"; "" hidden
+    property string action: ""                 // "takeoff" | "land" | "restart"; "" hidden
     property string text: ""
     property string heightText: "10"           // the last take-off height, for the session
     property string error: ""
     readonly property bool takeoff: action === "takeoff"
-    readonly property color tone: takeoff ? Theme.accentBlue : Theme.statusRed
+    readonly property bool restart: action === "restart"
+    readonly property color tone: takeoff ? Theme.accentBlue : restart ? Theme.accentGreen : Theme.statusRed
+    // RESTART: the item to start from, the last item (MISSION_CURRENT total, 0 when the autopilot
+    // does not say), the one being flown and a line per item when this GCS knows the mission
+    property int seq: 1
+    property int total: 0
+    property int current: 0
+    property var labels: []
+    readonly property string seqLabel: seq >= 0 && seq < labels.length ? labels[seq] : ""
     readonly property bool canCommand: Vehicle.connected && !Replay.loaded
 
     visible: action.length > 0
@@ -32,11 +42,31 @@ Rectangle {
         action = a
         knob.x = track.knobMin
         heightField.text = heightText
+        if (restart) {
+            total = info.total
+            current = info.current
+            labels = info.labels
+            pick(1)
+        }
         idle.restart()
     }
     function cancel() { action = ""; error = "" }
+    function pick(n) {
+        seq = Math.max(1, total > 0 ? Math.min(n, total) : n)
+        seqField.text = String(seq)
+        error = ""
+        idle.restart()
+    }
     function confirm() {
-        if (takeoff) {
+        if (restart) {
+            const n = parseInt(seqField.text.trim(), 10)
+            if (!(n >= 1 && (total <= 0 || n <= total))) {
+                error = total > 0 ? qsTr("Item not valid: 1 to %1").arg(total) : qsTr("Item not valid: %1").arg(seqField.text)
+                springBack.start()
+                return
+            }
+            Gcs.restartMission(n)
+        } else if (takeoff) {
             const h = parseFloat(heightField.text.trim().replace(",", "."))
             if (!(h > 0 && h <= 1000)) {
                 error = qsTr("Take-off height not valid: %1").arg(heightField.text)
@@ -52,6 +82,8 @@ Rectangle {
     }
 
     onCanCommandChanged: if (!canCommand) cancel()
+    readonly property bool inAuto: Vehicle.flightMode === "AUTO"
+    onInAutoChanged: if (restart && !inAuto) cancel()
     Timer { id: idle; interval: 20000; onTriggered: cs.cancel() }
     Shortcut { sequence: "Esc"; enabled: cs.visible; onActivated: cs.cancel() }
     // Swallow clicks on the panel so they do not reach the 3D view under it
@@ -73,7 +105,7 @@ Rectangle {
                 Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 4; color: cs.tone }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: Theme.tr(cs.takeoff ? "TAKEOFF" : "LAND")
+                    text: Theme.tr(cs.takeoff ? "TAKEOFF" : cs.restart ? "RESTART MISSION" : "LAND")
                     color: Theme.textMain
                     font.family: Theme.fontDisplay; font.pixelSize: 14; font.weight: Font.Bold; font.letterSpacing: 1.8
                 }
@@ -137,6 +169,96 @@ Rectangle {
             }
         }
 
+        // RESTART: the item to start from, typed or stepped, with the first one and the one being flown a click away
+        Row {
+            visible: cs.restart
+            spacing: 6
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("FROM ITEM")
+                color: Theme.textMuted
+                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.0
+            }
+            CmdButton {
+                objectName: "restartPrev"
+                anchors.verticalCenter: parent.verticalCenter
+                implicitHeight: 30
+                minWidth: 30
+                text: "−"
+                enabled: cs.seq > 1
+                onClicked: cs.pick(cs.seq - 1)
+            }
+            TextField {
+                id: seqField
+                objectName: "restartSeq"
+                anchors.verticalCenter: parent.verticalCenter
+                width: 56
+                height: 30
+                selectByMouse: true
+                padding: 0
+                horizontalAlignment: TextInput.AlignHCenter
+                verticalAlignment: TextInput.AlignVCenter
+                color: Theme.textMain
+                font.family: Theme.fontData; font.pixelSize: 13
+                validator: IntValidator { bottom: 1; top: cs.total > 0 ? cs.total : 65535 }
+                onTextEdited: {
+                    const n = parseInt(text, 10)
+                    if (n >= 1) cs.seq = n
+                    cs.error = ""
+                    idle.restart()
+                }
+                background: Rectangle {
+                    radius: Theme.radiusSm
+                    color: Theme.inputBg
+                    border.width: 1
+                    border.color: seqField.activeFocus ? Theme.borderAccentMid : Theme.borderInput
+                }
+            }
+            CmdButton {
+                objectName: "restartNext"
+                anchors.verticalCenter: parent.verticalCenter
+                implicitHeight: 30
+                minWidth: 30
+                text: "+"
+                enabled: cs.total <= 0 || cs.seq < cs.total
+                onClicked: cs.pick(cs.seq + 1)
+            }
+            Text {
+                visible: cs.total > 0
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("of %1").arg(cs.total)
+                color: Theme.textDim
+                font.family: Theme.fontUi; font.pixelSize: 11
+            }
+            Item { width: 4; height: 1 }
+            CmdButton {
+                objectName: "restartFirst"
+                anchors.verticalCenter: parent.verticalCenter
+                implicitHeight: 30
+                text: "FIRST"
+                tooltip: "The first item of the mission"
+                onClicked: cs.pick(1)
+            }
+            CmdButton {
+                objectName: "restartCurrent"
+                anchors.verticalCenter: parent.verticalCenter
+                implicitHeight: 30
+                text: "CURRENT"
+                tooltip: "The item being flown now"
+                enabled: cs.current >= 1
+                onClicked: cs.pick(cs.current)
+            }
+        }
+        Text {
+            visible: cs.restart
+            width: parent.width
+            elide: Text.ElideRight
+            text: (cs.seqLabel.length > 0 ? cs.seqLabel : qsTr("Item %1 of the mission on the vehicle").arg(cs.seq))
+                  + (cs.seq === cs.current ? "  ·  " + qsTr("being flown now") : "")
+            color: Theme.textMain
+            font.family: Theme.fontData; font.pixelSize: 12
+        }
+
         Text {
             visible: cs.error.length > 0
             text: cs.error
@@ -168,7 +290,7 @@ Rectangle {
                 anchors.centerIn: parent
                 anchors.horizontalCenterOffset: knob.width / 2
                 opacity: 1 - track.progress * 1.4
-                text: Theme.tr(cs.takeoff ? "SLIDE TO TAKE OFF" : "SLIDE TO LAND") + "   ›››"
+                text: Theme.tr(cs.takeoff ? "SLIDE TO TAKE OFF" : cs.restart ? "SLIDE TO RESTART" : "SLIDE TO LAND") + "   ›››"
                 color: Theme.textMutedBright
                 font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1.6
             }

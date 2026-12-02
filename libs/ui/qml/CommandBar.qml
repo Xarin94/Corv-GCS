@@ -375,14 +375,28 @@ Rectangle {
                 tooltip: bar.airborne ? "Takeoff (available on the ground only)" : "Takeoff: slide to confirm"
                 onClicked: bar.confirmRequested("takeoff")
             }
+            // In AUTO the same slot becomes RESTART (the mission again from a chosen item, slide to
+            // confirm); wide enough for either word so the buttons beside it never move
             CmdButton {
+                id: autoBtn
+                objectName: "cmdAuto"
+                readonly property bool restart: bar.canCommand && Vehicle.flightMode === "AUTO"
                 implicitHeight: 36
+                minWidth: restartWidth.advanceWidth + 32
                 enabled: bar.canCommand
-                text: "AUTO"
+                text: restart ? "RESTART" : "AUTO"
                 accent: Theme.accentGreen
                 activeMode: bar.hasState && Vehicle.flightMode === "AUTO"
-                tooltip: "Start AUTO mission"
-                onClicked: Gcs.setMode("AUTO")
+                tooltip: restart ? "Restart the mission from a chosen item: slide to confirm" : "Start AUTO mission"
+                onClicked: restart ? bar.confirmRequested("restart") : Gcs.setMode("AUTO")
+                TextMetrics {
+                    id: restartWidth
+                    text: Theme.tr("RESTART")
+                    font.family: Theme.fontUi
+                    font.pixelSize: autoBtn.fontSize
+                    font.weight: Font.Bold
+                    font.letterSpacing: 0.08 * autoBtn.fontSize
+                }
             }
             CmdButton {
                 objectName: "cmdFbwa"

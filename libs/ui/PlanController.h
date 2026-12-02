@@ -250,6 +250,10 @@ public:
     const std::shared_ptr<const mission::Coverage> &coverage() const { return m_coverage; }
     mission::TerrainFn terrainFn() const;
     VehicleHub *hub() const { return m_hub; }
+    /// The mission on the vehicle as the last UPLOAD or READ of this session left it: one line per
+    /// item, index = seq, home at 0. Empty when `total` (MISSION_CURRENT, home left out) says the
+    /// vehicle now holds another mission.
+    QStringList vehicleMissionLabels(int total) const;
 
     // Map editing (no history step until the gesture ends)
     void mapClick(double lat, double lng, bool nearFirstDraftPoint);
@@ -391,6 +395,7 @@ private:
     CommandSender *m_cmd;
     QJsonObject m_route;
     mission::CompiledRoute m_compiled;
+    QStringList m_onVehicle;   // vehicleMissionLabels()
     QString m_compiledHomeKind;
     int m_compileRev = 0;
     QTimer m_compileTimer, m_linkTimer, m_pollTimer, m_terrainRetry;

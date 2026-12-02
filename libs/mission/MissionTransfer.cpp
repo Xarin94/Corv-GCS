@@ -1,5 +1,6 @@
 #include "mission/MissionTransfer.h"
 
+#include <QHash>
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <cmath>
@@ -311,6 +312,23 @@ QList<RawItem> inavToItems(const QList<InavWp> &wps)
         }
     }
     return items;
+}
+
+QString missionCommandLabel(int command)
+{
+    static const QHash<int, QString> names{
+        {16, u"WAYPOINT"_s}, {17, u"LOITER"_s}, {18, u"LOITER TURNS"_s}, {19, u"LOITER TIME"_s},
+        {20, u"RETURN TO LAUNCH"_s}, {21, u"LAND"_s}, {22, u"TAKEOFF"_s}, {31, u"LOITER TO ALT"_s},
+        {82, u"SPLINE WAYPOINT"_s}, {84, u"VTOL TAKEOFF"_s}, {85, u"VTOL LAND"_s}, {92, u"GUIDED"_s},
+        {93, u"DELAY"_s}, {94, u"PAYLOAD PLACE"_s}, {112, u"WAIT"_s}, {113, u"WAIT ALTITUDE"_s},
+        {114, u"WAIT DISTANCE"_s}, {115, u"HEADING"_s}, {177, u"JUMP"_s}, {178, u"SPEED"_s},
+        {181, u"RELAY"_s}, {183, u"SERVO"_s}, {188, u"RETURN PATH START"_s}, {189, u"LANDING SEQUENCE"_s},
+        {195, u"LOOK AT"_s}, {197, u"LOOK AT OFF"_s}, {201, u"LOOK AT"_s}, {203, u"PHOTO"_s},
+        {205, u"GIMBAL"_s}, {206, u"CAMERA TRIGGER"_s}, {211, u"GRIPPER"_s}, {214, u"CAMERA INTERVAL"_s},
+        {1000, u"GIMBAL"_s}, {2000, u"PHOTO"_s}, {2001, u"PHOTOS OFF"_s}, {2500, u"VIDEO START"_s},
+        {2501, u"VIDEO STOP"_s}, {3000, u"VTOL TRANSITION"_s},
+    };
+    return names.value(command, u"CMD %1"_s.arg(command));
 }
 
 } // namespace corv::mission

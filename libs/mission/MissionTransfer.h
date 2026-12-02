@@ -43,4 +43,7 @@ QList<RawItem> itemsFromJson(const QJsonArray &a);
 /// INAV records read back → items itemsToRoute() understands (synthetic home first).
 QList<RawItem> inavToItems(const QList<InavWp> &wps);
 
+/// A MAV_CMD of a mission item as the operator reads it: WAYPOINT, TAKEOFF, LOITER… ("CMD n" when unknown).
+QString missionCommandLabel(int command);
+
 } // namespace corv::mission

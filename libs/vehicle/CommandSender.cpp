@@ -153,6 +153,19 @@ void CommandSender::landSequence() { commandLong(MAV_CMD_DO_LAND_START); }
 void CommandSender::returnToLaunch() { setFlightMode(u"RTL"_s); }
 void CommandSender::setMissionSpeed(double speed, int speedType) { commandLong(MAV_CMD_DO_CHANGE_SPEED, float(speedType), float(speed), -1); }
 
+void CommandSender::setMissionCurrent(int seq, bool reset, AckDone done)
+{
+    commandWithAck(MAV_CMD_DO_SET_MISSION_CURRENT, float(seq), reset ? 1.f : 0.f, 0, 0, 0, 0, 0, 2500, std::move(done));
+}
+
+void CommandSender::sendMissionSetCurrent(int seq)
+{
+    mavlink_message_t m;
+    mavlink_msg_mission_set_current_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, uint8_t(targetSystem()),
+                                         uint8_t(targetComponent()), uint16_t(seq));
+    sendMsg(m);
+}
+
 void CommandSender::setHome(std::optional<double> lat, std::optional<double> lon, std::optional<double> alt, AckDone done)
 {
     const bool current = !lat || !lon;

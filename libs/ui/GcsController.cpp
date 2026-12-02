@@ -46,6 +46,7 @@
 #include "vehicle/VehicleHub.h"
 
 #include <QJsonObject>
+#include <QPointer>
 #include <QTime>
 #include <cmath>
 
@@ -245,7 +246,7 @@ void GcsController::wireLink()
     connect(m_link, &LinkManager::linkWarning, this, [this](const QString &text) { emit hudMessage(text, u"warning"_s); });
     connect(m_hub, &VehicleHub::commandAck, this, [this](int cmd, int result) {
         static const QHash<int, const char *> names = {{22, "TAKEOFF"}, {21, "LAND"}, {176, "SET_MODE"}, {400, "ARM/DISARM"},
-                                                       {178, "CHANGE_SPEED"}, {179, "SET_HOME"}, {246, "REBOOT"}, {241, "CALIBRATION"},
+                                                       {178, "CHANGE_SPEED"}, {224, "SET_MISSION_CURRENT"}, {179, "SET_HOME"}, {246, "REBOOT"}, {241, "CALIBRATION"},
                                                        {20, "RTL"}, {42424, "START_MAG_CAL"}, {42425, "ACCEPT_MAG_CAL"},
                                                        {42426, "CANCEL_MAG_CAL"}, {42429, "ACCELCAL_POSITION"}, {42006, "FIXED_MAG_CAL_YAW"}};
         const QString n = names.contains(cmd) ? QString::fromLatin1(names.value(cmd)) : u"CMD_%1"_s.arg(cmd);
@@ -408,6 +409,17 @@ QVariantMap GcsController::prepareAction(const QString &action)
                 {u"text"_s, fixedWing ? u"The vehicle goes to TAKEOFF, arms and starts its run at once."_s
                                       : u"The vehicle goes to GUIDED, arms and climbs at once."_s}};
     }
+    if (action == "restart"_L1) {
+        if (t == modes::Table::Inav) {
+            DialogHub::toast(u"RESTART: not over MSP (INAV)"_s);
+            return {{u"allowed"_s, false}};
+        }
+        return {{u"allowed"_s, true},
+                {u"text"_s, u"The vehicle stays in AUTO and flies the mission again from the item chosen below."_s},
+                {u"total"_s, s->missionCount},
+                {u"current"_s, s->missionCurrentSeq},
+                {u"labels"_s, m_plan->vehicleMissionLabels(s->missionCount)}};
+    }
     // What LAND does on this vehicle (land())
     QString text;
     switch (t) {
@@ -436,5 +448,33 @@ void GcsController::land()
 }
 
 void GcsController::returnToLaunch() { setMode(u"RTL"_s); }
+
+void GcsController::restartMission(int seq)
+{
+    const auto s = m_hub->snapshot();
+    const int total = s->missionCount;
+    if (seq < 1 || (total > 0 && seq > total)) {
+        DialogHub::toast(u"RESTART: the mission has no item %1"_s.arg(seq));
+        return;
+    }
+    // Reset as well, in AUTO only: a mission that has finished starts again and its DO_JUMP
+    // counters rewind. ArduPilot resumes the mission on a reset whatever the mode, so out of
+    // AUTO the item is only set, for when AUTO comes back.
+    const bool reset = s->flightMode == "AUTO"_L1;
+    QPointer<GcsController> self(this);
+    m_cmd->setMissionCurrent(seq, reset, [self, seq, reset](bool got, const CommandSender::Ack &ack) {
+        if (!self) return;
+        if (got && ack.result == MAV_RESULT_ACCEPTED) {
+            DialogHub::toast(reset ? u"Mission restarted from item %1"_s.arg(seq)
+                                   : u"Mission set to item %1: AUTO starts from it"_s.arg(seq));
+        } else if (!got || ack.result == MAV_RESULT_UNSUPPORTED) {
+            // Firmware older than the command (or its answer lost): the message it always knew
+            self->m_cmd->sendMissionSetCurrent(seq);
+            DialogHub::toast(u"Mission set to item %1 (MISSION_SET_CURRENT)"_s.arg(seq));
+        } else {
+            DialogHub::toast(u"RESTART from item %1 rejected by the autopilot (%2)"_s.arg(seq).arg(ack.resultName));
+        }
+    });
+}
 
 } // namespace corv

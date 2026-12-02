@@ -1494,6 +1494,11 @@ void PlanController::readFailed(const QString &why, int ms)
     flashButton(m_readText, u"READ"_s, ms);
 }
 
+QStringList PlanController::vehicleMissionLabels(int total) const
+{
+    return m_onVehicle.size() == total + 1 ? m_onVehicle : QStringList();
+}
+
 void PlanController::readDone(const QJsonObject &route, int count)
 {
     loadRoute(route, {}, {}, 400);
@@ -1530,9 +1535,23 @@ void PlanController::doUpload()
     QList<MissionItem> items;
     for (const RawItem &r : uploadItems(m_compiled.items)) items.append(missionItemOf(r));
     const int n = int(items.size());
+    // What each item is, for RESTART on the bottom bar: the command and the segment it flies,
+    // numbered as its card in the list
+    QHash<QString, int> segNo;
+    const QJsonArray all = segs();
+    for (qsizetype i = 0; i < all.size(); ++i) segNo.insert(all[i].toObject().value(u"id"_s).toString(), int(i) + 1);
+    QStringList labels;
+    for (const CompiledItem &it : m_compiled.items) {
+        if (it.isHome || labels.isEmpty()) { labels << u"HOME"_s; continue; }
+        QString l = missionCommandLabel(it.command);
+        if (const int no = segNo.value(it.segId); no > 0)
+            l += u" · %1 %2"_s.arg(no).arg(segmentDef(it.segType).value(u"label"_s).toString());
+        labels << l;
+    }
     QPointer<PlanController> self(this);
-    m_cmd->uploadMission(items, [self, n](bool ok, const QString &text) {
+    m_cmd->uploadMission(items, [self, n, labels](bool ok, const QString &text) {
         if (!self) return;
+        if (ok) self->m_onVehicle = labels;
         if (!ok) emit self->toast(u"Upload failed: %1"_s.arg(text));
         self->flashButton(self->m_uploadText, ok ? u"DONE (%1)"_s.arg(n) : u"UPLOAD"_s, 2000);
     });
@@ -1552,7 +1571,12 @@ void PlanController::doRead()
             if (!self) return;
             if (!ok) { self->readFailed(u"Read failed: %1"_s.arg(error), 2000); return; }
             QList<RawItem> raw;
-            for (qsizetype i = 0; i < items.size(); ++i) raw.append(rawOf(int(i), items[i]));
+            QStringList labels;
+            for (qsizetype i = 0; i < items.size(); ++i) {
+                raw.append(rawOf(int(i), items[i]));
+                labels << (i == 0 ? u"HOME"_s : missionCommandLabel(items[i].command));
+            }
+            self->m_onVehicle = labels;
             const QJsonObject route = itemsToRoute(raw, u"From vehicle"_s, true);
             // ArduPilot always keeps its home at seq 0: with nothing after it there is no mission
             if (route.value(u"segments"_s).toArray().isEmpty()) self->readFailed(u"The vehicle has no mission stored (only its home position)."_s, 10);
