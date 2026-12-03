@@ -1,5 +1,6 @@
 // TextFocusGuard: a press away from the focused text field clears its focus (the touch keyboard
-// of a Windows tablet came back on every tap), one on the field keeps it, a read-only text is left alone.
+// of a Windows tablet came back on every tap), one on the field keeps it, a read-only text is left
+// alone; the input panel is hidden whenever the focus leaves the text, also without a press (Enter).
 #include "ui/TextFocusGuard.h"
 
 #include <QPointingDevice>
@@ -7,6 +8,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QTest>
 
 using namespace corv;
@@ -28,6 +30,8 @@ import QtQuick
 Item {
     width: 400; height: 300
     TextInput { objectName: "field"; x: 10; y: 10; width: 120; height: 30; text: "10" }
+    TextInput { objectName: "entry"; x: 140; y: 10; width: 120; height: 30; text: "5"; onAccepted: focus = false }
+    Rectangle { objectName: "button"; x: 270; y: 10; width: 60; height: 30; activeFocusOnTab: true }
     TextEdit { objectName: "log"; x: 10; y: 60; width: 120; height: 60; readOnly: true; text: "PreArm: GPS" }
     Rectangle { objectName: "scene"; x: 200; y: 100; width: 180; height: 180; color: "black" }
 }
@@ -99,6 +103,72 @@ private slots:
         QVERIFY(log->hasActiveFocus());
         QTest::mouseClick(&v, Qt::LeftButton, {}, QPoint(290, 190));
         QVERIFY(log->hasActiveFocus());
+    }
+
+    // CfgInput drops its focus on Enter: no press follows, the panel must go all the same
+    void enterThatDropsFocusHidesPanel()
+    {
+        QQuickWindow v;
+        if (!load(v)) QSKIP("no active window on this platform");
+        TextFocusGuard guard(&v);
+        QSignalSpy hidden(&guard, &TextFocusGuard::inputPanelHidden);
+        QQuickItem *entry = item("entry");
+        entry->forceActiveFocus();
+        QVERIFY(entry->hasActiveFocus());
+        QCOMPARE(hidden.count(), 0);
+        QTest::keyClick(&v, Qt::Key_Return);
+        QVERIFY(!entry->hasActiveFocus());
+        QVERIFY(hidden.count() >= 1);
+    }
+
+    void focusMovedByCodeHidesPanel()
+    {
+        QQuickWindow v;
+        if (!load(v)) QSKIP("no active window on this platform");
+        TextFocusGuard guard(&v);
+        QSignalSpy hidden(&guard, &TextFocusGuard::inputPanelHidden);
+        item("field")->forceActiveFocus();
+        QCOMPARE(hidden.count(), 0);
+        item("button")->forceActiveFocus();   // a dialog's OK button, a page taking the focus
+        QVERIFY(hidden.count() >= 1);
+    }
+
+    void focusFromFieldToFieldKeepsPanel()
+    {
+        QQuickWindow v;
+        if (!load(v)) QSKIP("no active window on this platform");
+        TextFocusGuard guard(&v);
+        QSignalSpy hidden(&guard, &TextFocusGuard::inputPanelHidden);
+        item("field")->forceActiveFocus();
+        item("entry")->forceActiveFocus();
+        QVERIFY(item("entry")->hasActiveFocus());
+        QCOMPARE(hidden.count(), 0);
+    }
+
+    void pressAwayHidesPanel()
+    {
+        QQuickWindow v;
+        if (!load(v)) QSKIP("no active window on this platform");
+        TextFocusGuard guard(&v);
+        QSignalSpy hidden(&guard, &TextFocusGuard::inputPanelHidden);
+        item("field")->forceActiveFocus();
+        QTest::mouseClick(&v, Qt::LeftButton, {}, QPoint(40, 25));   // on the field: keeps typing
+        QCOMPARE(hidden.count(), 0);
+        QTest::mouseClick(&v, Qt::LeftButton, {}, QPoint(290, 190));
+        QVERIFY(hidden.count() >= 1);
+    }
+
+    void fieldDestroyedHidesPanel()
+    {
+        QQuickWindow v;
+        if (!load(v)) QSKIP("no active window on this platform");
+        TextFocusGuard guard(&v);
+        QSignalSpy hidden(&guard, &TextFocusGuard::inputPanelHidden);
+        QQuickItem *field = item("field");
+        field->forceActiveFocus();
+        delete field;   // its page unloaded while the keyboard was up
+        QTest::touchEvent(&v, QTest::createTouchDevice()).press(0, QPoint(290, 190));
+        QVERIFY(hidden.count() >= 1);
     }
 };
 
