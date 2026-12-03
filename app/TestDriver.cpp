@@ -191,7 +191,7 @@ QJsonValue TestDriver::stats() const
             v.insert(u"visible"_s, it->isVisible());
             v.insert(u"width"_s, it->width());
             v.insert(u"height"_s, it->height());
-            for (const char *p : {"graphicsApi", "fps", "chunks", "visibleChunks", "drawCalls", "satelliteImages", "satelliteMB", "agl",
+            for (const char *p : {"graphicsApi", "fps", "gpuMs", "chunks", "visibleChunks", "drawCalls", "terrainTriangles", "satelliteImages", "satelliteMB", "agl",
                                   "schematic", "thirdPerson", "trajectory", "orbitDistance", "orbitPitch"})
                 v.insert(QString::fromLatin1(p), QJsonValue::fromVariant(it->property(p)));
             views.append(v);

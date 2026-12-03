@@ -456,7 +456,7 @@ void LidarController::startDemo()
     PointCloudData::instance().visible = true;
     setStrip(u"accum"_s, u"DEMO · SYNTHETIC SCAN"_s);
     m_statusText = span(u"ok"_s, u"DEMO"_s) +
-                   u" synthetic scan of the SRTM terrain under the demo flight — no LiDAR link.<br>Connect a vehicle and enable again for the real sensor."_s;
+                   u" synthetic scan of the terrain model under the demo flight — no LiDAR link.<br>Connect a vehicle and enable again for the real sensor."_s;
     setActive(true);
     emit statusChanged();
     emit enabledChanged();

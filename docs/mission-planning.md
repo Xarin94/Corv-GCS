@@ -202,7 +202,7 @@ following (with its terrain database) is described in ArduPilot's
 work in advance, so the mission flies the same with or without it.
 
 When the autopilot's terrain database is on (`TERRAIN_ENABLE`), the vehicle asks the GCS for the
-terrain around it and the GCS answers from the same SRTM tiles, as Mission Planner does — the area
+terrain around it and the GCS answers from its elevation tiles (Copernicus GLO-30, SRTM where there is none), as Mission Planner does with SRTM — the area
 around the vehicle (9 grids, at the default 100 m spacing) loads in about 40 s. Where a tile is
 missing or has holes, the GCS does not answer rather than send a made-up height; the vehicle keeps
 asking and shows the terrain as pending. If blocks stay pending and the vehicle asks for nothing, it

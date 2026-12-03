@@ -240,7 +240,7 @@ Flickable {
                     Num { key: "fillPct"; tip: "0 = grey lines only" }
                     CfgCheck {
                         width: 300
-                        text: "Draw through the terrain mesh (SRTM is ±5 m; a lake's surface covers the sea bed)"
+                        text: "Draw through the terrain mesh (the elevation model is ±5 m; a lake's surface covers the sea bed)"
                         checked: !!page.c.overTerrain
                         onToggled: (on) => Ros.setField("overTerrain", on)
                     }

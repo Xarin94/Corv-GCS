@@ -226,7 +226,7 @@ Flickable {
                     }
                     CfgCheck {
                         width: 300
-                        text: "Draw through the terrain mesh (SRTM is coarser than the LiDAR)"
+                        text: "Draw through the terrain mesh (the 30 m elevation model is coarser than the LiDAR)"
                         checked: !!page.c.overTerrain
                         onToggled: (on) => Lidar.setField("overTerrain", on)
                     }

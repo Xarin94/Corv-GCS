@@ -141,7 +141,7 @@ void TerrainFeeder::sendNext()
             if (!m_reportedMissing.contains(grid)) {
                 m_reportedMissing.insert(grid);
                 LOG_W("terrain-feed") << "no elevation data near" << gridText(b.lat, b.lon)
-                                      << "- blocks left unanswered (SRTM tile missing or void)";
+                                      << "- blocks left unanswered (elevation tile missing or void)";
             }
             continue;
         }
@@ -186,7 +186,7 @@ void TerrainFeeder::onReport(const mavlink_terrain_report_t &r)
               "(Firmware newer than 4.6 can also run without it: TERRAIN_OPTIONS bit 1, Disable Disk.)"_s.arg(r.pending);
         hud = u"TERRAIN: vehicle SD card not readable"_s;
     } else if (recent(m_lastMissing) && !recent(m_lastSent)) {
-        why = u"the vehicle asks for terrain the GCS has no elevation data for (SRTM tile missing or void): "
+        why = u"the vehicle asks for terrain the GCS has no elevation data for (elevation tile missing or void): "
               "add the tile to topo/ or allow the download"_s;
         hud = u"TERRAIN: no elevation data here"_s;
     } else if (recent(m_lastSent)) {

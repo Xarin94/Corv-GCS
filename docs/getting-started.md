@@ -66,18 +66,31 @@ The window has no frame: move the mouse to the top edge for the minimise / maxim
 
 ## Terrain and imagery
 
-The 3D terrain is built from **SRTM** elevation tiles, one file per 1° × 1° square (about 25 MB at
-30 m resolution, named like `N47E011.hgt`). The tiles under the vehicle are **downloaded
-automatically** when a network is available and kept on disk, in `data/terrain` next to the
-installation (in the per-user data folder when the installation folder is read-only). Without a
-network you can:
+The 3D terrain is built from the **Copernicus DEM GLO-30** elevation model: 30 m, made from the
+TanDEM-X radar satellites, with no holes and more accurate than SRTM (about 4 m in the open). It
+is a surface model: it follows tree tops and roofs, not the ground under them. The tiles under the
+vehicle, one per 1° × 1° square (about 40 MB to download), are **downloaded automatically** when a
+network is available, converted to `.hgt` files (`N47E011.hgt`, 25 MB) and kept in
+`data/terrain/glo30` next to the installation (in the per-user data folder when the installation
+folder is read-only). Where Copernicus has no tile, **SRTM** is used instead. A tile already on
+disk as SRTM is replaced by its GLO-30 copy the next time it is in view.
+
+Near the aircraft the terrain is drawn finer than the 30 m samples: up to four points a sample, on
+a smooth surface that passes through every measured height (it rounds hills and valleys, it never
+lowers a summit). Heights for the vehicle (AGL, the autopilot's terrain data) always come from the
+samples themselves.
+
+Without a network you can:
 
 - put your own `.hgt` files in `topography/` inside the installation folder, or pick a folder in
   **SYS CONFIG → 3D VIEW → TERRAIN (HGT FOLDER)** — from
   [OpenTopography](https://portal.opentopography.org/raster?opentopoID=OTSRTM.082015.4326.1) or
   [USGS EarthExplorer](https://earthexplorer.usgs.gov/);
 - download an area ahead of time in **SYS CONFIG → OFFLINE DATA DOWNLOAD**: a latitude/longitude
-  box, the highest satellite zoom to keep, and the SRTM tiles under it.
+  box, the highest satellite zoom to keep, and the elevation tiles under it.
+
+Elevation data: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and
+Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 
 Satellite tiles are cached as they are shown, so an area flown once works offline afterwards.
 

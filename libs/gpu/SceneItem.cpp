@@ -708,8 +708,12 @@ public:
         if (m_statClock.isValid() && m_statClock.elapsed() >= 1000) {
             SceneItem::Stats st{m_terrain ? m_terrain->chunkCount() : 0, m_terrain ? m_terrain->drawCalls() : 0,
                                 m_terrain ? m_terrain->visibleChunks() : 0, m_frames * 1000.0 / m_statClock.elapsed(), m_api,
-                                m_terrain ? m_terrain->imageCount() : 0, m_terrain ? m_terrain->imageBytes() / 1048576.0 : 0};
+                                m_terrain ? m_terrain->imageCount() : 0, m_terrain ? m_terrain->imageBytes() / 1048576.0 : 0,
+                                m_frames ? double(m_triSum) / m_frames : 0, m_gpuFrames ? m_gpuSum / m_gpuFrames : 0};
             m_frames = 0;
+            m_triSum = 0;
+            m_gpuSum = 0;
+            m_gpuFrames = 0;
             m_statClock.restart();
             QMetaObject::invokeMethod(it, [it, st] { it->reportStats(st); }, Qt::QueuedConnection);
         }
@@ -721,6 +725,11 @@ public:
     {
         const double renderStart = monoMs();
         ++m_frames;
+        // The GPU time of an earlier frame, when the scene graph was made with timestamps
+        if (const double gpu = cb->lastCompletedGpuTime(); gpu > 0) {
+            m_gpuSum += gpu * 1000;
+            ++m_gpuFrames;
+        }
         QRhiResourceUpdateBatch *u = rhi()->nextResourceUpdateBatch();
         if (m_changes) m_terrain->sync(*m_changes, u);
         m_terrain->applyDetail(m_detailOps, u);
@@ -792,6 +801,7 @@ public:
             cb->beginPass(renderTarget(), m_sky, {1.0f, 0}, u);
             if (!m_relative) m_terrain->draw(cb, out);
         }
+        if (!m_relative) m_triSum += m_terrain->triangles();
         // The solid ROS surface before the vehicle, so the vehicle stays in front of the bed it floats over
         m_ros->drawOpaque(cb, out);
         m_overlay->drawOpaque(cb, out);
@@ -1126,6 +1136,9 @@ private:
     SceneItem *m_item = nullptr;
     QElapsedTimer m_statClock;
     int m_frames = 0;
+    qint64 m_triSum = 0;
+    double m_gpuSum = 0;
+    int m_gpuFrames = 0;
     double m_syncMs = 0;
     QString m_api;
     bool m_formatReported = false;

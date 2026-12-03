@@ -77,8 +77,8 @@ Triangles of a fixed size grow on the screen as the aircraft descends — the he
 
 ### How water is found
 
-The terrain comes from SRTM elevation tiles, and SRTM **flattens every lake to a single height and
-the sea to 0 m**. Real ground is never flat to the metre over a dozen samples, so a point whose
+The terrain comes from Copernicus GLO-30 elevation tiles (SRTM where GLO-30 has none), and both
+**flatten every lake to a single height and the sea to 0 m**. Real ground is never flat to the metre over a dozen samples, so a point whose
 3 × 3 neighbours and the four samples at distance 2 all equal its own height is a water surface.
 Tested on real tiles, the test finds the lakes at their levels with almost no false positives:
 
@@ -111,10 +111,10 @@ goes down to −4 900 m). There the terrain drawn is the bed and the surface is 
 
 - The water treatment is drawn in the schematic view only; with the satellite imagery on, a lake
   surface still hides what is under it.
-- SRTM has no lake bathymetry: under a lake there is no bottom to draw.
+- The elevation data has no lake bathymetry: under a lake there is no bottom to draw.
 - Land below sea level (Dead Sea shore, polders) reads as sea; the Caspian as a surface at 0 m
   instead of −28 m.
-- Small lakes, rivers and flooded quarries are often not flattened in SRTM — see the next section
+- Small lakes, rivers and flooded quarries are often not flattened — see the next section
   for what happens when a sub is in one.
 
 ## 4. Subs and ROVs
@@ -127,7 +127,7 @@ So for a sub (`MAV_TYPE_SUBMARINE`) the GCS anchors that 0 to the water it dives
 sea level under home, else the ground at home, and places the vehicle at that surface plus the
 depth (`relative_alt`). The altitude readout is then true MSL, and `TERR ALT` shows minus the depth.
 
-When the elevation data shows no water under the sub — a flooded quarry, a lake SRTM does not
+When the elevation data shows no water under the sub — a flooded quarry, a lake the data does not
 flatten — the sub is still in water: around it (500 m), ground within 1.5 m of its surface is drawn
 and treated as that water, with the surface grid and no clipping.
 

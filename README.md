@@ -176,3 +176,8 @@ Questions and bug reports: [issues](https://github.com/Xarin94/Corv-GCS/issues),
 ## License
 
 [Apache License 2.0](LICENSE)
+
+Elevation data: Copernicus DEM GLO-30, downloaded by the program from the AWS open data registry.
+Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH
+2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. SRTM
+(NASA / USGS) where GLO-30 has no tile.

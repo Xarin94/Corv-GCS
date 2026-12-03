@@ -346,6 +346,7 @@ Item {
                     SysRow { sub: "TERRAIN & LIGHT" }
                     SysRow {
                         label: "TERRAIN (HGT FOLDER)"
+                        tip: "The 3D terrain and the heights come from Copernicus GLO-30 (30 m), downloaded around the aircraft; SRTM where GLO-30 has no tile. A folder of your own adds SRTM .hgt tiles, used where no GLO-30 tile is on disk"
                         Column {
                             width: parent.width
                             spacing: 4
@@ -358,6 +359,8 @@ Item {
                             Status { text: Theme.tr(SysConfig.hgtStatus) }
                         }
                     }
+                    // Required by the Copernicus DEM licence wherever the data is shown
+                    SysRow { note: "Elevation produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved" }
                     SysRow {
                         // TERRAIN_REQUEST / TERRAIN_DATA: the database of an autopilot with TERRAIN_ENABLE
                         label: "VEHICLE TERRAIN DATA"
@@ -687,7 +690,7 @@ Item {
                             width: parent.width
                             spacing: 2
                             CfgCheck { id: oSat; width: parent.width; text: "Satellite tiles"; checked: true }
-                            CfgCheck { id: oSrtm; width: parent.width; text: "SRTM1 elevation"; checked: true }
+                            CfgCheck { id: oSrtm; width: parent.width; text: "Elevation (GLO-30, 30 m)"; checked: true }
                         }
                     }
                     SysRow {

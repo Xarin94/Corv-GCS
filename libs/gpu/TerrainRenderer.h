@@ -3,9 +3,16 @@
 // Per grid size (121 for SRTM1 chunks, 41 for SRTM3): one R16 texture array
 // with a layer per chunk, one vertex buffer of (column, row), one index buffer
 // per decimation step 1/2/4/8. Each frame the visible chunks (frustum test on
-// their box) are grouped by grid, satellite image size and step, and drawn
+// their box) are grouped by grid, satellite image size and mesh, and drawn
 // instanced: a handful of draw calls for ~500 chunks. The step comes from the
 // screen-space error (6 px over the 30.9 m SRTM1 spacing), as lodStepForDistance().
+// A chunk close enough for step 1 to exceed that error by two is drawn as patches
+// of 8 x 8 samples, each culled and given its own level: 4 or 2 vertices a sample
+// near the camera (a Catmull-Rom bicubic through the samples, terrain.vert), step
+// 1..8 further. Every piece hangs a skirt under its border against the cracks
+// between levels. Measured flying the Inn valley 400 m over the ground (Radeon
+// Vega 7, 1600 x 810): 10-15 % more triangles, skirts included, and the same GPU
+// time within the noise (8-12 ms a frame before and after).
 //
 // Satellite imagery (ChunkImage) lives in texture arrays too, BC1 with the whole
 // mip chain (RGBA8 where the GPU has no BC1); a chunk's instance carries its
@@ -82,8 +89,12 @@ public:
 private:
     struct Draw {
         int sat = 0;        // satellite array key, 0: none
-        int step = 0;       // index into the decimation steps
+        int mesh = 0;       // 0..3 a whole chunk at a decimation step, 4.. a patch level
         int first = 0, count = 0;
+    };
+    struct Mesh {           // a patch level: the same buffers for every grid size
+        std::unique_ptr<QRhiBuffer> vbuf, ibuf;
+        quint32 indexCount = 0;
     };
     struct Grid {
         int size = 0;
@@ -170,6 +181,7 @@ private:
     int m_maxLayers = 2048;
     int m_drawCalls = 0, m_visible = 0;
     qint64 m_triangles = 0;
+    Mesh m_patch[6];
 };
 
 } // namespace corv

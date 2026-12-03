@@ -40,7 +40,7 @@ const char *kRelNav = "corv-relnav";
 const char *kHudCells = "datad-hud-cells";
 constexpr int kSatMinZoom = 11;           // OfflineDownloader.js
 constexpr qint64 kMaxSatTiles = 300000;   // ~4-6 GB of imagery
-constexpr int kMaxSrtmTiles = 200;        // ~5 GB of elevation data
+constexpr int kMaxSrtmTiles = 200;        // ~8 GB to download, 5 GB on disk
 
 // The fields a HUD cell can show (HUD_FIELD_DEFS of UIController.js)
 struct HudField { const char *key, *label, *unit; };
@@ -119,21 +119,21 @@ SysConfig::SysConfig(VehicleHub *hub, CommandSender *cmd, QObject *parent) : QOb
     connect(&HgtStore::instance(), &HgtStore::tileLoaded, this, [this] { emit hgtChanged(); }, Qt::QueuedConnection);
     connect(&HgtDownloader::instance(), &HgtDownloader::tileDone, this, [this] { emit hgtChanged(); });
 
-    // Offline download progress: SRTM first, then the satellite tiles
+    // Offline download progress: elevation first, then the satellite tiles
     connect(&HgtDownloader::instance(), &HgtDownloader::areaProgress, this, [this](int dl, int, int nf, int err, int total) {
         if (!m_offlineBusy) return;
-        m_offlineStatus = u"SRTM: %1 downloaded, %2 no data, %3 errors / %4"_s.arg(dl).arg(nf).arg(err).arg(total);
+        m_offlineStatus = u"Elevation: %1 downloaded, %2 no data, %3 errors / %4"_s.arg(dl).arg(nf).arg(err).arg(total);
         m_offlineProgress = total ? double(dl + nf + err) / total : 1;
         emit offlineChanged();
     });
     connect(&HgtDownloader::instance(), &HgtDownloader::areaFinished, this, [this](int dl, int, int, int, int, bool cancelled) {
         if (!m_offlineBusy) return;
         if (cancelled) { m_offlineBusy = false; m_offlineStatus = u"Cancelled"_s; emit offlineChanged(); return; }
-        m_offlineStatus = u"SRTM: %1 downloaded"_s.arg(dl);
+        m_offlineStatus = u"Elevation: %1 downloaded"_s.arg(dl);
         emit offlineChanged();
         emit hgtChanged();
         if (m_satAfterSrtm) startSatellite();
-        else { m_offlineBusy = false; m_offlineStatus = u"Done! SRTM: %1 downloaded"_s.arg(dl); emit offlineChanged(); }
+        else { m_offlineBusy = false; m_offlineStatus = u"Done! Elevation: %1 downloaded"_s.arg(dl); emit offlineChanged(); }
     });
     connect(&TileStore::instance(), &TileStore::prefetchProgress, this, [this](int dl, int failed, int total) {
         if (!m_offlineBusy) return;
@@ -689,7 +689,7 @@ QString SysConfig::offlineEstimate(const QString &nT, const QString &sT, const Q
     QStringList parts;
     const QLocale loc(QLocale::English);
     if (satTiles > 0) parts << u"~%1 sat tiles"_s.arg(loc.toString(satTiles));
-    if (srtmTiles > 0) parts << u"%1 SRTM tiles (~%2 MB)"_s.arg(srtmTiles).arg(loc.toString(srtmTiles * 25));
+    if (srtmTiles > 0) parts << u"%1 elevation tiles (GLO-30, ~%2 MB to download)"_s.arg(srtmTiles).arg(loc.toString(srtmTiles * 40));
     if (satTiles > kMaxSatTiles || srtmTiles > kMaxSrtmTiles) parts << u"— AREA TOO LARGE, reduce bounds or zoom"_s;
     return parts.isEmpty() ? u"Nothing selected"_s : parts.join(u" + "_s);
 }

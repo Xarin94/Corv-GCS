@@ -157,7 +157,7 @@ What each **SENSOR** profile fills in:
 | **MEMORY (samples)** | 20 | A cell averages at most this many samples (messages), then follows a moving average: lower follows a changing scene faster, higher averages more noise away. |
 | **MAX TILES** | 2 048 | Tiles of 30 × 30 cells kept; past this, the farthest from the vehicle are dropped. 2 048 tiles ≈ 16 ha at 30 cm. |
 | **TRIANGLE FILL OPACITY (%)** | 10 | How opaque the triangles between the lines are; 0 = grey lines only. Up to 60. |
-| **DRAW THROUGH THE TERRAIN MESH** | on | The surface is drawn over the elevation model even where it is under it: SRTM is ±5 m, and a lake's flat surface would hide the sea bed. Untick to let the terrain hide it. |
+| **DRAW THROUGH THE TERRAIN MESH** | on | The surface is drawn over the elevation model even where it is under it: the elevation model is ±5 m, and a lake's flat surface would hide the sea bed. Untick to let the terrain hide it. |
 
 ---
 

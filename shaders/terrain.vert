@@ -1,27 +1,34 @@
 #version 440
 // Terrain chunk (port of the vertex part of TerrainRenderer.js).
 // Heights live in a texture array, one layer per chunk (R16 unorm with a
-// +32768 offset: QRhi has no signed 16-bit format). The vertex shader
-// rebuilds the position and the normal (central differences, one-sided on the
-// chunk edge) from them; every chunk of a grid size shares one vertex buffer
-// of (column, row) pairs, and the decimation is the index buffer.
+// +32768 offset: QRhi has no signed 16-bit format). A whole chunk uses one
+// vertex buffer of (column, row) shared by every chunk of its grid size, the
+// decimation being the index buffer. A chunk near the camera is drawn as
+// patches of 8 x 8 samples instead, each at its own level: where a sample
+// spans many pixels a patch has 2 or 4 vertices a sample, their height a
+// Catmull-Rom bicubic through the samples (it passes through every measured
+// height, so no summit is cut down). Every piece hangs a skirt under its
+// border, which hides the cracks between neighbours drawn at other levels.
+// The slope for the hillshade is taken per pixel (terrain.frag).
 // A chunk with satellite imagery carries its layer in the image array; the
 // image covers the chunk edge to edge, so (column, row) / (grid - 1) is its UV.
 
-layout(location = 0) in vec2 grid;        // column, row
+layout(location = 0) in vec3 grid;        // column, row (in the patch, fractions when subdivided), 1 on a skirt
 layout(location = 1) in vec4 chunk;       // per instance: x0, z0, dx, dz
 layout(location = 2) in vec2 layerMax;    // per instance: texture array layer, grid max index
-layout(location = 3) in float satLayer;   // per instance: satellite image layer, -1 none
+layout(location = 3) in vec2 satSkirt;    // per instance: satellite image layer (-1 none), skirt depth (m)
+layout(location = 4) in vec2 origin;      // per instance: first column, row of the patch (0, 0: a whole chunk)
 
 layout(location = 0) out float vLight;
 layout(location = 1) out float vH;
 layout(location = 2) out vec2 vXZ;
-layout(location = 3) out float vShade;
+layout(location = 3) out vec2 vGrid;
 layout(location = 4) out float vDist;
 layout(location = 5) out float vWater;
 layout(location = 6) out vec3 vTint;
 layout(location = 7) out vec2 vUV;
 layout(location = 8) flat out float vSat;
+layout(location = 9) flat out vec4 vChunk;   // heights layer, grid max index, dx, dz
 
 layout(std140, binding = 0) uniform Buf {
     mat4 viewProj;
@@ -36,50 +43,77 @@ layout(std140, binding = 0) uniform Buf {
 };
 layout(binding = 1) uniform sampler2DArray heights;
 
-float hAt(ivec2 g, int l)
+int gmax;
+int layer;
+
+float hAt(ivec2 g)
 {
-    return floor(texelFetch(heights, ivec3(g, l), 0).r * 65535.0 + 0.5) - 32768.0;
+    g = clamp(g, ivec2(0), ivec2(gmax));
+    return floor(texelFetch(heights, ivec3(g, layer), 0).r * 65535.0 + 0.5) - 32768.0;
+}
+
+// The height the isolines follow, lightly smoothed: metre-level noise on flat
+// ground would otherwise break a level into dozens of rings
+float smoothAt(ivec2 g)
+{
+    return 0.5 * hAt(g) + 0.125 * (hAt(g + ivec2(1, 0)) + hAt(g - ivec2(1, 0)) + hAt(g + ivec2(0, 1)) + hAt(g - ivec2(0, 1)));
+}
+
+vec4 catmullRom(float t)
+{
+    float t2 = t * t, t3 = t2 * t;
+    return vec4(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2);
+}
+
+float bicubic(ivec2 g, vec2 f)
+{
+    vec4 wx = catmullRom(f.x), wy = catmullRom(f.y);
+    float h = 0.0;
+    for (int j = 0; j < 4; ++j) {
+        float row = wx.x * hAt(g + ivec2(-1, j - 1)) + wx.y * hAt(g + ivec2(0, j - 1))
+                  + wx.z * hAt(g + ivec2(1, j - 1)) + wx.w * hAt(g + ivec2(2, j - 1));
+        h += wy[j] * row;
+    }
+    return h;
 }
 
 void main()
 {
-    int gmax = int(layerMax.y + 0.5);
-    int l = int(layerMax.x + 0.5);
-    ivec2 g = ivec2(grid + 0.5);
-    float h = hAt(g, l);
-    ivec2 e = ivec2(min(g.x + 1, gmax), g.y);
-    ivec2 w = ivec2(max(g.x - 1, 0), g.y);
-    ivec2 s = ivec2(g.x, min(g.y + 1, gmax));
-    ivec2 n = ivec2(g.x, max(g.y - 1, 0));
-    float hE = hAt(e, l), hW = hAt(w, l), hS = hAt(s, l), hN = hAt(n, l);
-    float ex = float(e.x - w.x) * chunk.z;
-    float ey = hE - hW;
-    float sz = float(s.y - n.y) * chunk.w;
-    float sy = hS - hN;
-    vec3 normal = normalize(vec3(-sz * ey, sz * ex, -sy * ex));
+    gmax = int(layerMax.y + 0.5);
+    layer = int(layerMax.x + 0.5);
+    vec2 gp = origin + grid.xy;
+    ivec2 g = ivec2(floor(gp + 1e-3));
+    vec2 f = max(gp - vec2(g), vec2(0.0));
+    float h, hs;
+    if (f.x > 1e-3 || f.y > 1e-3) {
+        // Between samples (a subdivided patch)
+        h = bicubic(g, f);
+        hs = mix(mix(smoothAt(g), smoothAt(g + ivec2(1, 0)), f.x), mix(smoothAt(g + ivec2(0, 1)), smoothAt(g + ivec2(1, 1)), f.x), f.y);
+    } else {
+        h = hAt(g);
+        hs = smoothAt(g);
+    }
+    vH = hs;
 
-    // Isolines follow a lightly smoothed height: metre-level SRTM noise on flat
-    // ground would otherwise break a level into dozens of rings
-    vH = 0.5 * h + 0.125 * (hE + hW + hS + hN);
-
-    // Water: SRTM flattens lakes to one height and the sea to 0
+    // Water: SRTM and GLO-30 flatten lakes to one height and the sea to 0 (the nearest sample)
+    ivec2 gw = clamp(ivec2(floor(gp + 0.5)), ivec2(0), ivec2(gmax));
+    float hw = hAt(gw);
     float water = 0.0;
-    if (params.w > 0.5 && h >= 0.0 && hE == h && hW == h && hS == h && hN == h) {
-        int x0 = max(g.x - 1, 0), x1 = min(g.x + 1, gmax);
-        int y0 = max(g.y - 1, 0), y1 = min(g.y + 1, gmax);
-        bool isFlat = hAt(ivec2(x1, y0), l) == h && hAt(ivec2(x0, y0), l) == h
-                 && hAt(ivec2(x1, y1), l) == h && hAt(ivec2(x0, y1), l) == h
-                 && hAt(ivec2(min(g.x + 2, gmax), g.y), l) == h && hAt(ivec2(max(g.x - 2, 0), g.y), l) == h
-                 && hAt(ivec2(g.x, min(g.y + 2, gmax)), l) == h && hAt(ivec2(g.x, max(g.y - 2, 0)), l) == h;
+    if (params.w > 0.5 && hw >= 0.0 && hAt(gw + ivec2(1, 0)) == hw && hAt(gw - ivec2(1, 0)) == hw
+        && hAt(gw + ivec2(0, 1)) == hw && hAt(gw - ivec2(0, 1)) == hw) {
+        bool isFlat = hAt(gw + ivec2(1, -1)) == hw && hAt(gw + ivec2(-1, -1)) == hw
+                 && hAt(gw + ivec2(1, 1)) == hw && hAt(gw + ivec2(-1, 1)) == hw
+                 && hAt(gw + ivec2(2, 0)) == hw && hAt(gw - ivec2(2, 0)) == hw
+                 && hAt(gw + ivec2(0, 2)) == hw && hAt(gw - ivec2(0, 2)) == hw;
         water = isFlat ? 1.0 : 0.0;
     }
     vWater = water;
 
-    vec3 world = vec3(chunk.x + float(g.x) * chunk.z, h, chunk.y + float(g.y) * chunk.w);
+    vec3 world = vec3(chunk.x + gp.x * chunk.z, h - grid.z * satSkirt.y, chunk.y + gp.y * chunk.w);
     vXZ = world.xz;
+    vGrid = gp;
+    vChunk = vec4(float(layer), float(gmax), chunk.z, chunk.w);
     vLight = params.y;   // flat light at MAP BRIGHTNESS
-    // Cartographic hillshade of the schematic style: light from the north-west, 45 degrees up
-    vShade = max(0.0, dot(normal, vec3(-0.5, 0.70710678, -0.5)));
     vDist = length(world - camPos.xyz);
 
     // Height palette of getHeightColor()
@@ -98,8 +132,8 @@ void main()
     else if (h <= 3500.0) tint = mix(R, P, (h - 2800.0) / 700.0);
     else if (h <= 4000.0) tint = mix(P, B, (h - 3500.0) / 500.0);
     vTint = tint;
-    vUV = vec2(g) / float(gmax);
-    vSat = satLayer;
+    vUV = gp / float(gmax);
+    vSat = satSkirt.x;
 
     gl_Position = viewProj * vec4(world, 1.0);
 }

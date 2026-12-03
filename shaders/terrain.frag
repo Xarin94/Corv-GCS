@@ -1,6 +1,8 @@
 #version 440
 // Terrain colour (port of the fragment part of TerrainRenderer.js).
-// Schematic style: near-black ground with a north-west hillshade, isolines
+// Schematic style: near-black ground with a north-west hillshade (the slope
+// per pixel: the samples' central differences, bilinear between them, so a
+// chunk far away and drawn coarse keeps the relief of every sample), isolines
 // every 10 / 50 / 250 m that fade level by level where they would crowd
 // closer than a few pixels, a 1 km grid, water in dark blue, the triangle grid
 // around the aircraft flying low; the world ends on the schematic radius.
@@ -11,12 +13,13 @@
 layout(location = 0) in float vLight;
 layout(location = 1) in float vH;
 layout(location = 2) in vec2 vXZ;
-layout(location = 3) in float vShade;
+layout(location = 3) in vec2 vGrid;
 layout(location = 4) in float vDist;
 layout(location = 5) in float vWater;
 layout(location = 6) in vec3 vTint;
 layout(location = 7) in vec2 vUV;
 layout(location = 8) flat in float vSat;
+layout(location = 9) flat in vec4 vChunk;   // heights layer, grid max index, dx, dz
 
 layout(location = 0) out vec4 fragColor;
 
@@ -31,6 +34,7 @@ layout(std140, binding = 0) uniform Buf {
     vec4 detailWin[4];   // per level: the centre's px in the window; the window's origin in the texture
     vec4 detailOn;       // 1 for a level in use
 };
+layout(binding = 1) uniform sampler2DArray heights;
 layout(binding = 2) uniform sampler2DArray satellite;
 layout(binding = 3) uniform sampler2D zoneCov;     // R no-fly, G conditional from the surface, B zones above the ground
 layout(binding = 4) uniform sampler2D zoneFloor;   // R lowest floor AGL, G lowest floor MSL (60000: none)
@@ -81,8 +85,35 @@ float triGrid(vec2 p, vec2 dpx, vec2 dpy, float widthPx)
     return max(line.x, max(line.y, line.z)) * keep * edge;
 }
 
+float hT(ivec2 g)
+{
+    g = clamp(g, ivec2(0), ivec2(int(vChunk.y + 0.5)));
+    return floor(texelFetch(heights, ivec3(g, int(vChunk.x + 0.5)), 0).r * 65535.0 + 0.5) - 32768.0;
+}
+
+// Height change per sample east and south: central differences, one-sided on the chunk's edge
+vec2 slopeAt(ivec2 g)
+{
+    int m = int(vChunk.y + 0.5);
+    int e = min(g.x + 1, m), w = max(g.x - 1, 0), s = min(g.y + 1, m), n = max(g.y - 1, 0);
+    return vec2((hT(ivec2(e, g.y)) - hT(ivec2(w, g.y))) / float(e - w), (hT(ivec2(g.x, s)) - hT(ivec2(g.x, n))) / float(s - n));
+}
+
+// Cartographic hillshade: light from the north-west, 45 degrees up
+float pixelShade()
+{
+    vec2 gp = clamp(vGrid, vec2(0.0), vec2(vChunk.y));
+    ivec2 g = min(ivec2(floor(gp)), ivec2(int(vChunk.y + 0.5) - 1));
+    vec2 f = gp - vec2(g);
+    vec2 d = mix(mix(slopeAt(g), slopeAt(g + ivec2(1, 0)), f.x), mix(slopeAt(g + ivec2(0, 1)), slopeAt(g + ivec2(1, 1)), f.x), f.y);
+    vec3 n = normalize(vec3(-d.x / vChunk.z, 1.0, -d.y / vChunk.w));
+    return max(0.0, dot(n, vec3(-0.5, 0.70710678, -0.5)));
+}
+
 vec3 schematicColor()
 {
+    // The slope only where it is drawn: no texture reads over the satellite imagery
+    float shade = params.w > 0.5 ? pixelShade() : 0.0;
     float gridLine = kmGrid(vXZ, 1000.0, 1.0);
     vec2 dpx = dFdx(vXZ), dpy = dFdy(vXZ);
     float tri = extra.x > 0.001 ? triGrid(vXZ, dpx, dpy, 1.0) * extra.x : 0.0;
@@ -93,7 +124,7 @@ vec3 schematicColor()
     float bed = (1.0 - water) * smoothstep(0.0, -2.0, vH);
     vec3 col;
     if (extra.w > 0.5) {
-        col = mix(vec3(0.31, 0.48, 0.28), vec3(0.80, 0.89, 0.67), vShade);
+        col = mix(vec3(0.31, 0.48, 0.28), vec3(0.80, 0.89, 0.67), shade);
         col = mix(col, col * vec3(0.72, 0.86, 1.15), bed);
         col = mix(col, vec3(0.62, 0.76, 0.90), water);
         col = mix(col, vec3(0.27, 0.43, 0.39), gridLine * 0.35);
@@ -102,7 +133,7 @@ vec3 schematicColor()
         col = mix(col, vec3(0.12, 0.25, 0.12), index * 0.65);
         col = mix(col, vec3(0.62, 0.30, 0.05), major * 0.9);
     } else {
-        col = vec3(0.022, 0.028, 0.034) + vec3(0.115, 0.125, 0.135) * vShade;
+        col = vec3(0.022, 0.028, 0.034) + vec3(0.115, 0.125, 0.135) * shade;
         col = mix(col, col * vec3(0.70, 0.90, 1.35), bed);
         col = mix(col, vec3(0.015, 0.045, 0.085), water);
         col = mix(col, vec3(0.12, 0.24, 0.28), gridLine * 0.7);

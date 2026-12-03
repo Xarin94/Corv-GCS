@@ -18,7 +18,13 @@ TerrainManager::TerrainManager(QObject *parent) : QObject(parent)
     m_pool.setMaxThreadCount(2);
     m_pool.setThreadPriority(QThread::LowPriority);
     // A tile arriving makes its chunks buildable
-    connect(&HgtStore::instance(), &HgtStore::tileLoaded, this, [this] { m_dirty = true; });
+    connect(&HgtStore::instance(), &HgtStore::tileLoaded, this, [this](int latBase, int lonBase) {
+        m_dirty = true;
+        const auto it = m_rebuildPending.constFind((latBase + 90) * 1000 + (lonBase + 180));
+        if (it != m_rebuildPending.cend()) rebuildTile(latBase, lonBase, it.value());
+    });
+    // A tile read again (GLO-30 arrived) or given its edges by a neighbour: its chunks change
+    connect(&HgtStore::instance(), &HgtStore::tileReplaced, this, &TerrainManager::rebuildTile);
     // A tile downloaded (autoDownloadSRTM): HgtStore forgot it was missing, read it now
     connect(&HgtDownloader::instance(), &HgtDownloader::tileDone, this, [this](int, int, int result) {
         if (result == HgtDownloader::Downloaded) m_dirty = true;
@@ -72,6 +78,37 @@ std::shared_ptr<ChunkData> TerrainManager::build(const HgtTile &tile, const Chun
     c->dz = kMetersPerDegLat / (tile.size - 1);
     c->originEpoch = epoch;
     return c;
+}
+
+void TerrainManager::rebuildTile(int latBase, int lonBase, bool edgesOnly)
+{
+    const int tk = (latBase + 90) * 1000 + (lonBase + 180);
+    std::vector<ChunkKey> keys;
+    for (const ChunkKey &k : std::as_const(m_active))
+        if (k.latBase == latBase && k.lonBase == lonBase && (!edgesOnly || k.cy == kChunksPerTileAxis - 1 || k.cx == kChunksPerTileAxis - 1))
+            keys.push_back(k);
+    if (keys.empty()) {
+        m_rebuildPending.remove(tk);
+        return;
+    }
+    const auto tile = HgtStore::instance().get(latBase, lonBase);
+    if (!tile) {
+        // Left the memory: when it is read again (tileLoaded). A whole rebuild wins over edges only.
+        m_rebuildPending[tk] = m_rebuildPending.value(tk, true) && edgesOnly;
+        return;
+    }
+    m_rebuildPending.remove(tk);
+    // The chunks stay drawn; the renderer swaps each one as its new heights arrive
+    for (std::size_t i = 0; i < keys.size(); i += kBuildBatch) {
+        std::vector<ChunkKey> part(keys.begin() + qsizetype(i), keys.begin() + qsizetype(std::min(keys.size(), i + kBuildBatch)));
+        m_pool.start([this, tile, part = std::move(part), origin = m_origin, epoch = m_epoch] {
+            std::vector<std::shared_ptr<ChunkData>> out;
+            out.reserve(part.size());
+            for (const ChunkKey &k : part) out.push_back(build(*tile, k, origin, epoch));
+            QMetaObject::invokeMethod(this, [this, out = std::move(out), epoch] { built(out, epoch); }, Qt::QueuedConnection);
+        });
+    }
+    LOG_D("terrain") << "tile" << HgtTile::name(latBase, lonBase) << ":" << keys.size() << "chunks built again" << (edgesOnly ? "(edges)" : "");
 }
 
 double TerrainManager::distanceTo(const ChunkKey &k, double lat, double lon)
@@ -188,9 +225,9 @@ void TerrainManager::updateChunks(double lat, double lon)
             if (!HgtStore::instance().missing(k.latBase, k.lonBase)) {
                 waiting = true;
             } else {
-                // No folder has it: fetch it from the AWS terrain tiles (nearest
-                // tiles first, as the chunks are sorted). A tile the bucket does
-                // not have (open sea) stays missing for the session.
+                // No folder has it: fetch it, Copernicus GLO-30 else SRTM (nearest
+                // tiles first, as the chunks are sorted). A tile neither has
+                // (open sea) stays missing for the session.
                 const int tk = (k.latBase + 90) * 1000 + (k.lonBase + 180);
                 if (!asked.contains(tk)) {
                     asked.insert(tk);
@@ -199,6 +236,14 @@ void TerrainManager::updateChunks(double lat, double lon)
                 if (HgtDownloader::instance().busy(k.latBase, k.lonBase)) waiting = true;
             }
             continue;
+        }
+        // Read from SRTM: fetch the GLO-30 copy, the chunks are built again when it arrives
+        if (!tile->glo30) {
+            const int tk = (k.latBase + 90) * 1000 + (k.lonBase + 180);
+            if (!m_upgradeAsked.contains(tk)) {
+                m_upgradeAsked.insert(tk);
+                HgtDownloader::instance().ensure(k.latBase, k.lonBase);
+            }
         }
         m_building.insert(k.packed());
         batch.push_back({tile, k});

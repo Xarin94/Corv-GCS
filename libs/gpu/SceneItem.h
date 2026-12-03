@@ -114,6 +114,9 @@ class SceneItem : public QQuickRhiItem, private TouchGesture::Client
     Q_PROPERTY(int drawCalls READ drawCalls NOTIFY statsChanged)
     Q_PROPERTY(int visibleChunks READ visibleChunks NOTIFY statsChanged)
     Q_PROPERTY(double fps READ fps NOTIFY statsChanged)
+    // Tests: terrain triangles a frame, and the GPU time of a frame (QSG_RHI_PROFILE=1, else 0)
+    Q_PROPERTY(double terrainTriangles READ terrainTriangles NOTIFY statsChanged)
+    Q_PROPERTY(double gpuMs READ gpuMs NOTIFY statsChanged)
     Q_PROPERTY(double agl READ agl NOTIFY statsChanged)
     Q_PROPERTY(QString graphicsApi READ graphicsApi NOTIFY statsChanged)
     Q_PROPERTY(int satelliteImages READ satelliteImages NOTIFY statsChanged)
@@ -186,6 +189,8 @@ public:
     int chunks() const { return m_stats.chunks; }
     int drawCalls() const { return m_stats.drawCalls; }
     int visibleChunks() const { return m_stats.visible; }
+    double terrainTriangles() const { return m_stats.triangles; }
+    double gpuMs() const { return m_stats.gpuMs; }
     double fps() const { return m_stats.fps; }
     double agl() const { return m_agl; }
     QString graphicsApi() const { return m_stats.api; }
@@ -196,7 +201,8 @@ public:
     /// GCS OPTIONS -> CLEAR TRAIL.
     Q_INVOKABLE void clearTrail();
 
-    struct Stats { int chunks = 0, drawCalls = 0, visible = 0; double fps = 0; QString api; int images = 0; double imageMB = 0; };
+    struct Stats { int chunks = 0, drawCalls = 0, visible = 0; double fps = 0; QString api; int images = 0; double imageMB = 0;
+                   double triangles = 0, gpuMs = 0; };
     void reportStats(const Stats &s);
 
 signals:

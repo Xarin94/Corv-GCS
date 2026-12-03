@@ -15,7 +15,20 @@ namespace corv {
 namespace {
 constexpr int kInitialLayers = 512;   // 15 MB of heights: the default radius without growing
 constexpr int kSteps[4] = {1, 2, 4, 8};
+// A chunk near the camera is drawn as patches of kPatch x kPatch samples. Meshes 0..3: a whole
+// chunk at step 1/2/4/8; then a patch with 4 or 2 vertices a sample, then at step 1/2/4/8
+constexpr int kPatch = 8;
+constexpr int kChunkMeshes = 4, kPatchMeshes = 6;
+constexpr int kPatchQuads[kPatchMeshes] = {kPatch * 4, kPatch * 2, kPatch, kPatch / 2, kPatch / 4, kPatch / 8};
+constexpr int kPatchStep[kPatchMeshes] = {1, 1, 1, 2, 4, 8};   // samples a quad, for the skirt
+constexpr float kSkirtBase = 5;   // m, plus half a quad: deeper than any crack a level change leaves
 constexpr float kLodTargetPixels = 6;
+// Tests: CORV_LOD_PIXELS changes the target, to measure what more triangles cost
+const float kLodPixels = [] {
+    bool ok = false;
+    const float v = qEnvironmentVariable("CORV_LOD_PIXELS").toFloat(&ok);
+    return ok && v > 0.1f ? v : kLodTargetPixels;
+}();
 constexpr float kSrtm1SpacingM = 30.9f;
 constexpr std::size_t kMaxUploadsPerFrame = 24;
 constexpr qsizetype kImageBytesPerFrame = 2 * 1024 * 1024;
@@ -48,8 +61,47 @@ struct Instance {
     float layer;        // heights layer
     float gridMax;
     float sat;          // satellite layer, -1: height palette / schematic
-    float pad;
+    float skirt;        // m the skirt hangs under the border
+    float origin[2];    // first column, row of a patch (0, 0: the whole chunk)
 };
+
+/// A square grid of (n + 1)^2 vertices q samples apart, then its border again as the skirt's
+/// lower edge: (column, row, 1 on the skirt).
+std::vector<float> gridVertices(int n, float q)
+{
+    std::vector<float> v;
+    v.reserve(std::size_t((n + 1) * (n + 1) + 4 * (n + 1)) * 3);
+    for (int r = 0; r <= n; ++r)
+        for (int c = 0; c <= n; ++c) v.insert(v.end(), {c * q, r * q, 0.f});
+    for (int i = 0; i <= n; ++i) v.insert(v.end(), {i * q, 0.f, 1.f});       // north
+    for (int i = 0; i <= n; ++i) v.insert(v.end(), {i * q, n * q, 1.f});     // south
+    for (int i = 0; i <= n; ++i) v.insert(v.end(), {0.f, i * q, 1.f});       // west
+    for (int i = 0; i <= n; ++i) v.insert(v.end(), {n * q, i * q, 1.f});     // east
+    return v;
+}
+
+/// Triangles over every step-th vertex of that grid, and the skirt hanging from its border.
+std::vector<quint16> gridIndices(int n, int step)
+{
+    std::vector<quint16> idx;
+    if (n % step) return idx;
+    const int w = n + 1, ring = w * w;
+    auto at = [w](int r, int c) { return quint16(r * w + c); };
+    for (int r = 0; r < n; r += step)
+        for (int c = 0; c < n; c += step) {
+            const quint16 a = at(r, c), b = at(r, c + step), d = at(r + step, c), e = at(r + step, c + step);
+            idx.insert(idx.end(), {a, d, b, b, d, e});
+        }
+    auto wall = [&](quint16 t0, quint16 t1, quint16 s0, quint16 s1) { idx.insert(idx.end(), {t0, s0, t1, t1, s0, s1}); };
+    for (int i = 0; i < n; i += step) {
+        const int j = i + step;
+        wall(at(0, i), at(0, j), quint16(ring + i), quint16(ring + j));
+        wall(at(n, i), at(n, j), quint16(ring + w + i), quint16(ring + w + j));
+        wall(at(i, 0), at(j, 0), quint16(ring + 2 * w + i), quint16(ring + 2 * w + j));
+        wall(at(i, n), at(j, n), quint16(ring + 3 * w + i), quint16(ring + 3 * w + j));
+    }
+    return idx;
+}
 
 int stepIndex(int step)
 {
@@ -278,35 +330,36 @@ TerrainRenderer::Grid *TerrainRenderer::gridFor(int size, QRhiResourceUpdateBatc
     g.heights->create();
     for (int i = g.capacity - 1; i >= 0; --i) g.freeLayers.push_back(i);
 
-    // Vertices: (column, row) of every grid point
-    std::vector<float> verts;
-    verts.reserve(std::size_t(size) * size * 2);
-    for (int r = 0; r < size; ++r)
-        for (int c = 0; c < size; ++c) {
-            verts.push_back(float(c));
-            verts.push_back(float(r));
-        }
+    // Vertices: (column, row) of every grid point, and the skirt under the border
+    const std::vector<float> verts = gridVertices(size - 1, 1.f);
     g.vbuf.reset(m_rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, quint32(verts.size() * sizeof(float))));
     g.vbuf->create();
     u->uploadStaticBuffer(g.vbuf.get(), verts.data());
 
     // One index buffer per decimation step over the same vertices
     for (int si = 0; si < 4; ++si) {
-        const int step = kSteps[si];
-        std::vector<quint16> idx;
-        if ((size - 1) % step == 0) {
-            for (int r = 0; r + step < size; r += step)
-                for (int c = 0; c + step < size; c += step) {
-                    const quint16 a = quint16(r * size + c), b = quint16(r * size + c + step);
-                    const quint16 d = quint16((r + step) * size + c), e = quint16((r + step) * size + c + step);
-                    idx.insert(idx.end(), {a, d, b, b, d, e});
-                }
-        }
+        std::vector<quint16> idx = gridIndices(size - 1, kSteps[si]);
         if (idx.empty()) idx = {0, 0, 0};
         g.indexCount[si] = quint32(idx.size());
         g.ibuf[si].reset(m_rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::IndexBuffer, quint32(idx.size() * sizeof(quint16))));
         g.ibuf[si]->create();
         u->uploadStaticBuffer(g.ibuf[si].get(), idx.data());
+    }
+    // The patch meshes, in samples: the same for every grid size
+    if (!m_patch[0].vbuf) {
+        for (int m = 0; m < kPatchMeshes; ++m) {
+            const int n = kPatchQuads[m];
+            const std::vector<float> pv = gridVertices(n, float(kPatch) / n);
+            const std::vector<quint16> pi = gridIndices(n, 1);
+            Mesh &mesh = m_patch[m];
+            mesh.vbuf.reset(m_rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, quint32(pv.size() * sizeof(float))));
+            mesh.vbuf->create();
+            u->uploadStaticBuffer(mesh.vbuf.get(), pv.data());
+            mesh.ibuf.reset(m_rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::IndexBuffer, quint32(pi.size() * sizeof(quint16))));
+            mesh.ibuf->create();
+            u->uploadStaticBuffer(mesh.ibuf.get(), pi.data());
+            mesh.indexCount = quint32(pi.size());
+        }
     }
     LOG_I("gpu") << "terrain grid" << size << "x" << size << ":" << g.capacity << "layers";
     return &g;
@@ -544,7 +597,7 @@ std::unique_ptr<QRhiShaderResourceBindings> TerrainRenderer::makeSrb(QRhiTexture
     std::unique_ptr<QRhiShaderResourceBindings> p(m_rhi->newShaderResourceBindings());
     p->setBindings({
         QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage, m_ubuf.get()),
-        QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::VertexStage, heights, m_sampler.get()),
+        QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage, heights, m_sampler.get()),
         QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage, sat, m_satSampler.get()),
         QRhiShaderResourceBinding::sampledTexture(3, QRhiShaderResourceBinding::FragmentStage, m_zoneCov.get(), m_zoneSampler.get()),
         QRhiShaderResourceBinding::sampledTexture(4, QRhiShaderResourceBinding::FragmentStage, m_zoneFloor.get(), m_zoneSampler.get()),
@@ -577,11 +630,12 @@ void TerrainRenderer::ensurePipeline(Grid &g, QRhiRenderPassDescriptor *rp, int 
     g.pipeline.reset(m_rhi->newGraphicsPipeline());
     g.pipeline->setShaderStages({{QRhiShaderStage::Vertex, m_vs}, {QRhiShaderStage::Fragment, m_fs}});
     QRhiVertexInputLayout layout;
-    layout.setBindings({{2 * sizeof(float)}, {sizeof(Instance), QRhiVertexInputBinding::PerInstance}});
-    layout.setAttributes({{0, 0, QRhiVertexInputAttribute::Float2, 0},
+    layout.setBindings({{3 * sizeof(float)}, {sizeof(Instance), QRhiVertexInputBinding::PerInstance}});
+    layout.setAttributes({{0, 0, QRhiVertexInputAttribute::Float3, 0},
                           {1, 1, QRhiVertexInputAttribute::Float4, 0},
                           {1, 2, QRhiVertexInputAttribute::Float2, 4 * sizeof(float)},
-                          {1, 3, QRhiVertexInputAttribute::Float, 6 * sizeof(float)}});
+                          {1, 3, QRhiVertexInputAttribute::Float2, 6 * sizeof(float)},
+                          {1, 4, QRhiVertexInputAttribute::Float2, 8 * sizeof(float)}});
     g.pipeline->setVertexInputLayout(layout);
     // Every binding set has this layout
     g.pipeline->setShaderResourceBindings(m_layoutSrb.get());
@@ -619,8 +673,8 @@ void TerrainRenderer::prepare(const TerrainFrame &f, QRhiRenderPassDescriptor *r
 
     for (auto &[size, g] : m_grids) {
         ensurePipeline(g, rp, sampleCount);
-        // satellite array -> step -> instances
-        std::map<int, std::array<std::vector<Instance>, 4>> groups;
+        // satellite array -> mesh -> instances
+        std::map<int, std::array<std::vector<Instance>, kChunkMeshes + kPatchMeshes>> groups;
         for (const auto &[key, c] : m_chunks) {
             if (c.grid != size || c.layer < 0) continue;
             const ChunkData &d = *c.data;
@@ -628,6 +682,7 @@ void TerrainRenderer::prepare(const TerrainFrame &f, QRhiRenderPassDescriptor *r
             const QVector3D lo(float(d.x0), float(d.minH), float(d.z0));
             const QVector3D hi(float(d.x0) + w, float(d.maxH), float(d.z0) + h);
             if (!boxVisible(planes, lo, hi)) continue;
+            ++m_visible;
             // Distance to the nearest point of the box
             const QVector3D p = f.camPos;
             const QVector3D q(std::clamp(p.x(), lo.x(), hi.x()), std::clamp(p.y(), lo.y(), hi.y()), std::clamp(p.z(), lo.z(), hi.z()));
@@ -635,7 +690,7 @@ void TerrainRenderer::prepare(const TerrainFrame &f, QRhiRenderPassDescriptor *r
             const float mpp = std::max(1e-3f, dist) * lodPixelScale;
             // Ground spacing of the samples: 30.9 m for SRTM1, ~93 m for SRTM3
             const float spacing = std::max(kSrtm1SpacingM * 0.9f, float(d.dz));
-            const float ideal = kLodTargetPixels * mpp / spacing;
+            const float ideal = kLodPixels * mpp / spacing;
             int step = 1;
             if (ideal > 1) step = std::min(8, 1 << int(std::floor(std::log2(ideal))));
             if ((size - 1) % step) step = 1;
@@ -648,8 +703,30 @@ void TerrainRenderer::prepare(const TerrainFrame &f, QRhiRenderPassDescriptor *r
                     satLayer = float(im->second.layer);
                 }
             }
-            groups[sat][std::size_t(stepIndex(step))].push_back(
-                {{float(d.x0), float(d.z0), float(d.dx), float(d.dz)}, float(c.layer), float(size - 1), satLayer, 0});
+            const float quad = float(std::max(d.dx, d.dz));
+            auto add = [&](int mesh, int quadSamples, float col, float row) {
+                groups[sat][std::size_t(mesh)].push_back({{float(d.x0), float(d.z0), float(d.dx), float(d.dz)}, float(c.layer), float(size - 1),
+                                                          satLayer, kSkirtBase + 0.5f * quad * quadSamples, {col, row}});
+            };
+            if (ideal >= 0.5f || (size - 1) % kPatch) {
+                add(stepIndex(step), step, 0, 0);
+                continue;
+            }
+            // Near: patches, each culled and given its level; where a sample spans more than
+            // two (four) times the target it gets 2 (4) vertices a sample
+            const int np = (size - 1) / kPatch;
+            for (int py = 0; py < np; ++py)
+                for (int px = 0; px < np; ++px) {
+                    const QVector3D plo(float(d.x0 + px * kPatch * d.dx), lo.y(), float(d.z0 + py * kPatch * d.dz));
+                    const QVector3D phi(float(d.x0 + (px + 1) * kPatch * d.dx), hi.y(), float(d.z0 + (py + 1) * kPatch * d.dz));
+                    if (!boxVisible(planes, plo, phi)) continue;
+                    const QVector3D pq(std::clamp(p.x(), plo.x(), phi.x()), std::clamp(p.y(), plo.y(), phi.y()), std::clamp(p.z(), plo.z(), phi.z()));
+                    const float pideal = kLodPixels * std::max(1e-3f, (p - pq).length()) * lodPixelScale / spacing;
+                    int mesh = 0;
+                    if (pideal >= 0.5f) mesh = 2 + stepIndex(pideal > 1 ? std::min(8, 1 << int(std::floor(std::log2(pideal)))) : 1);
+                    else if (pideal >= 0.25f) mesh = 1;
+                    add(kChunkMeshes + mesh, kPatchStep[mesh], float(px * kPatch), float(py * kPatch));
+                }
         }
         int total = 0;
         for (auto &[sat, steps] : groups)
@@ -665,15 +742,15 @@ void TerrainRenderer::prepare(const TerrainFrame &f, QRhiRenderPassDescriptor *r
         all.reserve(total);
         for (auto &[sat, steps] : groups) {
             srbFor(g, sat);   // binding sets are made outside the pass
-            for (int si = 0; si < 4; ++si) {
+            for (int si = 0; si < kChunkMeshes + kPatchMeshes; ++si) {
                 const auto &gr = steps[std::size_t(si)];
                 if (gr.empty()) continue;
                 g.draws.push_back({sat, si, int(all.size()), int(gr.size())});
                 all.insert(all.end(), gr.begin(), gr.end());
-                m_triangles += qint64(g.indexCount[si] / 3) * qint64(gr.size());
+                const quint32 indices = si < kChunkMeshes ? g.indexCount[si] : m_patch[si - kChunkMeshes].indexCount;
+                m_triangles += qint64(indices / 3) * qint64(gr.size());
             }
         }
-        m_visible += total;
         if (total) u->updateDynamicBuffer(g.instances.get(), 0, quint32(total * sizeof(Instance)), all.data());
     }
     m_rp = rp;
@@ -689,9 +766,12 @@ void TerrainRenderer::draw(QRhiCommandBuffer *cb, const QSize &outputSize)
         cb->setViewport({0, 0, float(outputSize.width()), float(outputSize.height())});
         for (const Draw &d : g.draws) {
             cb->setShaderResources(g.srbs[d.sat].get());
-            const QRhiCommandBuffer::VertexInput inputs[] = {{g.vbuf.get(), 0}, {g.instances.get(), quint32(d.first * sizeof(Instance))}};
-            cb->setVertexInput(0, 2, inputs, g.ibuf[d.step].get(), 0, QRhiCommandBuffer::IndexUInt16);
-            cb->drawIndexed(g.indexCount[d.step], quint32(d.count));
+            const bool patch = d.mesh >= kChunkMeshes;
+            const Mesh *pm = patch ? &m_patch[d.mesh - kChunkMeshes] : nullptr;
+            const QRhiCommandBuffer::VertexInput inputs[] = {{patch ? pm->vbuf.get() : g.vbuf.get(), 0},
+                                                             {g.instances.get(), quint32(d.first * sizeof(Instance))}};
+            cb->setVertexInput(0, 2, inputs, patch ? pm->ibuf.get() : g.ibuf[d.mesh].get(), 0, QRhiCommandBuffer::IndexUInt16);
+            cb->drawIndexed(patch ? pm->indexCount : g.indexCount[d.mesh], quint32(d.count));
             ++m_drawCalls;
         }
     }

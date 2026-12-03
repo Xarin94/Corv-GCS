@@ -11,6 +11,9 @@
 // hundred of them, too many for one turn of the GUI thread.
 // Chunks within the satellite radius also get satellite imagery (ChunkImagery)
 // while the satellite view is on.
+// A tile read from SRTM asks for its Copernicus GLO-30 copy; when that arrives the
+// store reads the tile again and its chunks are built again in place, as are the
+// edge chunks of a tile whose south row or east column a later neighbour filled in.
 // GUI thread; tiles load on the pool (HgtStore).
 #pragma once
 
@@ -60,6 +63,8 @@ public:
 
 private:
     void updateChunks(double lat, double lon);
+    /// Build the chunks of a tile in memory again (edgesOnly: its south row and east column).
+    void rebuildTile(int latBase, int lonBase, bool edgesOnly);
     static std::shared_ptr<ChunkData> build(const HgtTile &tile, const ChunkKey &k, LatLon origin, int epoch);
     void built(const std::vector<std::shared_ptr<ChunkData>> &chunks, int epoch);
     static double distanceTo(const ChunkKey &k, double lat, double lon);
@@ -68,6 +73,8 @@ private:
     ChunkImagery m_imagery{m_changes};
     QHash<quint64, ChunkKey> m_active;
     QSet<quint64> m_building;
+    QSet<int> m_upgradeAsked;           // tiles read from SRTM whose GLO-30 copy was asked for
+    QHash<int, bool> m_rebuildPending;  // tile -> edges only, for a tile that left the memory meanwhile
     QThreadPool m_pool;
     double m_radius = 35000;
     LatLon m_origin = kDefaultOrigin;
