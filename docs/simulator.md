@@ -100,3 +100,6 @@ simulator it disarmed the vehicle.
 **SITL MANUAL CONNECTION** connects over UDP to a simulator started elsewhere — MAVProxy's output,
 `sim_vehicle.py`, a Gazebo setup — on `127.0.0.1:14550` by default. A TCP simulator
 (`tcp:127.0.0.1:5760`) connects from [SETUP → COMMS → CONNECTION](getting-started.md#connect-a-vehicle).
+To fly several simulators together, start each one with its own instance and SYS ID
+(`sim_vehicle.py -I 1 --sysid 2` listens on TCP 5770, `-I 2 --sysid 3` on 5780) and add one link per
+port — see [Several vehicles at once](getting-started.md#several-vehicles-at-once).

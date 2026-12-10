@@ -47,6 +47,9 @@ This page goes through it element by element.
 - **CORV SYSTEMS** (top left) opens the CORV Systems website in the browser.
 - **FPS** (top right of the header): frames per second the 3D view is drawing. 60 is the target (30
   with *FRAME RATE: 30 FPS (ECO)* in [SYS CONFIG → 3D VIEW](sys-config.md#3d-view)).
+- **SYS ID selector** (next to FPS): the primary vehicle — the one this page shows — and how many
+  are connected; open it to pick another. See
+  [Several vehicles at once](getting-started.md#several-vehicles-at-once).
 - **Tabs**: **FLIGHT DATA** (this page), **FLIGHT PLAN** ([mission planning](mission-planning.md)),
   **SETUP** ([vehicle setup](setup.md)), **SYS CONFIG** ([GCS settings](sys-config.md)). Leaving
   FLIGHT DATA does not stop anything: the link, logging, LiDAR and ROS keep running.
@@ -174,6 +177,8 @@ the relative navigation frame — see [3D view, water and ROVs](3D-NAVIGATION.md
 - **Target**: a red pole with a sphere and a ring, where you placed it from the
   [side panel](side-panel.md#target).
 - **ADS-B traffic**: see [below](#ads-b-traffic).
+- **Other vehicles** connected at the same time: a square in their colour with their trail, ΔH and
+  distance — see [Several vehicles at once](getting-started.md#several-vehicles-at-once).
 - **Restricted zones**, painted on the ground when RESTRICTED ZONES is on: see
   [below](#restricted-zones).
 - **LiDAR point cloud** and **ROS surface**, when enabled ([LiDAR](LIDAR.md), [ROS](ROS.md)).

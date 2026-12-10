@@ -131,6 +131,52 @@ the HUD flag anything wrong — see
 [pre-arm checks](https://ardupilot.org/copter/docs/common-prearm-safety-checks.html) and
 [arming](https://ardupilot.org/copter/docs/arming_the_motors.html) pages for your vehicle.
 
+## Several vehicles at once
+
+With a link open, the CONNECTION panel reads *Link active — you can connect additional links
+simultaneously*: pick another connection type, port or address and press **ADD / CONNECT LINK**.
+Serial radios, SITL TCP ports, UDP and the cellular link can all be open together. **ACTIVE LINKS**
+lists each one with its rate and a **CLOSE** button; **DISCONNECT ALL** closes every link. One UDP
+port can also carry several vehicles (a mavlink-router, several companions sending to the same
+port): each remote address is kept apart.
+
+![Three SITL vehicles, each on its own TCP link](images/multi-vehicle/01-collegamenti-attivi.jpg)
+
+**Every vehicle needs its own MAVLink system ID** — `SYSID_THISMAV`, `MAV_SYSID` from firmware 4.7
+(see the ArduPilot [parameter list](https://ardupilot.org/copter/docs/parameters.html)). A vehicle
+that shows up on another link with a SYS ID already in use is ignored, and the HUD says which link
+already has it:
+
+![A second vehicle with SYS ID 1 is refused](images/multi-vehicle/11-sys-id-duplicato.jpg)
+
+**The primary vehicle** is the one the screens are about: HUD, data cells, side panel, command
+bar. The **SYS ID selector** in the header, next to FPS, shows its colour, its ID and how many
+vehicles are connected; open it to list them all with their type and state (**PRIMARY**, **ARM**,
+**LIVE**, or **LOST** when no longer heard) and click one to make it primary. A lone vehicle is
+always the primary; when the primary's link is closed, the vehicle with the lowest SYS ID left
+takes its place.
+
+![The vehicle selector: two copters and a rover](images/multi-vehicle/02-selettore-veicolo.jpg)
+
+The others stay on screen. On the map, the flight plan map and in the 3D view each one is a
+square in its list colour with its own trail, the height difference (ΔH) and the distance from the
+primary beside it — drawn like [ADS-B traffic](flight-screen.md#ads-b-traffic), which keeps showing
+alongside. The primary keeps the red trail, the home and the 3D model of its airframe.
+
+![SYS ID 2 primary: SYS ID 1 and the rover as squares, an ADS-B aircraft beside them](images/multi-vehicle/04-3d-primario-id2-e-adsb.jpg)
+
+What follows the primary:
+
+| Per vehicle (switching shows that vehicle's) | Sent to the primary only |
+|----------------------------------------------|--------------------------|
+| Parameters (each vehicle's are downloaded once and kept; switching does not download them again) | Flight-mode, arm, takeoff and mission commands |
+| EKF status charts, stream rates (`SR0_` / `MAV1_`), flight timer | Calibrations, log list and download |
+| | Joystick: RC override is released on the old vehicle when the primary changes |
+
+Heartbeats, terrain data and RTK corrections go out on every link, so every vehicle gets the
+corrections (the position sent to the NTRIP caster is the primary's); everything else goes only to
+the link the target vehicle was heard on.
+
 ## No aircraft at hand?
 
 **SETUP → TOOLS → SIMULATION** downloads and starts an ArduPilot simulator with one click and
