@@ -21,11 +21,14 @@ QtObject {
     // SYS CONFIG -> APPLICATION -> TEXT SIZE: every size of text times this (Main.qml sets it
     // from the uiTextScale setting; 1 on a desktop, larger on a phone)
     property real textScale: 1
-    // SYS CONFIG -> APPLICATION -> UI SCALE: the whole interface drawn this much smaller or larger
-    // (Main.qml scales its root item; winW / winH are then the logical size the layouts see)
-    property real uiScale: 1
-    property string defaultUiScale: "1"
-    function uiScaleOf(s) { const v = parseFloat(s); return isFinite(v) && v >= 0.6 && v <= 1.5 ? v : 1 }
+    // The scale the whole interface is drawn at (Main.qml scales its root item; winW / winH are
+    // then the logical size the layouts see): the device's base times SYS CONFIG -> APPLICATION ->
+    // UI SCALE (uiZoom). The base is 0.7 on a phone, where the desktop's sizes were too large: its
+    // 100 % is what 70 % of the desktop looked like there.
+    property real uiBase: 1
+    property real uiZoom: 1
+    readonly property real uiScale: uiBase * uiZoom
+    function uiZoomOf(s) { const v = parseFloat(s); return isFinite(v) && v >= 0.5 && v <= 1.6 ? v : 1 }
     readonly property string defaultTextScale: mobile ? "1.15" : "1"
     function textScaleOf(s) { const v = parseFloat(s); return isFinite(v) && v >= 0.8 && v <= 1.6 ? v : 1 }
     /// A size of text written in the QML (pixels at 100 %), at TEXT SIZE.

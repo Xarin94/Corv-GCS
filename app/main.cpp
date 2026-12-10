@@ -59,21 +59,43 @@ using namespace corv;
 
 namespace {
 #ifdef Q_OS_ANDROID
-/// A phone or tablet: the 3D view light from the first start (SYS CONFIG -> 3D VIEW can
-/// change each), as a desktop's would be on battery. Only keys the operator never set.
+/// A phone or tablet with the memory of a flagship has the GPU to match.
+bool highEndDevice()
+{
+    QFile f(u"/proc/meminfo"_s);
+    if (!f.open(QIODevice::ReadOnly)) return false;
+    for (const QByteArray &line : f.readAll().split('\n'))
+        if (line.startsWith("MemTotal:")) return line.mid(9).trimmed().split(' ').value(0).toLongLong() >= 7LL * 1024 * 1024;   // kB
+    return false;
+}
+
+/// A phone or tablet: the 3D view set for its class from the first start (SYS CONFIG -> 3D VIEW
+/// changes each). A modest one draws light: a vertex every ~30 m, ECO resolution, small satellite
+/// images, no zoom 17-20 detail. A flagship draws at the screen's resolution with larger images
+/// and the zoom 18 detail around the aircraft (light terrain still: 30 m is the data's own).
 void seedMobileDefaults()
 {
     Settings &st = Settings::instance();
-    const std::pair<QString, QString> defaults[] = {
-        {u"terrainDetail"_s, u"light"_s},       // a vertex every ~30 m at most
-        {u"terrainRadiusM"_s, u"15000"_s},
-        {u"satelliteRadiusM"_s, u"5000"_s},
-        {u"satDetailMaxZoom"_s, u"16"_s},        // the zoom 17-20 clipmaps off
-        {u"renderQuality"_s, u"eco"_s},          // a pixel per point: 2.5-3 times fewer than a phone's
-        {u"renderFpsCap"_s, u"30"_s},
+    const bool high = highEndDevice();
+    struct Default { QString key, light, high, v1; };   // v1: what the first Android builds set everywhere
+    const Default defaults[] = {
+        {u"terrainDetail"_s, u"light"_s, u"light"_s, u"light"_s},
+        {u"terrainRadiusM"_s, u"15000"_s, u"20000"_s, u"15000"_s},
+        {u"satelliteRadiusM"_s, u"5000"_s, u"10000"_s, u"5000"_s},
+        {u"satDetailMaxZoom"_s, u"16"_s, u"18"_s, u"16"_s},     // 16: the zoom 17-20 clipmaps off
+        {u"renderQuality"_s, u"eco"_s, u"native"_s, u"eco"_s},   // eco: a pixel per point, a third of a phone's
+        {u"renderFpsCap"_s, u"30"_s, u"30"_s, u"30"_s},
+        {u"satImageMax"_s, u"1024"_s, u"2048"_s, QString()},     // largest satellite image side of a chunk
     };
-    for (const auto &[key, value] : defaults)
-        if (!st.contains(key)) st.setValue(key, value);
+    // A key still at what the first builds seeded moves to this class's value; one the operator
+    // changed stays
+    const bool fromV1 = st.value(u"mobileDefaults"_s, 0).toInt() < 2;
+    for (const Default &d : defaults) {
+        const QString want = high ? d.high : d.light;
+        if (!st.contains(d.key) || (fromV1 && !d.v1.isEmpty() && st.value(d.key).toString() == d.v1)) st.setValue(d.key, want);
+    }
+    st.setValue(u"mobileDefaults"_s, 2);
+    LOG_I("app") << "3D view defaults for a" << (high ? "flagship" : "modest") << "phone or tablet";
 }
 
 /// The screen on while the ground station is in front, and the Wi-Fi multicast lock:

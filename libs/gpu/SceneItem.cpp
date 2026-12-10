@@ -449,7 +449,8 @@ public:
         m_frame.schematic = schematic;
         m_frame.light = it->m_lightTerrain;
         m_frame.pixelRatio = m_dpr;
-        it->m_terrain.imagery().setMaxImageSize(it->m_lightTerrain ? 1024 : 4096);
+        // The largest satellite image of a chunk: satImageMax when set (a phone's class), else by TERRAIN DETAIL
+        it->m_terrain.imagery().setMaxImageSize(it->m_imageMax > 0 ? it->m_imageMax : it->m_lightTerrain ? 1024 : 4096);
         m_frame.lightTheme = it->m_lightTheme && !ar;
         m_frame.fogDensity = ar ? 0.f : float(1.75 / it->m_terrain.radius());
         m_changes = &it->m_terrain.changes();
@@ -1803,6 +1804,7 @@ void SceneItem::tick()
     if (model != m_modelName || std::abs(scale - m_modelScale) > 1e-6 || !m_model) loadModel(model, scale);
     // SYS CONFIG -> SATELLITE DETAIL: the sharpest imagery around the aircraft
     m_detail.setMaxZoom(st.value(u"satDetailMaxZoom"_s, SatelliteDetail::kDefaultMaxZoom).toInt());
+    m_imageMax = std::clamp(st.value(u"satImageMax"_s, 0).toInt(), 0, 4096);
     // render() asks for the next frame itself; this restarts the chain should a frame be
     // skipped (not while a capped frame is waiting for its vblank: that would draw off the grid)
     if (!m_frameTimer.isActive()) update();

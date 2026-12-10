@@ -806,10 +806,10 @@ Item {
                         tip: "The whole interface smaller or larger: bars, HUD, side bar, menus and text together. Smaller leaves more room on a phone; TEXT SIZE then sets the text alone"
                         CfgSelect {
                             width: parent.width
-                            options: ["0.7", "0.75", "0.8", "0.85", "0.9", "1", "1.1", "1.2", "1.3"].map(v => ({ value: v,
-                                label: Math.round(parseFloat(v) * 100) + " %" + (v === Theme.defaultUiScale ? " (DEFAULT)" : "") }))
-                            value: String(Theme.uiScale)
-                            onPicked: (v) => { SysConfig.setValue("uiScale", v); Theme.uiScale = Theme.uiScaleOf(v) }
+                            options: ["0.7", "0.8", "0.9", "1", "1.1", "1.2", "1.3", "1.4"].map(v => ({ value: v,
+                                label: Math.round(parseFloat(v) * 100) + " %" + (v === "1" ? " (DEFAULT)" : "") }))
+                            value: String(Theme.uiZoom)
+                            onPicked: (v) => { SysConfig.setValue("uiZoom", v); Theme.uiZoom = Theme.uiZoomOf(v) }
                         }
                     }
                     SysRow {

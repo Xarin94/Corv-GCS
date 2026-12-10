@@ -18,11 +18,11 @@ Window {
     title: "CORV GCS v" + Gcs.version
 
     Component.onCompleted: {
-        // SYS CONFIG -> APPLICATION -> UI SCALE (uiScale) and TEXT SIZE (uiTextScale), which also
-        // set them when changed. A phone (short side under 500 points) starts smaller: the screen's
-        // size, since on Android the window still has its declared size here
-        Theme.defaultUiScale = Theme.mobile && Math.min(Screen.width, Screen.height) < 500 ? "0.85" : "1"
-        Theme.uiScale = Theme.uiScaleOf(SysConfig.value("uiScale", Theme.defaultUiScale))
+        // The base scale of a phone (short side under 500 points: the screen's, since on Android the
+        // window still has its declared size here), then SYS CONFIG -> APPLICATION -> UI SCALE
+        // (uiZoom) and TEXT SIZE (uiTextScale), which also set them when changed
+        Theme.uiBase = Theme.mobile && Math.min(Screen.width, Screen.height) < 500 ? 0.7 : 1
+        Theme.uiZoom = Theme.uiZoomOf(SysConfig.value("uiZoom", "1"))
         Theme.textScale = Theme.textScaleOf(SysConfig.value("uiTextScale", Theme.defaultTextScale))
     }
 

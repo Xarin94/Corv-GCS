@@ -283,6 +283,7 @@ private:
     QString m_quality = QStringLiteral("balanced");
     bool m_lightTerrain = false;
     double m_uiScale = 1;
+    int m_imageMax = 0;   // satImageMax (Settings), 0: by TERRAIN DETAIL
     double m_pixelRatio = 1;   // of the render target
     int m_videoMode = 0;
     double m_agl = 0;
