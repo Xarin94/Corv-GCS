@@ -646,15 +646,16 @@ public:
             symbol(L, ball, circlePx(6), red, 6);   // what is left of it far away
         }
 
-        // Other controlled MAVLink vehicles: square symbol + trail in assigned list color
+        // Other controlled MAVLink vehicles: marked as the ADS-B traffic is (larger the closer it is, a dot
+        // on the vehicle), a square around it in the vehicle's own colour instead of the red circle
         syncFleet(it, *s, fleet ? &*fleet : nullptr, P, cam, origin, epoch, clamp, relative, now);
         L.insert(L.end(), m_fleetTrailLines.begin(), m_fleetTrailLines.end());
         for (const FleetMark &fm : m_fleetMarks) {
             const double d = std::clamp(double((fm.at - cam).length()), kTrafficNearM, kTrafficFarM);
             const double k = std::log(d / kTrafficNearM) / std::log(kTrafficFarM / kTrafficNearM);
-            const double r = (kTrafficNearPx + (kTrafficFarPx - kTrafficNearPx) * k) * 0.80;
-            symbol(L, fm.at, squarePx(r), fm.color, 3.0f, 0.5f);
-            symbol(L, fm.at, squarePx(2.0), fm.color, 3.5f, 0.5f);
+            const double r = kTrafficNearPx + (kTrafficFarPx - kTrafficNearPx) * k;
+            symbol(L, fm.at, squarePx(r), fm.color, 3, 0.5f);
+            symbol(L, fm.at, circlePx(2, 8), fm.color, 4, 0.5f);
         }
 
         // ADS-B traffic: a circle on each aircraft, larger the closer it is, dead-reckoned
