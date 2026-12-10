@@ -356,9 +356,9 @@ void StateMapper::sysStatus(const mavlink_message_t &m, VehicleState &s, std::in
 
 void StateMapper::firstFix(VehicleState &s)
 {
-    if (m_origin.fix(s.lat, s.lon)) {
-        s.sceneOrigin = m_origin.origin();
-        s.sceneOriginEpoch = m_origin.epoch();
+    if (origin().fix(s.lat, s.lon)) {
+        s.sceneOrigin = origin().origin();
+        s.sceneOriginEpoch = origin().epoch();
         if (!s.homeLat && s.mode != "REPLAY"_L1 && m_hooks.rememberLastHome) m_hooks.rememberLastHome(s.lat, s.lon);
     }
 }
@@ -382,7 +382,10 @@ void StateMapper::gpsRaw(const MavMessage &mm, VehicleState &s, std::int64_t now
     if (g.lat != 0 && g.lon != 0) {
         s.lat = g.lat / 1e7;
         s.lon = g.lon / 1e7;
-        if (g.fix >= 2) firstFix(s);
+        if (g.fix >= 2) {
+            s.hasPosition = true;
+            firstFix(s);
+        }
     }
     if (!mm.synthetic) s.rawAlt = g.altMm / 1000.0;
     if (g.vel != UINT16_MAX) s.gs = g.vel / 100.0;
@@ -502,6 +505,7 @@ void StateMapper::globalPositionInt(const MavMessage &mm, VehicleState &s, std::
         if (g.lat != 0 && g.lon != 0) {
             s.lat = g.lat / 1e7;
             s.lon = g.lon / 1e7;
+            s.hasPosition = true;
             firstFix(s);
         }
         // A sub reports its depth below the surface it started on
@@ -568,9 +572,18 @@ void StateMapper::homePosition(const mavlink_message_t &m, VehicleState &s)
     s.homeLat = lat;
     s.homeLon = lon;
     s.homeAlt = h.altitude / 1000.0;
-    m_origin.home(lat, lon);
-    s.sceneOrigin = m_origin.origin();
-    s.sceneOriginEpoch = m_origin.epoch();
+    if (m_sharedOrigin) {
+        // Shared multi-vehicle scene origin: only move if awaiting first fix or far away (>50 km),
+        // preventing terrain chunk rebuilds when two vehicles have homes a few km apart.
+        if (haversine(origin().origin().lat, origin().origin().lon, lat, lon) >= m_homeKeepMeters)
+            origin().home(lat, lon);
+        else
+            origin().fix(lat, lon);
+    } else {
+        origin().home(lat, lon);
+    }
+    s.sceneOrigin = origin().origin();
+    s.sceneOriginEpoch = origin().epoch();
     if (s.mode != "REPLAY"_L1 && m_hooks.rememberLastHome) m_hooks.rememberLastHome(lat, lon);
 }
 
@@ -642,6 +655,9 @@ void StateMapper::cellInfo(const mavlink_message_t &m, VehicleState &s, std::int
 void StateMapper::finish(VehicleState &s, std::int64_t now)
 {
     m_relNav.apply(s, now);
+    if (s.relativeMode) s.hasPosition = true;
+    s.sceneOrigin = origin().origin();
+    s.sceneOriginEpoch = origin().epoch();
     subSurface(s, now);
     if (now - m_lastTrafficPurge > 1000) {
         m_lastTrafficPurge = now;

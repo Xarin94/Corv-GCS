@@ -144,6 +144,15 @@ LogsController::LogsController(LinkManager *link, MessageBus *bus, CommandSender
         startNext();
     });
     // The link state for the buttons; a new vehicle is a new list
+    if (m_hub) {
+        connect(m_hub, &VehicleHub::selectedVehicleChanged, this, [this](int sysId) {
+            if (listing() || downloading()) cancel();
+            m_model.reset({});
+            emit selectionChanged();
+            setStatus(sysId > 0 ? u"Vehicle SYS %1 selected — press LIST LOGS"_s.arg(sysId)
+                                : u"Connect to a vehicle and press LIST LOGS"_s);
+        }, Qt::QueuedConnection);
+    }
     m_linkPoll.setInterval(500);
     connect(&m_linkPoll, &QTimer::timeout, this, [this] {
         const auto snap = m_hub->snapshot();

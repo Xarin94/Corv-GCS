@@ -9,9 +9,11 @@
 
 #include "core/Geo.h"
 
+#include <QColor>
 #include <QString>
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -86,6 +88,11 @@ struct VehicleState {
 
     // Vehicle identity and mode
     bool armed = false;
+    std::int64_t armedSinceMs = 0;   // wall clock when armed (0 while disarmed)
+    std::int64_t flightMs = 0;       // accumulated armed time before current arming
+    bool hasPosition = false;        // at least one valid position sample received
+    int linkId = 0;                  // LinkManager session owning this vehicle
+    QColor assignedColor;            // color in dropdown & unselected map square/trail
     QString flightMode = QStringLiteral("UNKNOWN");
     std::uint32_t flightModeNum = 0;
     int baseMode = 0;
@@ -232,5 +239,36 @@ struct VehicleState {
     /// Demo flight: LIVE without a link.
     bool isDemo() const { return mode == QLatin1String("LIVE") && !connected; }
 };
+
+struct TrailPoint {
+    double lat = 0, lon = 0;
+    float alt = 0;   // rawAlt (m)
+};
+
+struct FleetVehicle {
+    int systemId = 1;
+    int componentId = 1;
+    int linkId = 0;
+    QColor color;
+    bool selected = false;
+    bool connected = false;
+    bool heartbeatAlive = false;
+    bool hasPosition = false;
+    bool armed = false;
+    int vehicleType = 0;
+    int autopilotType = 0;
+    QString flightMode = QStringLiteral("UNKNOWN");
+    QString connectionType = QStringLiteral("none");
+    double lat = kDefaultOrigin.lat, lon = kDefaultOrigin.lon;
+    double rawAlt = 0, offsetAlt = 0;
+    double roll = 0, pitch = 0, yaw = 0;
+    double gs = 0, vs = 0;
+    std::int64_t lastHeartbeatTime = 0;
+    std::int64_t posTime = 0;
+    int trailVersion = 0;
+    std::shared_ptr<const std::vector<TrailPoint>> trail;
+};
+
+using FleetSnapshot = std::vector<FleetVehicle>;
 
 } // namespace corv

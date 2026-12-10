@@ -57,6 +57,7 @@ class GcsController : public QObject
     Q_PROPERTY(QString version READ version CONSTANT)
     Q_PROPERTY(QString connectionState READ connectionState NOTIFY connectionStateChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY connectionStateChanged)
+    Q_PROPERTY(QVariantList activeLinks READ activeLinks NOTIFY activeLinksChanged)
     Q_PROPERTY(bool gcsMuted READ gcsMuted WRITE setGcsMuted NOTIFY gcsMutedChanged)
     Q_PROPERTY(QString messageLog READ messageLog NOTIFY messageLogChanged)
     /// What the vehicle's terrain database asked for and got (SYS CONFIG -> VEHICLE TERRAIN DATA).
@@ -76,6 +77,7 @@ public:
     QString version() const;
     QString connectionState() const { return m_state; }
     QString lastError() const { return m_error; }
+    QVariantList activeLinks() const;
     bool gcsMuted() const;
     void setGcsMuted(bool m);
 
@@ -84,6 +86,9 @@ public:
     /// type: "TCP", "UDP", "SERIAL".
     Q_INVOKABLE void connectLink(const QString &type, const QString &address, int portOrBaud);
     Q_INVOKABLE void disconnectLink();
+    Q_INVOKABLE void disconnectLinkId(int linkId);
+    Q_INVOKABLE void selectVehicle(int sysId);
+    Q_INVOKABLE void clearTrails();
     /// SETUP -> CONNECTION: type as the old select values (mavlink-serial, mavlink-udp, mavlink-tcp, msp-serial, msp-tcp).
     Q_INVOKABLE void connectType(const QString &type, const QString &address, int portOrBaud);
     /// Persistent settings (settings.json, the old localStorage)
@@ -114,6 +119,7 @@ public:
 
 signals:
     void connectionStateChanged();
+    void activeLinksChanged();
     void gcsMutedChanged();
     void messageLogChanged();
     void terrainFeedChanged();

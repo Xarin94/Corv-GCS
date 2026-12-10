@@ -319,6 +319,8 @@ private:
     QString m_modelName;
     double m_modelScale = 1;
     int m_lastVehicleType = 0;
+    int m_lastModelSysId = -1;
+    int m_smootherSystemId = -1;
 
     // UAS zones on the terrain: rasterised off the GUI thread around the vehicle
     void refreshZoneRaster(double lat, double lon);

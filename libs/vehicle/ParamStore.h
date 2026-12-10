@@ -1,14 +1,12 @@
-// ParamStore.h - the vehicle's parameters as the GCS knows them (STATE.parameters
-// and the logic of ParametersPageController.js / TabController.js).
+// ParamStore.h - each vehicle's parameters as the GCS knows them (STATE.parameters
+// and the logic of ParametersPageController.js / TabController.js), isolated per MAVLink sysid.
 //
-// Every PARAM_VALUE lands here, whoever asked for it. READ ALL takes the whole
-// list over MAVLink FTP (@PARAM/param.pck: seconds) and falls back to
-// PARAM_REQUEST_LIST (one PARAM_VALUE per parameter: minutes on a slow radio)
-// when the vehicle has no FTP, refuses the file or the transfer stalls. Single
-// reads are queued and serialized (two PARAM_REQUEST_READs in flight on a lossy
-// link mostly collide), each retried twice, 80 ms apart. Every name received is
-// learned by the catalog (batched). Writes wait for the PARAM_VALUE echo.
-// GUI thread.
+// Every PARAM_VALUE lands in its sender sysid's cache, whoever asked for it.
+// READ ALL takes the whole list of the selected vehicle over MAVLink FTP
+// (@PARAM/param.pck: seconds) and falls back to PARAM_REQUEST_LIST when the
+// vehicle has no FTP, refuses the file or the transfer stalls. Switching the
+// selected vehicle immediately switches the exposed parameter map to that
+// vehicle's cached parameters without re-downloading. GUI thread.
 #pragma once
 
 #include <QHash>
@@ -43,11 +41,11 @@ public:
 
     static ParamStore *s_instance;
 
-    const std::map<QString, ParamValue> &all() const { return m_params; }
+    const std::map<QString, ParamValue> &all() const;
     const ParamValue *find(const QString &name) const;
     QStringList names() const;
-    int total() const { return m_total; }
-    int received() const { return int(m_params.size()); }
+    int total() const;
+    int received() const;
 
     // READ ALL
     bool reading() const { return m_reading; }
@@ -75,14 +73,23 @@ public:
     void loadFile(const QString &path, std::function<void(int written, int total, const QString &error)> done);
 
 signals:
-    /// The list changed (values, entries); listeners coalesce.
+    /// The list changed (values, entries, or active vehicle); listeners coalesce.
     void changed();
     void readChanged();
     void queueChanged();
 
 private:
-    void onParamValue(const QString &name, double value, int type, int index, int count);
-    void ingestPack(const QList<std::tuple<QString, double, int>> &params, int total);
+    struct VehicleParams {
+        std::map<QString, ParamValue> params;
+        int total = 0;
+    };
+
+    VehicleParams &cacheFor(int sysId);
+    const VehicleParams *cacheFor(int sysId) const;
+    int activeSysId() const;
+    void onSelectedVehicleChanged(int sysId);
+    void onParamValue(int sysId, const QString &name, double value, int type, int index, int count);
+    void ingestPack(int sysId, const QList<std::tuple<QString, double, int>> &params, int total);
     void startStream();
     void readPack(int tries);
     void streamTick();
@@ -96,8 +103,9 @@ private:
     CommandSender *m_cmd;
     VehicleHub *m_hub;
     std::unique_ptr<MavFtpClient> m_ftp;
-    std::map<QString, ParamValue> m_params;
-    int m_total = 0;
+    QHash<int, VehicleParams> m_byVehicle;
+    int m_ftpTargetSys = 0;
+    int m_streamTargetSys = 0;
 
     bool m_reading = false;
     bool m_streamRead = false;   // PARAM_REQUEST_LIST running

@@ -51,6 +51,14 @@ bool finalizeForSend(mavlink_message_t &msg, uint8_t seq)
     return true;
 }
 
+uint8_t targetSystem(const mavlink_message_t &msg)
+{
+    const mavlink_msg_entry_t *e = mavlink_get_msg_entry(msg.msgid);
+    if (!e || !(e->flags & MAV_MSG_ENTRY_FLAG_HAVE_TARGET_SYSTEM)) return 0;
+    // Before finalizeForSend trims trailing zeros, target_system may lie past msg.len only if it was 0 anyway
+    return e->target_system_ofs < msg.len ? reinterpret_cast<const uint8_t *>(_MAV_PAYLOAD(&msg))[e->target_system_ofs] : 0;
+}
+
 QString fieldString(const char *chars, int maxLen)
 {
     int n = 0;

@@ -1,5 +1,6 @@
 #include "ui/PlanMapItem.h"
 
+#include "core/Geo.h"
 #include "mission/Platforms.h"
 #include "mission/RadioLink.h"
 #include "mission/RouteGeo.h"
@@ -595,7 +596,7 @@ void PlanMapItem::drawBasePoints(QPainter *p, const QJsonObject &seg, bool isSel
 
 void PlanMapItem::drawMarkers(QPainter *p)
 {
-    // Take-off point, operator, vehicle; a marker being dragged follows the mouse
+    // Take-off point, operator, fleet vehicles; a marker being dragged follows the mouse
     bool custom = false;
     std::optional<LL> home = homePoint(&custom);
     if (m_drag == Drag::Home && m_dragMarker) home = m_dragMarker;
@@ -605,6 +606,70 @@ void PlanMapItem::drawMarkers(QPainter *p)
     if (op) operatorMarker(p, toScreen(*op));
     if (VehicleHub *hub = m_plan->hub()) {
         const auto s = hub->snapshot();
+        const auto fleet = hub->fleetSnapshot();
+        if (fleet && !fleet->empty() && !s->isDemo()) {
+            const QFont fLbl = font(u"IBM Plex Mono"_s, 9, QFont::Bold);
+            const QFontMetricsF fm(fLbl);
+            const bool selHasPos = s->hasPosition || s->lat != 0 || s->lon != 0;
+
+            for (const FleetVehicle &fv : *fleet) {
+                if (fv.selected) continue;
+                if (fv.trail && fv.trail->size() >= 2) {
+                    QPolygonF poly;
+                    poly.reserve(qsizetype(fv.trail->size() + 1));
+                    for (const TrailPoint &tp : *fv.trail) poly.append(toScreen(tp.lat, tp.lon));
+                    if (fv.hasPosition) poly.append(toScreen(fv.lat, fv.lon));
+                    p->setBrush(Qt::NoBrush);
+                    p->setPen(mkPen(QColor(0, 0, 0, 145), 3.2));
+                    p->drawPolyline(poly);
+                    p->setPen(mkPen(fv.color, 1.9, 0.92));
+                    p->drawPolyline(poly);
+                }
+                if (!fv.hasPosition) continue;
+                const QPointF at = toScreen(fv.lat, fv.lon);
+                constexpr double half = 5.5;
+                const QRectF sq(at.x() - half, at.y() - half, half * 2, half * 2);
+                p->setPen(QPen(QColor(0, 0, 0, 185), 2.5));
+                p->setBrush(Qt::NoBrush);
+                p->drawRect(sq);
+                p->setPen(QPen(Qt::white, 1.2));
+                p->setBrush(fv.color);
+                p->drawRect(sq);
+
+                QString label = u"ID %1"_s.arg(fv.systemId);
+                if (selHasPos) {
+                    const double dh = fv.rawAlt - s->rawAlt;
+                    const double dAbs = std::hypot(flatDistance(s->lat, s->lon, fv.lat, fv.lon), dh);
+                    const long rDh = std::lround(dh);
+                    const QString dhStr = (rDh >= 0 ? u"+"_s : u"\u2212"_s) + QString::number(std::abs(rDh)) + u"m"_s;
+                    const QString dStr = dAbs >= 1000.0 ? u"%1km"_s.arg(dAbs / 1000.0, 0, 'f', dAbs >= 10000.0 ? 1 : 2)
+                                                        : u"%1m"_s.arg(std::lround(dAbs));
+                    label += u" · \u0394H %1 · %2"_s.arg(dhStr, dStr);
+                }
+                const double tw = fm.horizontalAdvance(label) + 10.0, th = 16.0;
+                const QRectF pill(at.x() + half + 5.0, at.y() - th / 2.0, tw, th);
+                p->setPen(QPen(withAlpha(fv.color, 0.75), 1.0));
+                p->setBrush(QColor(7, 10, 15, 218));
+                p->drawRoundedRect(pill, 3.0, 3.0);
+                p->setFont(fLbl);
+                p->setPen(fv.color.lighter(120));
+                p->drawText(pill, Qt::AlignCenter, label);
+            }
+
+            // Selected vehicle's red trail on FLIGHT PLAN map
+            for (const FleetVehicle &fv : *fleet) {
+                if (!fv.selected || !fv.trail || fv.trail->size() < 2) continue;
+                QPolygonF poly;
+                poly.reserve(qsizetype(fv.trail->size() + 1));
+                for (const TrailPoint &tp : *fv.trail) poly.append(toScreen(tp.lat, tp.lon));
+                if (s->hasPosition) poly.append(toScreen(s->lat, s->lon));
+                p->setBrush(Qt::NoBrush);
+                p->setPen(mkPen(QColor(0, 0, 0, 150), 3.4));
+                p->drawPolyline(poly);
+                p->setPen(mkPen(QColor(255, 59, 48), 2.0, 0.94));
+                p->drawPolyline(poly);
+            }
+        }
         if (s->lat || s->lon) vehicleMarker(p, toScreen(s->lat, s->lon), s->yaw * 180 / M_PI);
     }
 }

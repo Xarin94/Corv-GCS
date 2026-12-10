@@ -22,6 +22,7 @@ struct MavMessage {
     std::int64_t arrivalMs = 0;   // wall clock (Date.now() of the old version)
     bool synthetic = false;       // built by MSP / .bin replay, never on the wire
     bool replay = false;          // comes from a log being replayed
+    int linkId = 0;               // LinkManager session id (0 = replay / synthetic test)
 
     uint32_t id() const { return msg.msgid; }
     uint8_t sysid() const { return msg.sysid; }

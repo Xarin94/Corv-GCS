@@ -6,6 +6,7 @@
 // HOME_POSITION every 5 s until it arrives, again after every arming.
 #pragma once
 
+#include <QHash>
 #include <QObject>
 #include <QTimer>
 #include <QVariantMap>
@@ -26,15 +27,17 @@ public:
     /// type: mavlink-serial (port, baudRate), mavlink-udp (host, port), mavlink-tcp (host, port), mavlink-lte (moduleId, keyHex, host, port, certSha256).
     Q_INVOKABLE void connectLink(const QString &type, const QVariantMap &options);
     Q_INVOKABLE void disconnectLink();
+    Q_INVOKABLE void disconnectLinkId(int linkId);
 
 signals:
     void connectFailed(const QString &type, const QString &error);
 
 private:
     void requestStreamsWhenLinked();
+    void bootstrapVehicle(int sysId, int compId);
     void startHomePolling();
     void stopHomePolling();
-    void onHeartbeat();
+    void onHeartbeat(int sysId, int compId, bool armed);
 
     LinkManager *m_link;
     VehicleHub *m_hub;
@@ -44,7 +47,8 @@ private:
     QTimer m_streamPoll;
     QTimer m_homePoll;
     qint64 m_linkedSince = 0;
-    bool m_prevArmed = false;
+    QHash<int, bool> m_prevArmed;
+    QHash<int, bool> m_homeKnown;
 };
 
 } // namespace corv

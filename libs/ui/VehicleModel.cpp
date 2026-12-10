@@ -20,6 +20,13 @@ VehicleModel::VehicleModel(VehicleHub *hub, QObject *parent) : QObject(parent), 
 {
     s_instance = this;
     m_s = hub->snapshot();
+    refreshVehicles(wallMs(), true);
+    connect(m_hub, &VehicleHub::vehiclesChanged, this, [this] { refreshVehicles(wallMs(), true); }, Qt::QueuedConnection);
+    connect(m_hub, &VehicleHub::selectedVehicleChanged, this, [this](int) {
+        m_s = m_hub->snapshot();
+        refreshVehicles(wallMs(), true);
+        emit updated();
+    }, Qt::QueuedConnection);
     m_timer.setInterval(33);
     connect(&m_timer, &PacedTimer::timeout, this, &VehicleModel::poll);
     m_timer.start();
@@ -29,15 +36,38 @@ void VehicleModel::poll()
 {
     auto s = m_hub->snapshot();
     const qint64 now = wallMs();
-    // Flight timer: runs while armed
-    if (s->armed && !m_armedSince) m_armedSince = now;
-    if (!s->armed && m_armedSince) {
-        m_flightMs += now - m_armedSince;
-        m_armedSince = 0;
-    }
+    refreshVehicles(now, false);
     if (s == m_s && !s->armed) return;
     m_s = std::move(s);
     emit updated();
+}
+
+void VehicleModel::refreshVehicles(qint64 now, bool force)
+{
+    auto fleet = m_hub->fleetSnapshot();
+    if (!force && fleet == m_fleet && now - m_lastFleetCheck < 1000) return;
+    m_fleet = std::move(fleet);
+    m_lastFleetCheck = now;
+
+    QVariantList list;
+    if (m_fleet) {
+        list.reserve(qsizetype(m_fleet->size()));
+        for (const FleetVehicle &fv : *m_fleet) {
+            list << QVariantMap{{u"sysId"_s, fv.systemId},
+                                {u"compId"_s, fv.componentId},
+                                {u"label"_s, u"SYS %1"_s.arg(fv.systemId)},
+                                {u"typeName"_s, modes::vehicleTypeName(fv.vehicleType)},
+                                {u"flightMode"_s, fv.flightMode},
+                                {u"color"_s, fv.color.name(QColor::HexRgb)},
+                                {u"armed"_s, fv.armed},
+                                {u"alive"_s, fv.lastHeartbeatTime > 0 && (now - fv.lastHeartbeatTime < 3000)},
+                                {u"selected"_s, fv.selected}};
+        }
+    }
+    if (list != m_vehicles) {
+        m_vehicles = std::move(list);
+        emit vehiclesChanged();
+    }
 }
 
 bool VehicleModel::heartbeatAlive() const
@@ -116,7 +146,8 @@ int VehicleModel::signalBars() const
 
 QString VehicleModel::flightTime() const
 {
-    qint64 ms = m_flightMs + (m_armedSince ? wallMs() - m_armedSince : 0);
+    const qint64 active = (m_s->armed && m_s->armedSinceMs > 0) ? std::max<qint64>(0, wallMs() - m_s->armedSinceMs) : 0;
+    const qint64 ms = m_s->flightMs + active;
     const qint64 s = ms / 1000;
     return u"%1:%2:%3"_s.arg(s / 3600, 2, 10, '0'_L1).arg((s / 60) % 60, 2, 10, '0'_L1).arg(s % 60, 2, 10, '0'_L1);
 }

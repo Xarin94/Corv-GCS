@@ -44,6 +44,9 @@ QString resultName(uint8_t result);
 /// confirmation that is not 0).
 bool finalizeForSend(mavlink_message_t &msg, uint8_t seq);
 
+/// Target system id embedded in the message payload, or 0 for broadcast messages (HEARTBEAT, GPS_RTCM_DATA, ...).
+uint8_t targetSystem(const mavlink_message_t &msg);
+
 /// A MAVLink string field (char[N], not always NUL-terminated).
 QString fieldString(const char *chars, int maxLen);
 

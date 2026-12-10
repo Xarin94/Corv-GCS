@@ -8,9 +8,22 @@ Item {
     height: frame.height
     visible: false
 
+    property int lastSystemId: -1
     property string lastDisplayedMode: ""
+    readonly property int sysId: Vehicle.systemId
     readonly property string mode: Vehicle.flightMode
+    onSysIdChanged: {
+        if (sysId !== lastSystemId) {
+            lastSystemId = sysId
+            lastDisplayedMode = (mode && mode !== "UNKNOWN") ? mode : ""
+        }
+    }
     onModeChanged: {
+        if (sysId !== lastSystemId) {
+            lastSystemId = sysId
+            lastDisplayedMode = (mode && mode !== "UNKNOWN") ? mode : ""
+            return
+        }
         if (mode && mode !== "UNKNOWN" && mode !== lastDisplayedMode) {
             if (lastDisplayedMode !== "")
                 show(mode, Vehicle.modeClass)

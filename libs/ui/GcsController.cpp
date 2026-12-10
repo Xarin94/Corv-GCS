@@ -122,7 +122,7 @@ void GcsController::createViewModels()
     m_calibration = new CalibrationController(m_bus.get(), m_cmd, m_params, m_hub, this);
     // The flight screen: EKF STATUS and FFT bars, annunciators (QML singletons Ekf, Fft, Annunciators)
     m_ekf = new EkfController(m_bus.get(), m_link, m_cmd, m_hub, this);
-    m_fft = new FftController(m_bus.get(), this);
+    m_fft = new FftController(m_bus.get(), this, m_hub);
     m_annun = new AnnunciatorController(m_hub, this);
     // UAS geographical zones: maps, terrain, height warnings (QML singleton GeoZones)
     m_geo = new GeoZoneController(m_hub, m_plan, this);
@@ -172,7 +172,7 @@ void GcsController::createTerrainFeed()
         HgtDownloader::instance().ensure(la, lo);
         return HgtDownloader::instance().busy(la, lo) ? TerrainFeeder::Lookup::Pending : TerrainFeeder::Lookup::Missing;
     };
-    m_terrainFeed = new TerrainFeeder(m_bus.get(), height, [link = m_link](const mavlink_message_t &m) { link->send(m); }, this);
+    m_terrainFeed = new TerrainFeeder(m_bus.get(), height, [link = m_link](const mavlink_message_t &m) { link->sendBroadcast(m); }, this);
     m_terrainFeed->setMuted(gcsMuted());
     connect(this, &GcsController::gcsMutedChanged, m_terrainFeed, [this] { m_terrainFeed->setMuted(gcsMuted()); });
     connect(m_link, &LinkManager::connected, m_terrainFeed, &TerrainFeeder::reset);
@@ -225,18 +225,30 @@ void GcsController::wireViewModels()
 void GcsController::wireLink()
 {
     connect(m_link, &LinkManager::connectionState, this, [this](const QString &st) {
+        const bool wasConnected = (m_state == "CONNECTED"_L1);
         m_state = st;
         if (st == "CONNECTED"_L1) {
             m_error.clear();
-            // A new link is a new vehicle: the charts and spectra start empty
-            m_ekf->reset();
-            m_fft->reset();
+            if (!wasConnected) {
+                // First active link of the session: charts and spectra start empty
+                m_ekf->reset();
+                m_fft->reset();
+            }
         }
         m_replay->setConnectionState(st);
         emit connectionStateChanged();
     });
+    connect(m_link, &LinkManager::linkOpened, this, [this](int, const QString &, const QString &, const QString &) {
+        m_state = u"CONNECTED"_s;
+        m_error.clear();
+        m_replay->setConnectionState(m_state);
+        emit connectionStateChanged();
+    });
+    connect(m_link, &LinkManager::linksChanged, this, [this](const QVariantList &) {
+        emit activeLinksChanged();
+    });
     connect(m_conn, &ConnectionManager::connectFailed, this, [this](const QString &, const QString &e) {
-        m_state = u"DISCONNECTED"_s;
+        m_state = (m_link && !m_link->activeLinks().isEmpty()) ? u"CONNECTED"_s : u"DISCONNECTED"_s;
         m_error = e;
         m_replay->setConnectionState(m_state);
         emit connectionStateChanged();
@@ -274,6 +286,7 @@ GcsController::~GcsController()
 }
 
 QString GcsController::version() const { return QStringLiteral(CORV_VERSION); }
+QVariantList GcsController::activeLinks() const { return m_link ? m_link->activeLinks() : QVariantList{}; }
 bool GcsController::gcsMuted() const { return m_link->gcsMuted(); }
 
 void GcsController::setGcsMuted(bool m)
@@ -319,6 +332,9 @@ void GcsController::connectLink(const QString &type, const QString &address, int
 }
 
 void GcsController::disconnectLink() { m_conn->disconnectLink(); }
+void GcsController::disconnectLinkId(int linkId) { m_conn->disconnectLinkId(linkId); }
+void GcsController::selectVehicle(int sysId) { if (m_hub) m_hub->selectVehicle(sysId); }
+void GcsController::clearTrails() { if (m_hub) m_hub->clearTrails(); }
 
 void GcsController::connectType(const QString &type, const QString &address, int portOrBaud)
 {

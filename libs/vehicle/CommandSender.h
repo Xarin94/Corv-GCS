@@ -64,10 +64,13 @@ public:
     void sendMissionSetCurrent(int seq);
     void setHome(std::optional<double> lat, std::optional<double> lon, std::optional<double> alt, AckDone done = {});
     Q_INVOKABLE void requestHomePosition();
+    void requestHomePositionFor(int sysId, int compId = 1);
     /// AUTOPILOT_VERSION, for the firmware version.
     void requestAutopilotVersion();
+    void requestAutopilotVersionFor(int sysId, int compId = 1);
     Q_INVOKABLE void rebootAutopilot();
     void sendRcChannelsOverride(const std::array<uint16_t, 18> &channels);
+    void sendRcChannelsOverrideFor(int sysId, int compId, const std::array<uint16_t, 18> &channels);
     Q_INVOKABLE void sendServoTest(int servo, int pwm);
     Q_INVOKABLE void sendRelayToggle(int relay, int state);
 
@@ -85,9 +88,13 @@ public:
 
     // Streams
     void requestDataStream(int streamId, int rate, int start = 1);
+    void requestDataStreamFor(int sysId, int compId, int streamId, int rate, int start = 1);
     void setMessageInterval(uint32_t msgId, double rateHz);
+    void setMessageIntervalFor(int sysId, int compId, uint32_t msgId, double rateHz);
     void resetMessageInterval(uint32_t msgId);
+    void resetMessageIntervalFor(int sysId, int compId, uint32_t msgId);
     Q_INVOKABLE void requestAllDataStreams();
+    void requestAllDataStreamsFor(int sysId, int compId = 1);
 
     // Parameters
     void setParameter(const QString &id, float value, int type, std::function<void(bool ok, float value)> done);

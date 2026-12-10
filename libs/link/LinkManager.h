@@ -1,26 +1,34 @@
-// LinkManager.h - the one owner of the vehicle link (port of main-mavlink.js).
+// LinkManager.h - owner of the vehicle links (port of main-mavlink.js, extended for multi-vehicle).
 //
 // Lives on its own thread ("Thread link" in the implementation guide): only
-// it touches sockets and serial ports. It opens one transport at a time,
-// parses MAVLink (or MSP), sends the 1 Hz GCS heartbeat (sysid 255,
-// compid 190, MAV_TYPE_GCS), records the .tlog (auto start on connect, stop on
-// disconnect, never during a replay), counts the link rate once a second and
-// publishes every message on the MessageBus and through message().
+// it touches sockets and serial ports. Multiple transports can be open at the
+// same time (e.g. two serial radios, multiple SITL TCP ports, UDP + LTE), and a
+// single UDP listener tracks multiple remote peers. Every vehicle must have a
+// unique MAVLink SYS ID: frames carrying a SYS ID already active on another
+// link or UDP peer are rejected with a HUD warning.
+//
+// Outgoing targeted messages are routed to the link/peer where that target_system
+// was heard; broadcast messages (1 Hz GCS HEARTBEAT, GPS_RTCM_DATA) go out on
+// every active MAVLink link and peer.
 //
 // Every public method is safe to call from any thread: the call is posted to
 // the link thread.
 #pragma once
 
 #include "link/LinkTrace.h"
-#include "link/MspSession.h"
 #include "link/MavMessage.h"
+#include "link/MspSession.h"
 #include "link/TlogWriter.h"
 
+#include <QHash>
+#include <QMutex>
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
+#include <QVariantList>
 #include <QVariantMap>
 #include <atomic>
+#include <map>
 #include <memory>
 
 namespace corv {
@@ -55,11 +63,21 @@ public:
     /// INAV waypoint missions over the MSP link (results in mspMissionDone)
     void mspMissionUpload(const QList<MspWaypoint> &wps, bool save);
     void mspMissionDownload();
-    void disconnectLink();
 
-    /// Send a message packed by the caller: sysid/compid/sequence and CRC are set here.
+    /// Disconnect every open link.
+    void disconnectLink();
+    /// Disconnect one specific open link by its session id.
+    void disconnectLinkId(int linkId);
+
+    /// Send a message packed by the caller: routes by embedded target_system, or broadcasts when 0 / absent.
     void send(const mavlink_message_t &msg);
-    /// Raw bytes to the vehicle (RTCM injection); dropped while muted.
+    /// Send a message explicitly to the link/peer owning `targetSys` (0 = broadcast).
+    void sendTo(uint8_t targetSys, const mavlink_message_t &msg);
+    /// Broadcast a message (HEARTBEAT, GPS_RTCM_DATA) to every active MAVLink link and UDP peer.
+    void sendBroadcast(const mavlink_message_t &msg);
+    /// Send a message on a specific link session (e.g. TERRAIN_DATA reply).
+    void sendOnLink(int linkId, const mavlink_message_t &msg);
+    /// Raw bytes to all open MAVLink links (telemetry forward write-access); dropped while muted.
     void sendRaw(const QByteArray &bytes);
 
     void setGcsMuted(bool muted);
@@ -69,57 +87,98 @@ public:
 
     /// Feed a frame from a log replay as if it had arrived (link thread or any).
     void injectReplay(const MavMessage &m);
+    /// Feed a live frame from a synthetic endpoint (tests: multi-vehicle & duplicate SYS ID).
+    void injectLive(const MavMessage &m, const QString &endpointTag, const QString &describe);
 
     QString connectionType() const;
+    /// Snapshot of currently open links: [{id, type, kind, label, kbps}]. Safe from any thread.
+    QVariantList activeLinks() const;
 
 signals:
     void connectionState(const QString &state);           // "CONNECTED" / "DISCONNECTED"
     void connected(const QString &type);
+    void linkOpened(int linkId, const QString &type, const QString &kind, const QString &describe);
+    void linkClosed(int linkId);
+    void linksChanged(const QVariantList &links);
     void connectFailed(const QString &type, const QString &error);
     void linkStats(const QString &kind, double kbps, qint64 bytesRx);
-    /// Every message, on the link thread (VehicleHub listens with a direct connection).
+    void linkStatsFor(int linkId, const QString &type, const QString &kind, double kbps, qint64 bytesRx);
+    /// Every accepted message, on the link thread (VehicleHub listens with a direct connection).
     void message(const corv::MavMessage &m);
     void rawFrame(const QByteArray &frame);                // received MAVLink bytes (telemetry forward)
     /// Cellular link status (LteTransport::status), once a second and on state changes
     void lteStatus(const QVariantMap &status);
-    /// Something wrong with what arrives (no bytes, bytes but no frame): for the HUD.
+    /// Something wrong with what arrives (no bytes, bytes but no frame, duplicate SYS ID): for the HUD.
     void linkWarning(const QString &text);
     void mspMissionProgress(const QString &phase, int done, int total);
     void mspMissionDone(const QString &op, bool ok, const QString &error, const QVariantMap &result);
 
 private:
-    void openTransport(Transport *t, const QString &type);
-    void closeTransport(const QString &why, bool notify);
-    void onBytes(const QByteArray &b);
+    struct LinkSession {
+        int id = 0;
+        QString endpointKey;
+        QString type;
+        QString mspProfile;
+        Transport *transport = nullptr;
+        std::unique_ptr<MavlinkParser> parser;
+        std::map<QString, std::unique_ptr<MavlinkParser>> peerParsers;
+        std::unique_ptr<MspSession> msp;
+        qint64 bytesRx = 0, bytesAtTick = 0;
+        double kbps = 0;
+        qint64 connectedAt = 0, lastDiag = 0;
+        quint64 decodedPackets = 0;
+        bool warnedNoData = false, warnedNoFrames = false;
+        bool heartbeatReady = true;
+    };
+
+    struct SysRoute {
+        int linkId = 0;
+        QString peerKey;
+        QString endpointTag;
+        QString linkDescribe;
+        qint64 lastSeenMs = 0;
+    };
+
+    void openTransport(Transport *t, const QString &type, const QString &endpointKey, const QString &mspProfile = {});
+    void closeSession(int linkId, const QString &why, bool notify);
+    void closeAll(const QString &why, bool notify);
+    LinkSession *findSession(int linkId);
+    const LinkSession *findSession(int linkId) const;
+    MavlinkParser *parserFor(LinkSession &s, const QString &peerKey);
+    void onBytes(int linkId, const QByteArray &b);
+    bool registerAndCheckRoute(const mavlink_message_t &msg, int linkId, const QString &peerKey,
+                               const QString &endpointTag, const QString &describe, qint64 now);
     void deliver(const MavMessage &m);
-    void sendNow(mavlink_message_t msg);
-    void writeOut(const QByteArray &bytes, bool record);
+    void sendNowTo(uint8_t targetSys, mavlink_message_t msg);
+    void sendNowBroadcast(mavlink_message_t msg);
+    void sendNowOnLink(int linkId, const QString &peerKey, mavlink_message_t msg);
     void heartbeat();
     void statsTick();
-    void diagnose();
-    void setConnectionState(const QString &state);
+    void diagnose(LinkSession &s, qint64 now);
+    void updateConnectionState();
+    void publishLinksSnapshot();
     template <typename F>
     void post(F &&f);
 
     MessageBus *m_bus;
-    Transport *m_transport = nullptr;
-    QString m_type;
-    std::unique_ptr<MavlinkParser> m_parser;
-    std::unique_ptr<MspSession> m_msp;
-    QString m_mspProfile;
+    std::map<int, std::unique_ptr<LinkSession>> m_sessions;
+    int m_nextLinkId = 1;
+    QHash<int, SysRoute> m_routes;
+    QHash<QString, qint64> m_conflictWarnedAt;
+    bool m_anyConnected = false;
+
     TlogWriter m_tlog;
     bool m_tlogAuto = false;
     LinkTrace m_trace;
     QTimer *m_heartbeat = nullptr;
     QTimer *m_stats = nullptr;
     uint8_t m_seq = 0;
-    qint64 m_bytesRx = 0, m_bytesAtTick = 0;
-    qint64 m_connectedAt = 0, m_lastDiag = 0;
-    quint64 m_decodedPackets = 0;   // MSP replies decoded
-    bool m_warnedNoData = false, m_warnedNoFrames = false;
     std::atomic<bool> m_muted{false};
     std::atomic<bool> m_replay{false};
-    mutable QString m_typeCopy;
+
+    mutable QMutex m_infoLock;
+    QString m_typeCopy;
+    QVariantList m_linksCopy;
 };
 
 } // namespace corv

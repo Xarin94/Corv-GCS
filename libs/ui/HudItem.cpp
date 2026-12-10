@@ -176,6 +176,12 @@ void HudItem::frame(double nowMs)
     HudFrame f;
     f.s = s_hub->snapshot();
     const VehicleState &s = *f.s;
+    const int curSysId = s.isDemo() ? 0 : s.systemId;
+    if (curSysId != m_prevSystemId) {
+        m_smoother.reset();
+        m_prevArmed = s.armed;
+        m_prevSystemId = curSysId;
+    }
     f.pose = m_smoother.update(PoseSmoother::fromState(s), nowMs, m_tau);
     f.W = width();
     f.H = height();

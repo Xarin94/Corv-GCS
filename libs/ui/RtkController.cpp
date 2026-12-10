@@ -111,8 +111,8 @@ void RtkController::handleData(const QByteArray &data)
     notify();
 }
 
-/// GPS_RTCM_DATA (233) to the vehicle, fragmented above 180 bytes; the link
-/// sets system / component id, sequence and CRC.
+/// GPS_RTCM_DATA (233) broadcast to every connected vehicle across all links and UDP peers,
+/// fragmented above 180 bytes; the link sets system / component id, sequence and CRC.
 void RtkController::inject(const QByteArray &frame)
 {
     for (const auto &[flags, chunk] : rtcm::fragments(frame, m_msgCount)) {
@@ -120,7 +120,7 @@ void RtkController::inject(const QByteArray &frame)
         std::memcpy(data, chunk.constData(), std::size_t(std::min<qsizetype>(chunk.size(), 180)));
         mavlink_message_t msg;
         mavlink_msg_gps_rtcm_data_pack(255, 190, &msg, flags, uint8_t(chunk.size()), data);
-        m_link->send(msg);
+        m_link->sendBroadcast(msg);
     }
 }
 
@@ -435,11 +435,23 @@ void RtkController::sendGga()
     const NtripConfig &c = *m_ntripCfg;
     double lat = c.lat, lon = c.lon, alt = c.alt;
     if (c.ggaMode != "manual"_L1) {
-        // The vehicle position (fed at 1 Hz in Electron while NTRIP is up)
+        // The primary vehicle position, falling back to any connected vehicle with a GPS fix
         const auto s = m_hub->snapshot();
         lat = s->lat;
         lon = s->lon;
         alt = s->rawAlt;
+        if (!s->hasPosition && (lat == 0 && lon == 0)) {
+            if (const auto fleet = m_hub->fleetSnapshot()) {
+                for (const FleetVehicle &fv : *fleet) {
+                    if (fv.hasPosition && (fv.lat != 0 || fv.lon != 0)) {
+                        lat = fv.lat;
+                        lon = fv.lon;
+                        alt = fv.rawAlt;
+                        break;
+                    }
+                }
+            }
+        }
     }
     if (!std::isfinite(lat) || !std::isfinite(lon)) return;
     if (lat == 0 && lon == 0) return;

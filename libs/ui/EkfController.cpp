@@ -81,10 +81,26 @@ QFont dataFont(double px)
 EkfController::EkfController(MessageBus *bus, LinkManager *link, CommandSender *cmd, VehicleHub *hub, QObject *parent)
     : QObject(parent), m_bus(bus), m_cmd(cmd), m_hub(hub)
 {
+    Q_UNUSED(link);
     s_instance = this;
     m_enabled = Settings::instance().value(QLatin1String(kEnabledKey)).toString() == "1"_L1;
     for (std::uint32_t id : {193u, 24u, 124u, 30u, 178u, 241u})
-        m_bus->subscribe(id, this, [this](const MavMessage &m) { m_monitor.ingestMavlink(m.msg, monoMs()); });
+        m_bus->subscribe(id, this, [this](const MavMessage &m) {
+            const int sysId = int(m.msg.sysid);
+            auto &mon = m_monitors[sysId];
+            if (!mon) mon = std::make_shared<EkfMonitor>();
+            mon->ingestMavlink(m.msg, monoMs());
+        });
+    if (m_hub) {
+        connect(m_hub, &VehicleHub::selectedVehicleChanged, this, [this](int) {
+            manageRates(monoMs());
+            updateText(monoMs());
+            emit redraw();
+        }, Qt::QueuedConnection);
+        connect(m_hub, &VehicleHub::connectionChanged, this, [this](bool connected) {
+            if (!connected) reset();
+        }, Qt::QueuedConnection);
+    }
     m_draw.setInterval(kDrawMs);
     connect(&m_draw, &PacedTimer::timeout, this, &EkfController::tickDraw);
     m_rates.setInterval(1000);
@@ -92,6 +108,18 @@ EkfController::EkfController(MessageBus *bus, LinkManager *link, CommandSender *
     m_rates.start();
     if (m_enabled) m_draw.start();
     updateText(monoMs());
+}
+
+const EkfMonitor &EkfController::monitor() const
+{
+    const int sysId = m_hub ? m_hub->selectedSystemId() : 0;
+    if (sysId > 0) {
+        const auto it = m_monitors.constFind(sysId);
+        if (it != m_monitors.cend() && *it) return **it;
+    } else if (m_monitors.size() == 1 && *m_monitors.cbegin()) {
+        return **m_monitors.cbegin();
+    }
+    return m_emptyMonitor;
 }
 
 void EkfController::setEnabled(bool on)
@@ -116,33 +144,47 @@ void EkfController::setShown(bool on)
 
 void EkfController::reset()
 {
-    m_monitor.reset();
+    m_monitors.clear();
+    m_emptyMonitor.reset();
     m_ratesRequested = false;
+    m_ratesSysId = 0;
     updateText(monoMs());
 }
 
 /// 5 Hz EKF messages from an ArduPilot while the bar is open, the defaults back after.
 void EkfController::manageRates(double now)
 {
+    Q_UNUSED(now);
+    if (!m_hub || !m_cmd) return;
     const auto s = m_hub->snapshot();
     const bool ardupilot = s->connected && s->autopilotType == kArduPilot && wallMs() - s->lastHeartbeatTime < 3000;
-    if (!ardupilot) {
-        if (!s->connected) m_ratesRequested = false;
-        return;
-    }
-    if (m_enabled && !m_ratesRequested) {
-        m_ratesRequested = true;
-        for (const auto &[id, hz] : kApRates) m_cmd->setMessageInterval(id, hz);
-    } else if (!m_enabled && m_ratesRequested) {
+
+    // Release 5 Hz stream rate on the previously selected vehicle when disabled or switched away
+    if (m_ratesRequested && (!m_enabled || !ardupilot || s->systemId != m_ratesSysId)) {
+        if (m_ratesSysId > 0 && s->connected) {
+            for (const auto &[id, hz] : kApRates) {
+                Q_UNUSED(hz);
+                m_cmd->resetMessageIntervalFor(m_ratesSysId, m_ratesCompId, id);
+            }
+        }
         m_ratesRequested = false;
-        for (const auto &[id, hz] : kApRates) m_cmd->resetMessageInterval(id);
+        m_ratesSysId = 0;
+    }
+
+    if (!ardupilot) return;
+
+    if (m_enabled && !m_ratesRequested && s->systemId > 0) {
+        m_ratesRequested = true;
+        m_ratesSysId = s->systemId;
+        m_ratesCompId = s->componentId;
+        for (const auto &[id, hz] : kApRates) m_cmd->setMessageIntervalFor(m_ratesSysId, m_ratesCompId, id, hz);
     }
 }
 
 void EkfController::tickDraw()
 {
     const double now = monoMs();
-    const QString src = m_monitor.source(now);
+    const QString src = monitor().source(now);
     if (!src.isEmpty() && src != m_cardSource) m_cardSource = src;
     emit redraw();
     if (++m_drawCount % kTextEvery == 0) updateText(now);
@@ -200,7 +242,8 @@ const std::vector<EkfController::Spec> &EkfController::specs() const
 /// Lines to draw: the main set, or the fallback when none of it has data.
 EkfController::Active EkfController::activeLines(const Spec &s) const
 {
-    const auto has = [&](const Line &l) { return !m_monitor.series(QLatin1String(l.key)).empty(); };
+    const EkfMonitor &mon = monitor();
+    const auto has = [&](const Line &l) { return !mon.series(QLatin1String(l.key)).empty(); };
     Active a;
     for (const Line &l : s.lines)
         if (!l.optional || has(l)) a.lines.push_back(l);
@@ -226,15 +269,16 @@ QString EkfController::seriesColor(const Spec &s, const Line &l, int i) const
 
 void EkfController::updateText(double now)
 {
-    const QString source = m_monitor.source(now);
+    const EkfMonitor &mon = monitor();
+    const QString source = mon.source(now);
     static const QHash<QString, QString> labels = {{u"ardupilot"_s, u"ARDUPILOT EKF3"_s}};
     m_sourceText = source.isEmpty() ? u"WAITING FOR ESTIMATOR DATA"_s
-                                    : labels.value(source) + (m_monitor.live(now) ? QString() : u" · NO DATA"_s);
+                                    : labels.value(source) + (mon.live(now) ? QString() : u" · NO DATA"_s);
 
     QVariantList flags;
     const auto add = [&](const QString &label, const QString &state) { flags << QVariantMap{{u"label"_s, label}, {u"state"_s, state}}; };
-    if (source == "ardupilot"_L1 && m_monitor.ap().flags) {
-        const int f = *m_monitor.ap().flags;
+    if (source == "ardupilot"_L1 && mon.ap().flags) {
+        const int f = *mon.ap().flags;
         const auto ok = [&](int bit, const char *label) { add(QLatin1String(label), f & bit ? u"good"_s : u"critical"_s); };
         ok(ekfflags::Attitude, "ATT");
         ok(ekfflags::VelocityHoriz, "VEL H");
@@ -259,7 +303,7 @@ void EkfController::updateText(double now)
                                                                      : std::nullopt;
         QVariantList legend;
         for (std::size_t i = 0; i < a.lines.size(); ++i) {
-            const EkfSeries &ser = m_monitor.series(QLatin1String(a.lines[i].key));
+            const EkfSeries &ser = mon.series(QLatin1String(a.lines[i].key));
             std::optional<double> v;
             if (t) v = ser.at(*t);
             else if (ser.lastTime() && *ser.lastTime() >= now - kEkfWindowMs) v = ser.last();
@@ -269,7 +313,7 @@ void EkfController::updateText(double now)
                                   {u"value"_s, text}};
         }
         cards << QVariantMap{{u"title"_s, QString::fromUtf8(s.title)}, {u"unit"_s, a.unit},
-                             {u"chips"_s, s.chips(m_monitor)}, {u"legend"_s, legend}};
+                             {u"chips"_s, s.chips(mon)}, {u"legend"_s, legend}};
     }
     m_cards = cards;
     emit textChanged();
@@ -323,7 +367,8 @@ void EkfController::drawCard(QPainter *p, int card, double w, double h, double h
         const double x = std::round(hoverX) + 0.5;
         p->drawLine(QPointF(x, kPadT), QPointF(x, kPadT + ph));
     }
-    const bool any = std::any_of(a.lines.begin(), a.lines.end(), [&](const Line &l) { return !m_monitor.series(QLatin1String(l.key)).empty(); });
+    const EkfMonitor &mon = monitor();
+    const bool any = std::any_of(a.lines.begin(), a.lines.end(), [&](const Line &l) { return !mon.series(QLatin1String(l.key)).empty(); });
     if (!any) {
         p->setPen(kInkMuted);
         p->setFont(uiFont(11));
@@ -333,6 +378,7 @@ void EkfController::drawCard(QPainter *p, int card, double w, double h, double h
 
 EkfController::Plot EkfController::plotFor(const Spec &spec, const Active &a, double pw, double ph, double now) const
 {
+    const EkfMonitor &mon = monitor();
     Plot pl;
     pl.pw = pw;
     pl.ph = ph;
@@ -341,7 +387,7 @@ EkfController::Plot EkfController::plotFor(const Spec &spec, const Active &a, do
     // Range over what is on screen
     double mx = -INFINITY, mn = INFINITY;
     for (const Line &l : a.lines) {
-        const EkfSeries &s = m_monitor.series(QLatin1String(l.key));
+        const EkfSeries &s = mon.series(QLatin1String(l.key));
         for (int i = 0; i < s.size(); ++i)
             if (s.t(i) >= pl.t0) {
                 const double v = spec.symmetric ? std::abs(s.v(i)) : s.v(i);
@@ -421,9 +467,10 @@ void EkfController::drawMarks(QPainter *p, const Spec &spec, const Plot &pl) con
 
 void EkfController::drawSeries(QPainter *p, const Spec &spec, const Active &a, const Plot &pl, double padR) const
 {
+    const EkfMonitor &mon = monitor();
     // Events (resamples): ticks on the baseline
     if (spec.events) {
-        const EkfSeries &s = m_monitor.series(QLatin1String(spec.events));
+        const EkfSeries &s = mon.series(QLatin1String(spec.events));
         p->setPen(QPen(kInkSecondary, 1));
         for (int i = 0; i < s.size(); ++i)
             if (s.t(i) >= pl.t0) {
@@ -441,7 +488,7 @@ void EkfController::drawSeries(QPainter *p, const Spec &spec, const Active &a, c
     p->save();
     p->setClipRect(QRectF(kPadL, kPadT - 1, pl.pw, pl.ph + 2));
     for (std::size_t i = 0; i < a.lines.size(); ++i) {
-        const EkfSeries &s = m_monitor.series(QLatin1String(a.lines[i].key));
+        const EkfSeries &s = mon.series(QLatin1String(a.lines[i].key));
         const QColor color(seriesColor(spec, a.lines[i], int(i)));
         QPainterPath path;
         bool started = false;

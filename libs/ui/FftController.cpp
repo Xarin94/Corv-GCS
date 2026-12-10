@@ -3,6 +3,7 @@
 #include "core/Clock.h"
 #include "core/Settings.h"
 #include "link/MessageBus.h"
+#include "vehicle/VehicleHub.h"
 
 #include <QCursor>
 #include <QFontMetricsF>
@@ -139,17 +140,29 @@ constexpr double kWfL = 40, kWfR = 8, kWfT = 6, kWfB = 14;
 
 // ── Controller ───────────────────────────────────────────────────────────
 
-FftController::FftController(MessageBus *bus, QObject *parent) : QObject(parent)
+FftController::FftController(MessageBus *bus, QObject *parent, VehicleHub *hub) : QObject(parent), m_hub(hub)
 {
     s_instance = this;
     m_enabled = Settings::instance().value(QLatin1String(kEnabledKey)).toString() == "1"_L1;
     m_sensor = Settings::instance().value(QLatin1String(kSensorKey)).toString() == "accel"_L1 ? 1 : 0;
     bus->subscribe(MAVLINK_MSG_ID_DEBUG_FLOAT_ARRAY, this, [this](const MavMessage &mm) {
+        if (!mm.replay && m_hub) {
+            const int sel = m_hub->selectedSystemId();
+            if (sel > 0 && int(mm.msg.sysid) != sel) return;
+        }
         mavlink_debug_float_array_t d;
         mavlink_msg_debug_float_array_decode(&mm.msg, &d);
         m_monitor.ingest(mav::fieldString(d.name, 10), d.array_id, d.time_usec, d.data, MAVLINK_MSG_DEBUG_FLOAT_ARRAY_FIELD_DATA_LEN,
                          m_monitor.clock(monoMs()));
     });
+    if (m_hub) {
+        connect(m_hub, &VehicleHub::selectedVehicleChanged, this, [this](int) {
+            if (!m_monitor.replaying()) {
+                reset();
+                emit redraw();
+            }
+        }, Qt::QueuedConnection);
+    }
     m_draw.setInterval(kDrawMs);
     connect(&m_draw, &PacedTimer::timeout, this, [this] {
         emit redraw();

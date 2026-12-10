@@ -40,6 +40,20 @@ constexpr double kMinZoom = 2, kMaxZoom = 20;
 constexpr int kMaxTileZoom = 19;
 constexpr double kMouseSlopPx = 4;
 const QString kProvider = u"satellite"_s;
+
+QString formatAbsDistance(double meters)
+{
+    if (!std::isfinite(meters)) return u"--"_s;
+    if (meters >= 1000.0) return u"%1km"_s.arg(meters / 1000.0, 0, 'f', meters >= 10000.0 ? 1 : 2);
+    return u"%1m"_s.arg(std::lround(meters));
+}
+
+QString formatDeltaH(double dh)
+{
+    if (!std::isfinite(dh)) return u"--"_s;
+    const long r = std::lround(dh);
+    return (r >= 0 ? u"+"_s : u"\u2212"_s) + QString::number(std::abs(r)) + u"m"_s;
+}
 } // namespace
 
 MapItem::MapItem(QQuickItem *parent) : QQuickPaintedItem(parent)
@@ -154,8 +168,32 @@ void MapItem::paint(QPainter *p)
 
     if (!relative) drawMission(p, toScreen);
 
-    // Trail: dark casing + crisp red executed flight track
-    if (m_trail.size() > 1) {
+    const auto fleet = s_hub ? s_hub->fleetSnapshot() : nullptr;
+    const bool useFleetTrails = fleet && !fleet->empty() && s_frozen.empty() && !s->isDemo();
+
+    // Unselected controlled vehicles: trail + square in assigned list color + ΔH & 3D distance label
+    if (useFleetTrails) drawOtherVehicles(p, *s, *fleet, toScreen);
+
+    // Selected vehicle trail: dark casing + crisp red executed flight track
+    const FleetVehicle *selectedFv = nullptr;
+    if (useFleetTrails) {
+        for (const FleetVehicle &fv : *fleet)
+            if (fv.selected) { selectedFv = &fv; break; }
+    }
+    if (selectedFv && selectedFv->trail && !selectedFv->trail->empty()) {
+        const auto &tr = *selectedFv->trail;
+        QPainterPath path;
+        path.moveTo(toScreen(tr.front().lat, tr.front().lon));
+        for (std::size_t i = 1; i < tr.size(); ++i) path.lineTo(toScreen(tr[i].lat, tr[i].lon));
+        if (s->hasPosition) path.lineTo(toScreen(s->lat, s->lon));
+        if (tr.size() > 1 || s->hasPosition) {
+            p->setBrush(Qt::NoBrush);
+            p->setPen(QPen(QColor(0, 0, 0, 155), 3.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            p->drawPath(path);
+            p->setPen(QPen(QColor(255, 59, 48, 240), 2.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            p->drawPath(path);
+        }
+    } else if (m_trail.size() > 1) {
         QPainterPath path;
         path.moveTo(toScreen(m_trail.front().lat, m_trail.front().lon));
         for (std::size_t i = 1; i < m_trail.size(); ++i) path.lineTo(toScreen(m_trail[i].lat, m_trail[i].lon));
@@ -321,6 +359,78 @@ void MapItem::drawTraffic(QPainter *p, const VehicleState &s, const std::functio
     p->drawText(box, Qt::AlignCenter, text);
 }
 
+void MapItem::drawOtherVehicles(QPainter *p, const VehicleState &sel, const std::vector<FleetVehicle> &fleet,
+                                const std::function<QPointF(double, double)> &toScreen)
+{
+    QFont labelFont(u"IBM Plex Mono"_s);
+    labelFont.setPixelSize(9);
+    labelFont.setBold(true);
+    const QFontMetricsF fm(labelFont);
+
+    // First pass: trails of unselected controlled vehicles in their assigned list color
+    for (const FleetVehicle &fv : fleet) {
+        if (fv.selected || !fv.trail || fv.trail->empty()) continue;
+        const auto &tr = *fv.trail;
+        if (tr.size() < 2 && !fv.hasPosition) continue;
+        QPainterPath path;
+        path.moveTo(toScreen(tr.front().lat, tr.front().lon));
+        for (std::size_t i = 1; i < tr.size(); ++i) path.lineTo(toScreen(tr[i].lat, tr[i].lon));
+        if (fv.hasPosition) path.lineTo(toScreen(fv.lat, fv.lon));
+        QColor stroke = fv.color;
+        stroke.setAlpha(235);
+        p->setBrush(Qt::NoBrush);
+        p->setPen(QPen(QColor(0, 0, 0, 155), 3.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p->drawPath(path);
+        p->setPen(QPen(stroke, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p->drawPath(path);
+    }
+
+    // Second pass: square markers + ΔH & 3D absolute distance labels right beside each square
+    const bool selHasPos = sel.hasPosition || sel.lat != 0 || sel.lon != 0;
+    for (const FleetVehicle &fv : fleet) {
+        if (fv.selected || !fv.hasPosition) continue;
+        const QPointF at = toScreen(fv.lat, fv.lon);
+        constexpr double half = 5.5;
+        const QRectF sq(at.x() - half, at.y() - half, half * 2, half * 2);
+
+        // Distinct square marker (instead of ADS-B traffic red circle)
+        p->setPen(QPen(QColor(0, 0, 0, 190), 2.6, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+        p->setBrush(Qt::NoBrush);
+        p->drawRect(sq);
+        p->setPen(QPen(QColor(255, 255, 255, 220), 1.1, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+        p->setBrush(fv.color);
+        p->drawRect(sq);
+
+        // Label beside the square: ΔH and 3D absolute distance from the selected MAV
+        QString label;
+        if (selHasPos) {
+            const double dh = fv.rawAlt - sel.rawAlt;
+            const double dHoriz = flatDistance(sel.lat, sel.lon, fv.lat, fv.lon);
+            const double dAbs = std::hypot(dHoriz, dh);
+            label = u"ID %1 · \u0394H %2 · %3"_s.arg(fv.systemId).arg(formatDeltaH(dh), formatAbsDistance(dAbs));
+        } else {
+            label = u"ID %1"_s.arg(fv.systemId);
+        }
+
+        const double tw = fm.horizontalAdvance(label) + 10.0;
+        const double th = 16.0;
+        double lx = at.x() + half + 5.0;
+        if (lx + tw > width() - 2.0 && at.x() - half - 5.0 - tw >= 2.0)
+            lx = at.x() - half - 5.0 - tw;
+        const double ly = std::clamp(at.y() - th / 2.0, 2.0, std::max(2.0, height() - th - 2.0));
+        const QRectF pill(lx, ly, tw, th);
+
+        QColor border = fv.color;
+        border.setAlpha(185);
+        p->setPen(QPen(border, 1.0));
+        p->setBrush(QColor(7, 10, 15, 218));
+        p->drawRoundedRect(pill, 3.0, 3.0);
+        p->setFont(labelFont);
+        p->setPen(fv.color.lighter(120));
+        p->drawText(pill, Qt::AlignCenter, label);
+    }
+}
+
 void MapItem::drawVehicle(QPainter *p, QPointF at, double yaw)
 {
     // The white aircraft of MapEngine.js (40 px, 24-unit SVG path, white glow)
@@ -367,6 +477,21 @@ void MapItem::panTo(QPointF p)
 
 void MapItem::click(QPointF p)
 {
+    if (s_hub) {
+        const auto fleet = s_hub->fleetSnapshot();
+        if (fleet && fleet->size() > 1) {
+            const QPointF origin = project(m_center.lat, m_center.lon) - QPointF(width() / 2, height() / 2);
+            for (const FleetVehicle &fv : *fleet) {
+                if (fv.selected || !fv.hasPosition) continue;
+                const QPointF at = project(fv.lat, fv.lon) - origin;
+                if (std::abs(p.x() - at.x()) <= 10.0 && std::abs(p.y() - at.y()) <= 10.0) {
+                    s_hub->selectVehicle(fv.systemId);
+                    update();
+                    return;
+                }
+            }
+        }
+    }
     const LatLon ll = unproject(project(m_center.lat, m_center.lon) + p - QPointF(width() / 2, height() / 2));
     emit clicked(ll.lat, ll.lon);
 }

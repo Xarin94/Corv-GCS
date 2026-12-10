@@ -13,6 +13,7 @@
 // Not remembered: ALTITUDE OFFSET.
 #pragma once
 
+#include <QHash>
 #include <QJsonObject>
 #include <QObject>
 #include <QQmlEngine>
@@ -189,8 +190,14 @@ private:
     QJsonArray hudCellsJson() const;
     void saveHudCells(const QJsonArray &a);
     void startSatellite();
-    void withRatePrefix(std::function<void(bool known)> then);
+    void syncRateVehicle(int sysId);
+    void withRatePrefix(int sysId, std::function<void(bool known)> then);
     void flashRate(int i, const QString &state);
+
+    struct VehicleRateState {
+        QString prefix;
+        QVariantList rates;
+    };
 
     VehicleHub *m_hub;
     CommandSender *m_cmd;
@@ -198,6 +205,8 @@ private:
     QString m_navStatus = QStringLiteral("--");
     QVariantList m_rates, m_rateState;
     QString m_ratePrefix;   // SR0_ or MAV1_, once the vehicle told
+    QHash<int, VehicleRateState> m_ratesBySys;
+    int m_rateSysId = 0;
     // Offline run
     bool m_offlineBusy = false;
     QString m_offlineStatus;

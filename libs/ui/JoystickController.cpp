@@ -63,6 +63,21 @@ JoystickController::JoystickController(CommandSender *cmd, VehicleHub *hub, QObj
         m_scanTimer.start();
         QTimer::singleShot(0, this, &JoystickController::scan);
     }
+    if (m_hub) {
+        connect(m_hub, &VehicleHub::selectedVehicleChanged, this, [this](int newSys) {
+            if (m_enabled && m_overrideSysId > 0 && newSys != m_overrideSysId) {
+                // Release the previous vehicle's RC override before switching so it never stays latched
+                if (m_cmd) {
+                    std::array<uint16_t, kChannels> release{};
+                    m_cmd->sendRcChannelsOverrideFor(m_overrideSysId, m_overrideCompId, release);
+                }
+                m_saved.clear();   // do not write old vehicle's saved params onto the new vehicle
+                m_overrideSysId = 0;
+                setEnabled(false);
+                DialogHub::toast(u"RC override disabled on vehicle switch (previous vehicle released)"_s);
+            }
+        }, Qt::QueuedConnection);
+    }
 }
 
 JoystickController::~JoystickController()
@@ -161,6 +176,11 @@ void JoystickController::setEnabled(bool on)
         }
         m_enabled = true;
         m_suspended = false;
+        if (m_hub) {
+            const auto s = m_hub->snapshot();
+            m_overrideSysId = s->systemId;
+            m_overrideCompId = s->componentId;
+        }
         m_lastData = wallMs();   // grace period before the stale-data failsafe
         emit stateChanged();
         applyParameters();       // the sending starts once they are written
@@ -173,6 +193,7 @@ void JoystickController::setEnabled(bool on)
     ++m_paramSession;
     m_sendTimer.stop();
     if (was) releaseAll();
+    m_overrideSysId = 0;
     m_channels.fill(kRelease);
     if (!was) return;
     restoreParameters();

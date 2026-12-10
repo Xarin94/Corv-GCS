@@ -171,6 +171,25 @@ std::vector<QPointF> circlePx(double r, int n = 24)
     return v;
 }
 
+std::vector<QPointF> squarePx(double r)
+{
+    return {{-r, -r}, {r, -r}, {r, r}, {-r, r}};
+}
+
+QString fmtDist3D(double meters)
+{
+    if (!std::isfinite(meters)) return u"--"_s;
+    if (meters >= 1000.0) return u"%1 km"_s.arg(meters / 1000.0, 0, 'f', meters >= 10000.0 ? 1 : 2);
+    return u"%1 m"_s.arg(std::lround(meters));
+}
+
+QString fmtDeltaH3D(double dh)
+{
+    if (!std::isfinite(dh)) return u"--"_s;
+    const long r = std::lround(dh);
+    return (r >= 0 ? u"+"_s : u"\u2212"_s) + QString::number(std::abs(r)) + u" m"_s;
+}
+
 /// Text labels (makeLabel / fitLabel of SymbolLayer.js): each one is painted once,
 /// main text and a smaller second text with a dark halo, into an atlas the 3D
 /// view samples. Full: everything is painted again from an empty atlas.
@@ -393,7 +412,18 @@ public:
         m_syncMs = 0;
         if (!SceneItem::s_hub) return;
         const auto s = SceneItem::s_hub->snapshot();
+        const auto fleet = SceneItem::s_hub->fleetSnapshot();
         const std::int64_t now = wallMs();
+        const int curSysId = s->isDemo() ? 0 : s->systemId;
+        if (curSysId != it->m_smootherSystemId) {
+            const int prevSys = it->m_smootherSystemId;
+            it->m_smootherSystemId = curSysId;
+            it->m_smoother.reset();
+            it->m_predictor.reset();
+            m_corridorLines.clear();
+            m_corridorFill.clear();
+            if (prevSys == 0 && curSysId > 0 && it->m_thirdPerson) it->m_orbit.yaw = -s->yaw;
+        }
         // The pose of the vblank the frame is shown at, the instant the HUD took it for (paced)
         const Pose pose = it->m_smoother.update(PoseSmoother::fromState(*s), SceneItem::frameTimeMs(), it->m_tau);
         const LatLon origin = s->sceneOrigin;
@@ -518,12 +548,32 @@ public:
         }
 
         // ── Trail ──
-        syncTrail(it, pose, alt, origin, epoch, pal);
+        const FleetVehicle *selectedFv = nullptr;
+        if (fleet && !fleet->empty() && !s->isDemo()) {
+            for (const FleetVehicle &fv : *fleet)
+                if (fv.selected) { selectedFv = &fv; break; }
+        }
+        syncTrail(it, *s, selectedFv, pose, alt, origin, epoch, clamp, relative, pal);
 
         // ── Overlays rebuilt every frame ──
         std::vector<LineSeg> &L = m_overlayFrame.lines;
         L.clear();
         m_overlayFrame.fill.clear();
+
+        // Live bridge segment from the selected vehicle's stored trail tail to its smoothed 3D pose P
+        if (selectedFv && selectedFv->trail && !selectedFv->trail->empty() && s->hasPosition) {
+            const TrailPoint &tail = selectedFv->trail->back();
+            double tailY = tail.alt + s->offsetAlt;
+            if (clamp >= 2 && !relative) {
+                const auto wTail = waterAt(tail.lat, tail.lon);
+                const auto fTail = wTail ? wTail->bed : ground(tail.lat, tail.lon);
+                if (fTail && tailY < *fTail + 0.5) tailY = *fTail + 0.5;
+                if (!wTail) tailY = std::max(tailY, 1.0);
+            }
+            const QVector3D tailWorld = world(tail.lat, tail.lon, tailY, origin);
+            if ((P - tailWorld).lengthSquared() > 0.04f)
+                L.push_back(LineSeg::make(tailWorld, P, pal.trail, 3.5f, 0.35f, 2.f));
+        }
 
         // Predicted trajectory corridor, every third frame (computePredictedPath is the cost)
         if (it->m_trajectory) {
@@ -596,6 +646,17 @@ public:
             symbol(L, ball, circlePx(6), red, 6);   // what is left of it far away
         }
 
+        // Other controlled MAVLink vehicles: square symbol + trail in assigned list color
+        syncFleet(it, *s, fleet ? &*fleet : nullptr, P, cam, origin, epoch, clamp, relative, now);
+        L.insert(L.end(), m_fleetTrailLines.begin(), m_fleetTrailLines.end());
+        for (const FleetMark &fm : m_fleetMarks) {
+            const double d = std::clamp(double((fm.at - cam).length()), kTrafficNearM, kTrafficFarM);
+            const double k = std::log(d / kTrafficNearM) / std::log(kTrafficFarM / kTrafficNearM);
+            const double r = (kTrafficNearPx + (kTrafficFarPx - kTrafficNearPx) * k) * 0.80;
+            symbol(L, fm.at, squarePx(r), fm.color, 3.0f, 0.5f);
+            symbol(L, fm.at, squarePx(2.0), fm.color, 3.5f, 0.5f);
+        }
+
         // ADS-B traffic: a circle on each aircraft, larger the closer it is, dead-reckoned
         // between its reports and trailing the path it flew
         syncTraffic(*s, cam, origin, relative, pal, now);
@@ -630,8 +691,8 @@ public:
         // Chase view: a ring marks the aircraft, the true-scale model shrinks to a few pixels
         if (it->m_thirdPerson && it->m_orbit.distance > 120) symbol(L, P, circlePx(15), pal.ownship, 2.5f, 0.5f);
 
-        // ── Labels: HOME, the mission items, the traffic ──
-        buildLabels(it, *s, origin, cam, s->rawAlt, pal);
+        // ── Labels: HOME, the mission items, other controlled vehicles, the traffic ──
+        buildLabels(it, *s, origin, cam, s->rawAlt, light, pal);
 
         // ── Water ──
         m_overlayFrame.water = false;
@@ -832,14 +893,24 @@ private:
         return QColor::fromRgbF(0.62f, 0.74f, 0.86f);
     }
 
-    void buildLabels(SceneItem *it, const VehicleState &s, LatLon origin, const QVector3D &cam, double vehicleAlt, const Palette &pal)
+    void buildLabels(SceneItem *it, const VehicleState &s, LatLon origin, const QVector3D &cam, double vehicleAlt, bool light, const Palette &pal)
     {
+        Q_UNUSED(it);
+        Q_UNUSED(s);
+        Q_UNUSED(origin);
+        Q_UNUSED(cam);
         std::vector<LabelSpec> specs;
-        HgtStore &hgt = HgtStore::instance();
         if (m_homeBase)
             specs.push_back({*m_homeBase + QVector3D(0, float(kHomePoleM), 0), u"HOME"_s, {}, pal.label.isValid() ? pal.label : pal.home, kHomeLabelPx});
         // Mission items: built with the route
         specs.insert(specs.end(), m_missionLabels.begin(), m_missionLabels.end());
+        // Other controlled MAVLink vehicles: ID, ΔH and 3D absolute distance beside each colored square
+        for (const FleetMark &fm : m_fleetMarks) {
+            const QColor col = light ? fm.color.darker(145) : fm.color;
+            const QString main = u"ID %1"_s.arg(fm.sysId);
+            const QString sub = fm.hasRefPos ? u"\u0394H %1 \u00B7 %2"_s.arg(fmtDeltaH3D(fm.deltaH), fmtDist3D(fm.absDist)) : QString();
+            specs.push_back({fm.at, main, sub, col, kTrafficLabelPx});
+        }
         // Traffic: callsign, height relative to us in steps of 10 m and a trend arrow (Traffic3D.updateLabel)
         for (const TrafficMark &t : m_trafficMarks) {
             const int rel = int(std::lround((t.alt - vehicleAlt) / 10.0)) * 10;
@@ -873,8 +944,65 @@ private:
         }
     }
 
-    void syncTrail(SceneItem *it, const Pose &pose, double alt, LatLon origin, int epoch, const Palette &pal)
+    static double trailPointY(double lat, double lon, double rawAlt, double offsetAlt, int minClamp, int clamp, bool relative)
     {
+        double y = rawAlt + offsetAlt;
+        if (clamp >= minClamp && !relative) {
+            HgtStore &hgt = HgtStore::instance();
+            const auto w = hgt.waterAt(lat, lon);
+            const auto fl = w ? w->bed : hgt.elevation(lat, lon);
+            if (fl && y < *fl + 0.5) y = *fl + 0.5;
+            if (!w) y = std::max(y, 1.0);
+        }
+        return y;
+    }
+
+    void syncTrail(SceneItem *it, const VehicleState &s, const FleetVehicle *selectedFv, const Pose &pose, double alt,
+                   LatLon origin, int epoch, int clamp, bool relative, const Palette &pal)
+    {
+        if (selectedFv && selectedFv->trail) {
+            const auto &fvTr = *selectedFv->trail;
+            const TrailPoint firstPt = fvTr.empty() ? TrailPoint{} : fvTr.front();
+            const bool needReset = (selectedFv->systemId != m_primaryTrailSysId)
+                || (it->m_trailVersion != m_trailVersion)
+                || (epoch != m_trailEpoch)
+                || (pal.trail != m_trailColour)
+                || (clamp != m_trailClamp)
+                || (std::abs(s.offsetAlt - m_trailOffset) > 1e-4)
+                || (fvTr.size() < m_trailSent)
+                || (m_trailSent > 0 && !fvTr.empty() && (firstPt.lat != m_primaryFirstPt.lat || firstPt.lon != m_primaryFirstPt.lon));
+
+            auto makeFvSeg = [&](std::size_t i) {
+                const double y0 = trailPointY(fvTr[i - 1].lat, fvTr[i - 1].lon, fvTr[i - 1].alt, s.offsetAlt, 2, clamp, relative);
+                const double y1 = trailPointY(fvTr[i].lat, fvTr[i].lon, fvTr[i].alt, s.offsetAlt, 2, clamp, relative);
+                return LineSeg::make(world(fvTr[i - 1].lat, fvTr[i - 1].lon, y0, origin),
+                                     world(fvTr[i].lat, fvTr[i].lon, y1, origin),
+                                     pal.trail, 3.5f, 0.35f, 2.f);
+            };
+
+            if (needReset) {
+                m_primaryTrailSysId = selectedFv->systemId;
+                m_primaryFirstPt = firstPt;
+                m_trailVersion = it->m_trailVersion;
+                m_trailEpoch = epoch;
+                m_trailColour = pal.trail;
+                m_trailClamp = clamp;
+                m_trailOffset = s.offsetAlt;
+                m_trailSegs.clear();
+                for (std::size_t i = 1; i < fvTr.size(); ++i) m_trailSegs.push_back(makeFvSeg(i));
+                m_trailSent = fvTr.size();
+                m_trailResetPending = true;
+            } else if (fvTr.size() > m_trailSent) {
+                if (m_trailSent == 0) m_primaryFirstPt = firstPt;
+                for (std::size_t i = std::max<std::size_t>(1, m_trailSent); i < fvTr.size(); ++i)
+                    m_trailSegs.push_back(makeFvSeg(i));
+                m_trailSent = fvTr.size();
+            }
+            return;
+        }
+
+        const bool wasLive = (m_primaryTrailSysId != -1);
+        m_primaryTrailSysId = -1;
         auto &tr = it->m_trail;
         const QVector3D here = world(pose.lat, pose.lon, alt, origin);
         bool add = true;
@@ -903,7 +1031,7 @@ private:
             return LineSeg::make(world(tr[i - 1].lat, tr[i - 1].lon, tr[i - 1].alt, origin), world(tr[i].lat, tr[i].lon, tr[i].alt, origin),
                                  pal.trail, 3.5f, 0.35f, 2.f);
         };
-        if (it->m_trailVersion != m_trailVersion || epoch != m_trailEpoch || paletteChanged) {
+        if (wasLive || it->m_trailVersion != m_trailVersion || epoch != m_trailEpoch || paletteChanged) {
             m_trailVersion = it->m_trailVersion;
             m_trailEpoch = epoch;
             m_trailColour = pal.trail;
@@ -914,6 +1042,67 @@ private:
         } else if (tr.size() > m_trailSent) {
             for (std::size_t i = std::max<std::size_t>(1, m_trailSent); i < tr.size(); ++i) m_trailSegs.push_back(seg(i));
             m_trailSent = tr.size();
+        }
+    }
+
+    void syncFleet(SceneItem *it, const VehicleState &s, const std::vector<FleetVehicle> *fleet, const QVector3D &selWorld,
+                   const QVector3D &cam, LatLon origin, int epoch, int clamp, bool relative, std::int64_t now)
+    {
+        m_fleetMarks.clear();
+        if (!fleet || fleet->size() <= 1 || s.isDemo()) {
+            m_fleetTrailLines.clear();
+            m_fleetCount = fleet ? fleet->size() : 0;
+            return;
+        }
+
+        const bool selHasPos = s.hasPosition || s.lat != 0 || s.lon != 0;
+        for (const FleetVehicle &fv : *fleet) {
+            if (fv.selected || !fv.hasPosition) continue;
+            const double y = trailPointY(fv.lat, fv.lon, fv.rawAlt, s.offsetAlt, 1, clamp, relative);
+            const QVector3D at = world(fv.lat, fv.lon, y, origin);
+            if ((at - cam).length() > kFar * 0.9) continue;
+            const double dh = fv.rawAlt - s.rawAlt;
+            const double dHoriz = relative ? std::hypot(double(at.x() - selWorld.x()), double(at.z() - selWorld.z()))
+                                           : flatDistance(s.lat, s.lon, fv.lat, fv.lon);
+            const double dAbs = std::hypot(dHoriz, dh);
+            m_fleetMarks.push_back({at, fv.color, fv.systemId, dh, dAbs, selHasPos});
+        }
+
+        const bool trailDue = (now - m_fleetTrailAt >= kTrailRefreshMs)
+            || (s.systemId != m_fleetSysId)
+            || (epoch != m_fleetEpoch)
+            || (clamp != m_fleetClamp)
+            || (std::abs(s.offsetAlt - m_fleetOffset) > 1e-4)
+            || (it->m_trailVersion != m_fleetTrailVer)
+            || (fleet->size() != m_fleetCount);
+
+        if (!trailDue) return;
+        m_fleetTrailAt = now;
+        m_fleetSysId = s.systemId;
+        m_fleetEpoch = epoch;
+        m_fleetClamp = clamp;
+        m_fleetOffset = s.offsetAlt;
+        m_fleetTrailVer = it->m_trailVersion;
+        m_fleetCount = fleet->size();
+        m_fleetTrailLines.clear();
+
+        for (const FleetVehicle &fv : *fleet) {
+            if (fv.selected || !fv.trail || fv.trail->empty()) continue;
+            const auto &tr = *fv.trail;
+            QVector3D prev = world(tr.front().lat, tr.front().lon,
+                                   trailPointY(tr.front().lat, tr.front().lon, tr.front().alt, s.offsetAlt, 2, clamp, relative), origin);
+            for (std::size_t i = 1; i < tr.size(); ++i) {
+                const QVector3D cur = world(tr[i].lat, tr[i].lon,
+                                            trailPointY(tr[i].lat, tr[i].lon, tr[i].alt, s.offsetAlt, 2, clamp, relative), origin);
+                m_fleetTrailLines.push_back(LineSeg::make(prev, cur, fv.color, 3.0f, 0.35f, 1.8f));
+                prev = cur;
+            }
+            if (fv.hasPosition) {
+                const QVector3D head = world(fv.lat, fv.lon,
+                                             trailPointY(fv.lat, fv.lon, fv.rawAlt, s.offsetAlt, 1, clamp, relative), origin);
+                if ((head - prev).lengthSquared() > 0.04f)
+                    m_fleetTrailLines.push_back(LineSeg::make(prev, head, fv.color, 3.0f, 0.35f, 1.8f));
+            }
         }
     }
 
@@ -1151,11 +1340,28 @@ private:
     bool m_modelPending = false;
     std::shared_ptr<const ModelData> m_pendingModel;
     // Trail
-    int m_trailVersion = -1, m_trailEpoch = -1;
+    int m_trailVersion = -1, m_trailEpoch = -1, m_trailClamp = -1;
+    int m_primaryTrailSysId = -1;
+    TrailPoint m_primaryFirstPt{};
+    double m_trailOffset = 0;
     std::size_t m_trailSent = 0;
     std::vector<LineSeg> m_trailSegs;
     bool m_trailResetPending = false;
     QColor m_trailColour;
+    // Other controlled MAVLink vehicles (squares + colored trails + ΔH / 3D distance labels)
+    struct FleetMark {
+        QVector3D at;
+        QColor color;
+        int sysId = 0;
+        double deltaH = 0, absDist = 0;
+        bool hasRefPos = false;
+    };
+    std::vector<FleetMark> m_fleetMarks;
+    std::vector<LineSeg> m_fleetTrailLines;
+    std::int64_t m_fleetTrailAt = 0;
+    int m_fleetSysId = -1, m_fleetEpoch = -1, m_fleetClamp = -1, m_fleetTrailVer = -1;
+    std::size_t m_fleetCount = 0;
+    double m_fleetOffset = 0;
     // Corridor
     int m_corridorFrame = 0;
     std::vector<LineSeg> m_corridorLines;
@@ -1562,9 +1768,11 @@ void SceneItem::tick()
     QString model = st.value(u"selectedModel"_s, u"plane.glb"_s).toString();
     const double scale = std::clamp(st.value(u"modelScale"_s, 1.0).toDouble(), 0.1, 5.0);
     // The airframe on screen follows the one announced by HEARTBEAT (syncModelToVehicleType);
-    // a pick in SYS CONFIG sticks until the vehicle type itself changes
-    if (s->vehicleType && s->vehicleType != m_lastVehicleType) {
+    // switching to another vehicle SYS ID immediately syncs the 3D model to that vehicle's airframe
+    const int modelSysId = s->isDemo() ? 0 : s->systemId;
+    if (s->vehicleType && (s->vehicleType != m_lastVehicleType || modelSysId != m_lastModelSysId)) {
         m_lastVehicleType = s->vehicleType;
+        m_lastModelSysId = modelSysId;
         const QString wanted = modelForVehicleType(s->vehicleType);
         if (wanted != model) {
             model = wanted;

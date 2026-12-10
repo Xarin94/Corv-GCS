@@ -141,6 +141,7 @@ private:
     bool m_lightScene = false;
     double m_flash = 0;
     bool m_prevArmed = false;
+    int m_prevSystemId = -1;
     QElapsedTimer m_clock;
 
     // The roll frame: an empty item at the HUD centre rotated with -roll; the

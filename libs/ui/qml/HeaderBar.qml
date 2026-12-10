@@ -23,7 +23,7 @@ Rectangle {
     height: Theme.chromeTop
     color: Theme.glassToolbar
     // Narrow windows: the FPS tag goes and the update pill shortens, so nothing overlaps the tabs
-    readonly property bool narrow: width < 1320
+    readonly property bool narrow: width < 1380
 
     Rectangle {
         anchors.bottom: parent.bottom
@@ -239,7 +239,7 @@ Rectangle {
             visible: header.currentTab === 0 && !header.narrow
             anchors.verticalCenter: parent.verticalCenter
             width: fpsText.implicitWidth + 14
-            height: 24
+            height: 26
             radius: Theme.radiusSm
             color: Theme.bgRecessed
             border.color: Theme.borderSubtle
@@ -252,6 +252,207 @@ Rectangle {
                 font.family: Theme.fontData
                 font.pixelSize: 10
                 font.letterSpacing: 0.5
+            }
+        }
+
+        // Active Vehicle SYS ID dropdown selector (right next to FPS)
+        Rectangle {
+            id: vehSelector
+            objectName: "vehicleSelector"
+            anchors.verticalCenter: parent.verticalCenter
+            readonly property bool hasVehicles: Vehicle.vehicleCount > 0
+            width: vehBtnRow.implicitWidth + 18
+            height: 26
+            radius: Theme.radiusSm
+            color: vehPopup.visible ? Theme.bgActiveTab : (vehMouse.containsMouse && hasVehicles ? Theme.bgControlHover : Theme.bgRecessed)
+            border.color: vehPopup.visible ? Theme.borderAccentMid
+                        : (vehMouse.containsMouse && hasVehicles ? Theme.borderHover : Theme.borderSubtle)
+            border.width: 1
+            Behavior on color { ColorAnimation { duration: 120 } }
+
+            Row {
+                id: vehBtnRow
+                anchors.centerIn: parent
+                spacing: 6
+
+                // Color square matching this vehicle's assigned list color
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 9
+                    height: 9
+                    radius: 1.5
+                    color: vehSelector.hasVehicles ? Vehicle.assignedColor : Theme.textDim
+                    opacity: vehSelector.hasVehicles ? 1.0 : 0.45
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, 0.32)
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: vehSelector.hasVehicles ? ("ID " + Vehicle.systemId)
+                                                  : (Vehicle.connected ? ("ID " + Vehicle.systemId) : "NO MAV")
+                    color: vehSelector.hasVehicles ? Theme.textMain : Theme.textDim
+                    font.family: Theme.fontData
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: 0.5
+                }
+
+                Rectangle {
+                    visible: Vehicle.vehicleCount > 1
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: countLbl.implicitWidth + 8
+                    height: 15
+                    radius: 7.5
+                    color: Qt.rgba(76 / 255, 154 / 255, 1, 0.20)
+                    border.color: Qt.rgba(76 / 255, 154 / 255, 1, 0.45)
+                    border.width: 1
+                    Text {
+                        id: countLbl
+                        anchors.centerIn: parent
+                        text: String(Vehicle.vehicleCount)
+                        color: Theme.accentIce
+                        font.family: Theme.fontData
+                        font.pixelSize: 9
+                        font.weight: Font.Bold
+                    }
+                }
+
+                SvgIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 10
+                    height: 10
+                    parts: [{ d: "M5 9l7 7 7-7", stroke: 2.1, cap: "round" }]
+                    rotation: vehPopup.visible ? 180 : 0
+                    Behavior on rotation { NumberAnimation { duration: 130 } }
+                    color: vehSelector.hasVehicles ? Theme.textMuted : Theme.textDim
+                    opacity: vehSelector.hasVehicles ? 1.0 : 0.45
+                }
+            }
+
+            MouseArea {
+                id: vehMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                enabled: vehSelector.hasVehicles
+                cursorShape: vehSelector.hasVehicles ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: vehPopup.visible ? vehPopup.close() : vehPopup.open()
+            }
+
+            HoverTip {
+                text: vehSelector.hasVehicles
+                      ? qsTr("Select primary vehicle SYS ID (selected vehicle uses red trail & 3D model)")
+                      : qsTr("No vehicle connected — primary SYS ID selected automatically on connection")
+            }
+
+            Popup {
+                id: vehPopup
+                x: Math.min(0, vehSelector.width - width)
+                y: vehSelector.height + 4
+                width: 228
+                padding: 4
+                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+                background: Rectangle {
+                    color: Theme.bgPopup
+                    border.color: Theme.borderHover
+                    border.width: 1
+                    radius: Theme.radiusMd
+                }
+
+                contentItem: Column {
+                    spacing: 2
+                    Repeater {
+                        model: Vehicle.vehicles
+                        delegate: Rectangle {
+                            id: vRow
+                            required property var modelData
+                            required property int index
+                            width: 220
+                            height: 30
+                            radius: Theme.radiusXs
+                            color: modelData.selected
+                                   ? Qt.rgba(255 / 255, 59 / 255, 48 / 255, 0.14)
+                                   : (vRowMouse.containsMouse ? Theme.bgControlHover : "transparent")
+                            border.width: modelData.selected ? 1 : 0
+                            border.color: Qt.rgba(255 / 255, 59 / 255, 48 / 255, 0.45)
+
+                            Row {
+                                x: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 8
+
+                                // Assigned vehicle square color (matches map square & trail color)
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 10
+                                    height: 10
+                                    radius: 1.5
+                                    color: vRow.modelData.color
+                                    border.width: 1
+                                    border.color: Qt.rgba(1, 1, 1, 0.38)
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "ID " + vRow.modelData.sysId
+                                    color: Theme.textMain
+                                    font.family: Theme.fontData
+                                    font.pixelSize: 11
+                                    font.weight: Font.Bold
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: vRow.modelData.typeName
+                                    color: Theme.textMuted
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 10
+                                    elide: Text.ElideRight
+                                    width: 78
+                                }
+                            }
+
+                            Row {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 5
+
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 6
+                                    height: 6
+                                    radius: 3
+                                    color: vRow.modelData.selected ? "#FF3B30"
+                                         : (vRow.modelData.alive ? Theme.accentGreen : Theme.statusRed)
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: vRow.modelData.selected ? "PRIMARY" : (vRow.modelData.armed ? "ARM" : (vRow.modelData.alive ? "LIVE" : "LOST"))
+                                    color: vRow.modelData.selected ? "#FF6B63"
+                                         : (vRow.modelData.armed ? Theme.accentOrange : Theme.textDim)
+                                    font.family: Theme.fontUi
+                                    font.pixelSize: 9
+                                    font.weight: Font.Bold
+                                    font.letterSpacing: 0.6
+                                }
+                            }
+
+                            MouseArea {
+                                id: vRowMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    Gcs.selectVehicle(vRow.modelData.sysId)
+                                    vehPopup.close()
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 

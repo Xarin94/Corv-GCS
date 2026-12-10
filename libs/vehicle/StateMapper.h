@@ -39,7 +39,12 @@ public:
     StateMapper();
 
     void setHooks(Hooks h) { m_hooks = std::move(h); }
-    SceneOrigin &origin() { return m_origin; }
+    SceneOrigin &origin() { return m_sharedOrigin ? *m_sharedOrigin : m_origin; }
+    void setSharedOrigin(SceneOrigin *shared, double homeKeepMeters = 50000.0)
+    {
+        m_sharedOrigin = shared;
+        m_homeKeepMeters = homeKeepMeters;
+    }
     RelativeNav &relativeNav() { return m_relNav; }
 
     /// Battery gauge for a vehicle that reports no percentage (SYS CONFIG): volts per
@@ -88,6 +93,8 @@ private:
 
     Hooks m_hooks;
     SceneOrigin m_origin;
+    SceneOrigin *m_sharedOrigin = nullptr;
+    double m_homeKeepMeters = SceneOrigin::kHomeKeepM;
     RelativeNav m_relNav;
     GpsReceivers m_gps;
     double m_cellEmpty = kCellEmptyV, m_cellFull = kCellFullV;

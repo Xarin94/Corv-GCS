@@ -120,12 +120,17 @@ LidarController::LidarController(MessageBus *bus, VehicleHub *hub, QObject *pare
             PointCloudData::instance().appendLive(xyz.constData(), reinterpret_cast<const std::uint8_t *>(intensity.constData()), int(xyz.size() / 3), frame, ttl);
     });
     connect(m_core, &LidarCore::statusChanged, this, &LidarController::onStatus);
-    // The pose messages of the vehicle link (not of a replay), on the client's thread
+    // The pose messages of the selected vehicle link (not of a replay), on the client's thread
     if (m_bus)
         for (uint32_t id : {MAVLINK_MSG_ID_GPS_RAW_INT, MAVLINK_MSG_ID_GPS2_RAW, MAVLINK_MSG_ID_ATTITUDE, MAVLINK_MSG_ID_GLOBAL_POSITION_INT,
                             MAVLINK_MSG_ID_EKF_STATUS_REPORT})
-            m_bus->subscribe(id, m_core, [core = m_core](const MavMessage &m) {
-                if (!m.replay) core->onMavlink(m.msg, m.arrivalMs);
+            m_bus->subscribe(id, m_core, [core = m_core, hub = m_hub](const MavMessage &m) {
+                if (m.replay) return;
+                if (hub) {
+                    const int sel = hub->selectedSystemId();
+                    if (sel > 0 && int(m.msg.sysid) != sel) return;
+                }
+                core->onMavlink(m.msg, m.arrivalMs);
             });
 
     // A vehicle link ends the demo flight, and with it the synthetic scan

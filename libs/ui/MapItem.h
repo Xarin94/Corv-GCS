@@ -24,6 +24,7 @@
 namespace corv {
 
 class VehicleHub;
+struct FleetVehicle;
 struct VehicleState;
 
 class MapItem : public QQuickPaintedItem, private TouchGesture::Client
@@ -102,6 +103,8 @@ private:
     void drawCells(QPainter *p, const VehicleState &s, const std::function<QPointF(double, double)> &toScreen);
     void drawMission(QPainter *p, const std::function<QPointF(double, double)> &toScreen);
     void drawTraffic(QPainter *p, const VehicleState &s, const std::function<QPointF(double, double)> &toScreen);
+    void drawOtherVehicles(QPainter *p, const VehicleState &sel, const std::vector<FleetVehicle> &fleet,
+                           const std::function<QPointF(double, double)> &toScreen);
     void drawVehicle(QPainter *p, QPointF at, double yaw);
 
     static VehicleHub *s_hub;

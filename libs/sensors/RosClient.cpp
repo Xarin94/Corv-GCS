@@ -313,6 +313,7 @@ void RosClient::onBusMessage(const MavMessage &m)
 {
     if (m_link == "OFF"_L1 || !m_hub) return;
     const auto s = m_hub->snapshot();
+    if (!m.synthetic && s->systemId > 0 && int(m.msg.sysid) != s->systemId) return;
     if (m.id() == MAVLINK_MSG_ID_ATTITUDE) {
         mavlink_attitude_t a;
         mavlink_msg_attitude_decode(&m.msg, &a);

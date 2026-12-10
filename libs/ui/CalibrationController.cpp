@@ -229,30 +229,50 @@ CalibrationController::CalibrationController(MessageBus *bus, CommandSender *cmd
         const QString text = QString(t).remove(QChar(0)).trimmed();
         if (!text.isEmpty()) onStatusText(text);
     });
+    auto forSelected = [this](const MavMessage &mm) {
+        if (!m_hub) return true;
+        const int sel = m_hub->selectedSystemId();
+        return sel <= 0 || int(mm.msg.sysid) == sel;
+    };
     // ACCELCAL_VEHICLE_POS arrives as a COMMAND_LONG from the vehicle
-    m_bus->subscribe(MAVLINK_MSG_ID_COMMAND_LONG, this, [this](const MavMessage &mm) {
+    m_bus->subscribe(MAVLINK_MSG_ID_COMMAND_LONG, this, [this, forSelected](const MavMessage &mm) {
+        if (!forSelected(mm)) return;
         mavlink_command_long_t c;
         mavlink_msg_command_long_decode(&mm.msg, &c);
         if (c.command == MAV_CMD_ACCELCAL_VEHICLE_POS) onAccelPosition(int(std::lround(c.param1)));
     });
     // The magnetometers: RAW_IMU carries the first compass by priority, SCALED_IMU2 / 3 the others
-    m_bus->subscribe(MAVLINK_MSG_ID_RAW_IMU, this, [this](const MavMessage &mm) {
+    m_bus->subscribe(MAVLINK_MSG_ID_RAW_IMU, this, [this, forSelected](const MavMessage &mm) {
+        if (!forSelected(mm)) return;
         mavlink_raw_imu_t d;
         mavlink_msg_raw_imu_decode(&mm.msg, &d);
         onMagSample(0, d.xmag, d.ymag, d.zmag);
     });
-    m_bus->subscribe(MAVLINK_MSG_ID_SCALED_IMU2, this, [this](const MavMessage &mm) {
+    m_bus->subscribe(MAVLINK_MSG_ID_SCALED_IMU2, this, [this, forSelected](const MavMessage &mm) {
+        if (!forSelected(mm)) return;
         mavlink_scaled_imu2_t d;
         mavlink_msg_scaled_imu2_decode(&mm.msg, &d);
         onMagSample(1, d.xmag, d.ymag, d.zmag);
     });
-    m_bus->subscribe(MAVLINK_MSG_ID_SCALED_IMU3, this, [this](const MavMessage &mm) {
+    m_bus->subscribe(MAVLINK_MSG_ID_SCALED_IMU3, this, [this, forSelected](const MavMessage &mm) {
+        if (!forSelected(mm)) return;
         mavlink_scaled_imu3_t d;
         mavlink_msg_scaled_imu3_decode(&mm.msg, &d);
         onMagSample(2, d.xmag, d.ymag, d.zmag);
     });
-    m_bus->subscribe(MAVLINK_MSG_ID_MAG_CAL_PROGRESS, this, [this](const MavMessage &mm) { onMagProgress(mm); });
-    m_bus->subscribe(MAVLINK_MSG_ID_MAG_CAL_REPORT, this, [this](const MavMessage &mm) { onMagReport(mm); });
+    m_bus->subscribe(MAVLINK_MSG_ID_MAG_CAL_PROGRESS, this, [this, forSelected](const MavMessage &mm) {
+        if (forSelected(mm)) onMagProgress(mm);
+    });
+    m_bus->subscribe(MAVLINK_MSG_ID_MAG_CAL_REPORT, this, [this, forSelected](const MavMessage &mm) {
+        if (forSelected(mm)) onMagReport(mm);
+    });
+
+    if (m_hub) {
+        connect(m_hub, &VehicleHub::selectedVehicleChanged, this, [this](int) {
+            if (!m_mag.running && !m_mag.starting) magClear();
+            rebuildParamViews();
+        }, Qt::QueuedConnection);
+    }
 
     // Parameter tables follow the store (it already coalesces bursts of PARAM_VALUE)
     connect(m_params, &ParamStore::changed, this, &CalibrationController::rebuildParamViews);

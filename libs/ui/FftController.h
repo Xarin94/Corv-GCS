@@ -31,6 +31,7 @@
 namespace corv {
 
 class MessageBus;
+class VehicleHub;
 
 class FftController : public QObject
 {
@@ -48,7 +49,7 @@ class FftController : public QObject
     Q_PROPERTY(QString logStatus READ logStatus NOTIFY logStatusChanged)
 
 public:
-    FftController(MessageBus *bus, QObject *parent);
+    FftController(MessageBus *bus, QObject *parent, VehicleHub *hub = nullptr);
     static FftController *s_instance;
     static FftController *create(QQmlEngine *, QJSEngine *) { QJSEngine::setObjectOwnership(s_instance, QJSEngine::CppOwnership); return s_instance; }
 
@@ -95,6 +96,7 @@ private:
     void updateText();
     void updateLogStatus();
 
+    VehicleHub *m_hub = nullptr;
     SpectrumMonitor m_monitor;
     bool m_enabled = false, m_shown = true;
     int m_sensor = 0;

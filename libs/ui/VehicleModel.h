@@ -90,6 +90,9 @@ class VehicleModel : public QObject
     Q_PROPERTY(int missionSeq READ missionSeq NOTIFY updated)
     Q_PROPERTY(int missionCount READ missionCount NOTIFY updated)
     Q_PROPERTY(int systemId READ systemId NOTIFY updated)
+    Q_PROPERTY(QString assignedColor READ assignedColor NOTIFY updated)
+    Q_PROPERTY(QVariantList vehicles READ vehicles NOTIFY vehiclesChanged)
+    Q_PROPERTY(int vehicleCount READ vehicleCount NOTIFY vehiclesChanged)
     Q_PROPERTY(QString autopilotName READ autopilotName NOTIFY updated)
     // The other values a HUD data cell can show (SYS CONFIG → HUD DATA FIELDS)
     Q_PROPERTY(double vibX READ vibX NOTIFY updated)
@@ -182,6 +185,9 @@ public:
     int missionSeq() const { return m_s->missionCurrentSeq; }
     int missionCount() const { return m_s->missionCount; }
     int systemId() const { return m_s->systemId; }
+    QString assignedColor() const { return m_s->assignedColor.name(QColor::HexRgb); }
+    QVariantList vehicles() const { return m_vehicles; }
+    int vehicleCount() const { return int(m_vehicles.size()); }
     QString autopilotName() const;
     QVariantList nearestTraffic() const;
     double vibX() const { return m_s->vibX; }
@@ -209,15 +215,18 @@ public:
 
 signals:
     void updated();
+    void vehiclesChanged();
 
 private:
     void poll();
+    void refreshVehicles(qint64 now, bool force = false);
 
     VehicleHub *m_hub;
     std::shared_ptr<const VehicleState> m_s;
+    std::shared_ptr<const FleetSnapshot> m_fleet;
+    QVariantList m_vehicles;
+    qint64 m_lastFleetCheck = 0;
     PacedTimer m_timer;
-    qint64 m_armedSince = 0;
-    qint64 m_flightMs = 0;
 };
 
 } // namespace corv

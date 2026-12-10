@@ -21,6 +21,7 @@
 #include "gpu/FrameTicker.h"
 #include "vehicle/EkfMonitor.h"
 
+#include <QHash>
 #include <QObject>
 #include <QQuickPaintedItem>
 #include <array>
@@ -28,6 +29,7 @@
 #include <QTimer>
 #include <QVariantList>
 #include <functional>
+#include <memory>
 #include <optional>
 
 class QPainter;
@@ -65,7 +67,7 @@ public:
 
     /// A new link is a new vehicle: the charts start empty.
     void reset();
-    const EkfMonitor &monitor() const { return m_monitor; }
+    const EkfMonitor &monitor() const;
 
     /// Chart `card` into a w × h box; hoverX < 0: no pointer. Called from EkfChart::paint.
     void drawCard(QPainter *p, int card, double w, double h, double hoverX) const;
@@ -121,7 +123,8 @@ private:
     MessageBus *m_bus;
     CommandSender *m_cmd;
     VehicleHub *m_hub;
-    EkfMonitor m_monitor;
+    QHash<int, std::shared_ptr<EkfMonitor>> m_monitors;
+    EkfMonitor m_emptyMonitor;
     bool m_enabled = false;
     bool m_shown = true;
     QString m_cardSource = QStringLiteral("ardupilot");   // the charts' estimator
@@ -133,6 +136,8 @@ private:
     QTimer m_rates;
     int m_drawCount = 0;
     bool m_ratesRequested = false;
+    int m_ratesSysId = 0;
+    int m_ratesCompId = 1;
 };
 
 /// One chart of the EKF STATUS bar.

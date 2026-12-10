@@ -1087,7 +1087,7 @@ Item {
         z: 14
         visible: x > -width
         Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-        onClearTrail: { miniMap.clearTrail(); scene.clearTrail() }
+        onClearTrail: { Gcs.clearTrails(); miniMap.clearTrail(); scene.clearTrail() }
     }
 
     Column {

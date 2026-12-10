@@ -26,6 +26,7 @@ ParamStore *ParamStore::s_instance = nullptr;
 namespace {
 constexpr int kInterRequestGapMs = 80;
 const QString kParamFile = u"@PARAM/param.pck"_s;
+const std::map<QString, ParamValue> kEmptyParams;
 } // namespace
 
 ParamStore::ParamStore(LinkManager *link, MessageBus *bus, CommandSender *cmd, VehicleHub *hub, QObject *parent)
@@ -36,19 +37,36 @@ ParamStore::ParamStore(LinkManager *link, MessageBus *bus, CommandSender *cmd, V
         mavlink_message_t m;
         mavlink_msg_file_transfer_protocol_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, 0, uint8_t(sys), uint8_t(comp),
                                                 reinterpret_cast<const uint8_t *>(payload.constData()));
-        if (m_link) m_link->send(m);
+        if (m_link) m_link->sendTo(uint8_t(sys), m);
     });
 
     m_bus->subscribe(MAVLINK_MSG_ID_PARAM_VALUE, this, [this](const MavMessage &mm) {
         mavlink_param_value_t pv;
         mavlink_msg_param_value_decode(&mm.msg, &pv);
-        onParamValue(mav::fieldString(pv.param_id, 16).trimmed(), pv.param_value, pv.param_type, pv.param_index, pv.param_count);
+        onParamValue(mm.msg.sysid, mav::fieldString(pv.param_id, 16).trimmed(), pv.param_value, pv.param_type, pv.param_index, pv.param_count);
     });
     m_bus->subscribe(MAVLINK_MSG_ID_FILE_TRANSFER_PROTOCOL, this, [this](const MavMessage &mm) {
+        if (m_ftpTargetSys > 0 && mm.msg.sysid != m_ftpTargetSys) return;
         mavlink_file_transfer_protocol_t f;
         mavlink_msg_file_transfer_protocol_decode(&mm.msg, &f);
         m_ftp->onPacket(QByteArray(reinterpret_cast<const char *>(f.payload), int(sizeof f.payload)));
     });
+
+    if (m_hub) {
+        connect(m_hub, &VehicleHub::selectedVehicleChanged, this, &ParamStore::onSelectedVehicleChanged, Qt::QueuedConnection);
+        connect(m_hub, &VehicleHub::connectionChanged, this, [this](bool connected) {
+            if (connected) return;
+            cancelRead();
+            m_byVehicle.clear();
+            m_queue.clear();
+            m_fetchState.clear();
+            m_queueBusy = false;
+            m_queueDone = m_queueFailed = 0;
+            setRead(false, {}, 0);
+            emit queueChanged();
+            emit changed();
+        }, Qt::QueuedConnection);
+    }
 
     m_learnTimer.setSingleShot(true);
     m_learnTimer.setInterval(1000);
@@ -66,23 +84,81 @@ ParamStore::~ParamStore()
     if (s_instance == this) s_instance = nullptr;
 }
 
+int ParamStore::activeSysId() const
+{
+    return m_hub ? m_hub->selectedSystemId() : 1;
+}
+
+ParamStore::VehicleParams &ParamStore::cacheFor(int sysId)
+{
+    return m_byVehicle[sysId];
+}
+
+const ParamStore::VehicleParams *ParamStore::cacheFor(int sysId) const
+{
+    const auto it = m_byVehicle.constFind(sysId);
+    return it == m_byVehicle.cend() ? nullptr : &it.value();
+}
+
+const std::map<QString, ParamValue> &ParamStore::all() const
+{
+    const VehicleParams *vp = cacheFor(activeSysId());
+    return vp ? vp->params : kEmptyParams;
+}
+
 const ParamValue *ParamStore::find(const QString &name) const
 {
-    auto it = m_params.find(name);
-    return it == m_params.end() ? nullptr : &it->second;
+    const auto &m = all();
+    const auto it = m.find(name);
+    return it == m.end() ? nullptr : &it->second;
 }
 
 QStringList ParamStore::names() const
 {
+    const auto &m = all();
     QStringList l;
-    l.reserve(qsizetype(m_params.size()));
-    for (const auto &kv : m_params) l << kv.first;
+    l.reserve(qsizetype(m.size()));
+    for (const auto &kv : m) l << kv.first;
     return l;
+}
+
+int ParamStore::total() const
+{
+    const VehicleParams *vp = cacheFor(activeSysId());
+    return vp ? vp->total : 0;
+}
+
+int ParamStore::received() const
+{
+    return int(all().size());
 }
 
 bool ParamStore::isMavlink() const
 {
     return m_hub && m_hub->snapshot()->connectionType.startsWith("mavlink"_L1);
+}
+
+void ParamStore::onSelectedVehicleChanged(int sysId)
+{
+    if (m_reading && (m_ftpTargetSys != sysId && m_streamTargetSys != sysId)) {
+        if (m_ftp->busy()) m_ftp->cancel(u"switched active vehicle"_s);
+        m_ftpTargetSys = 0;
+        m_streamRead = false;
+        m_streamTargetSys = 0;
+        m_streamTimer.stop();
+    }
+    m_queue.clear();
+    m_fetchState.clear();
+    m_queueBusy = false;
+    m_queueDone = m_queueFailed = 0;
+
+    const int got = received();
+    const int tot = total();
+    if (got > 0) setRead(false, tot > 0 ? u"%1/%2"_s.arg(got).arg(tot) : u"%1"_s.arg(got), tot > 0 ? double(got) / tot : 1.0);
+    else setRead(false, {}, 0);
+
+    emit queueChanged();
+    emit changed();
 }
 
 void ParamStore::flushLearned()
@@ -92,26 +168,33 @@ void ParamStore::flushLearned()
     m_toLearn.clear();
 }
 
-void ParamStore::onParamValue(const QString &name, double value, int type, int index, int count)
+void ParamStore::onParamValue(int sysId, const QString &name, double value, int type, int index, int count)
 {
     if (name.isEmpty()) return;
-    m_params[name] = {value, type, index};
-    m_total = count;
-    // Every name the vehicle reports is remembered for the catalog of a later, offline session
+    VehicleParams &vp = cacheFor(sysId);
+    vp.params[name] = {value, type, index};
+    if (count > 0) vp.total = count;
+
+    // Every name any vehicle reports is remembered for the catalog of a later, offline session
     m_toLearn << name;
     if (!m_learnTimer.isActive()) m_learnTimer.start();
-    if (m_streamRead) {
+
+    if (sysId != activeSysId()) return;
+
+    if (m_streamRead && m_streamTargetSys == sysId) {
         if (index >= 0 && index < count && !m_streamSeen.contains(index)) {
             m_streamSeen.insert(index);
             m_streamHeard = qint64(monoMs());
             m_streamQuiet = 0;
         }
         const int got = int(m_streamSeen.size());
-        setRead(got < m_total, u"%1/%2"_s.arg(got).arg(m_total), m_total ? double(got) / m_total : 0);
-        if (got >= m_total) {
+        const int tot = vp.total;
+        setRead(got < tot, u"%1/%2"_s.arg(got).arg(tot), tot ? double(got) / tot : 0);
+        if (tot > 0 && got >= tot) {
             m_streamRead = false;
+            m_streamTargetSys = 0;
             m_streamTimer.stop();
-            LOG_I("param") << "parameter list read one by one:" << got << "in" << (monoMs() - m_readStarted) << "ms";
+            LOG_I("param") << "parameter list read one by one (sys" << sysId << "):" << got << "in" << (monoMs() - m_readStarted) << "ms";
         }
     }
     if (!m_changedTimer.isActive()) m_changedTimer.start();
@@ -125,25 +208,28 @@ void ParamStore::setRead(bool reading, const QString &text, double fraction)
     emit readChanged();
 }
 
-void ParamStore::ingestPack(const QList<std::tuple<QString, double, int>> &params, int total)
+void ParamStore::ingestPack(int sysId, const QList<std::tuple<QString, double, int>> &params, int tot)
 {
-    // The file is the vehicle's whole list: it replaces what was loaded
-    m_params.clear();
+    VehicleParams &vp = cacheFor(sysId);
+    vp.params.clear();
     int i = 0;
-    QStringList names;
+    QStringList learned;
     for (const auto &[name, value, type] : params) {
-        m_params[name] = {value, type, i++};
-        names << name;
+        vp.params[name] = {value, type, i++};
+        learned << name;
     }
-    m_total = total ? total : int(params.size());
-    ParamCatalog::instance().learn(names);
-    emit changed();
+    vp.total = tot ? tot : int(params.size());
+    ParamCatalog::instance().learn(learned);
+    if (sysId == activeSysId()) emit changed();
 }
 
 void ParamStore::startStream()
 {
-    m_params.clear();
-    m_total = 0;
+    const int sysId = activeSysId();
+    VehicleParams &vp = cacheFor(sysId);
+    vp.params.clear();
+    vp.total = 0;
+    m_streamTargetSys = sysId;
     m_streamRead = true;
     m_streamSeen.clear();
     m_streamQuiet = 0;
@@ -158,28 +244,31 @@ void ParamStore::startStream()
 void ParamStore::streamTick()
 {
     constexpr int kQuietMs = 1500, kBatch = 20, kRounds = 12;
-    if (!m_streamRead) {
+    if (!m_streamRead || m_streamTargetSys != activeSysId()) {
+        m_streamRead = false;
         m_streamTimer.stop();
         return;
     }
     const qint64 now = qint64(monoMs());
     if (now - m_streamHeard < kQuietMs) return;
     m_streamHeard = now;
+    const int tot = total();
     if (++m_streamQuiet > kRounds) {
         m_streamRead = false;
+        m_streamTargetSys = 0;
         m_streamTimer.stop();
         const int got = int(m_streamSeen.size());
-        LOG_W("param") << "parameter list incomplete:" << got << "of" << m_total;
-        setRead(false, m_total ? u"%1/%2 · incomplete"_s.arg(got).arg(m_total) : u"no answer from the vehicle"_s,
-                m_total ? double(got) / m_total : 0);
+        LOG_W("param") << "parameter list incomplete:" << got << "of" << tot;
+        setRead(false, tot ? u"%1/%2 · incomplete"_s.arg(got).arg(tot) : u"no answer from the vehicle"_s,
+                tot ? double(got) / tot : 0);
         return;
     }
-    if (m_total <= 0) {
+    if (tot <= 0) {
         m_cmd->requestAllParameters();
         return;
     }
     int asked = 0;
-    for (int i = 0; i < m_total && asked < kBatch; ++i) {
+    for (int i = 0; i < tot && asked < kBatch; ++i) {
         if (m_streamSeen.contains(i)) continue;
         m_cmd->requestParameterIndex(i);
         ++asked;
@@ -191,7 +280,6 @@ void ParamStore::readAll()
     if (m_reading) return;
     m_readStarted = monoMs();
     if (!isMavlink()) {
-        // MSP has no FTP; PARAM_REQUEST_LIST goes wherever the link takes it
         startStream();
         return;
     }
@@ -204,46 +292,48 @@ void ParamStore::readPack(int tries)
     MavFtpClient::Options o;
     o.targetSystem = m_cmd->targetSystem();
     o.targetComponent = m_cmd->targetComponent();
+    m_ftpTargetSys = o.targetSystem;
+    const int targetSys = o.targetSystem;
     QPointer<ParamStore> self(this);
     LOG_I("ftp") << "parameter download requested (sys" << o.targetSystem << ")";
     m_ftp->readFile(
         kParamFile, o,
-        [self](const MavFtpClient::Progress &p) {
-            if (!self) return;
-            // Count the parameters decodable so far: the progress the operator sees
+        [self, targetSys](const MavFtpClient::Progress &p) {
+            if (!self || targetSys != self->activeSysId()) return;
             const ftp::ParamPack part = ftp::decodeParamPack(self->m_ftp->partial());
             const QString kb = QString::number(p.bytes / 1024.0, 'f', 1);
             self->setRead(true, part.total ? u"%1/%2 · FTP %3 kB"_s.arg(part.count).arg(part.total).arg(kb) : u"FTP %1 kB"_s.arg(kb),
                           part.total ? double(part.count) / part.total : 0);
         },
-        [self, tries](bool ok, const QByteArray &data, const QString &code, const QString &text) {
+        [self, tries, targetSys](bool ok, const QByteArray &data, const QString &code, const QString &text) {
             if (!self) return;
+            self->m_ftpTargetSys = 0;
             if (ok) {
                 const ftp::ParamPack pack = ftp::decodeParamPack(data);
                 if (pack.ok && pack.complete) {
                     QList<std::tuple<QString, double, int>> list;
                     list.reserve(pack.params.size());
                     for (const auto &p : pack.params) list.append({p.name, p.value, p.type});
-                    self->ingestPack(list, pack.total);
+                    self->ingestPack(targetSys, list, pack.total);
                     const double s = (monoMs() - self->m_readStarted) / 1000.0;
-                    LOG_I("ftp") << "parameters:" << pack.count << "in" << data.size() << "B," << s << "s";
-                    self->setRead(false, u"%1/%2 · FTP %3 s"_s.arg(pack.total).arg(pack.total).arg(s, 0, 'f', 1), 1);
+                    LOG_I("ftp") << "parameters (sys" << targetSys << "):" << pack.count << "in" << data.size() << "B," << s << "s";
+                    if (targetSys == self->activeSysId())
+                        self->setRead(false, u"%1/%2 · FTP %3 s"_s.arg(pack.total).arg(pack.total).arg(s, 0, 'f', 1), 1);
                     return;
                 }
                 LOG_W("ftp") << "parameter file not decodable:" << (pack.error.isEmpty() ? u"%1/%2 entries"_s.arg(pack.count).arg(pack.total) : pack.error);
-                if (tries == 0) {
-                    // Changed or cut while it was read: once more, before 1400 single reads
+                if (tries == 0 && targetSys == self->activeSysId()) {
                     self->readPack(1);
                     return;
                 }
             } else {
                 LOG_W("param") << "FTP download failed (" << code << "):" << text << "- reading one by one";
                 if (code == "CANCELLED"_L1) {
-                    self->setRead(false, text, 0);
+                    if (targetSys == self->activeSysId()) self->setRead(false, text, 0);
                     return;
                 }
             }
-            // No FTP on this firmware, a refused file or a dead transfer: the old way works everywhere
+            if (targetSys != self->activeSysId()) return;
             self->startStream();
             self->setRead(true, u"no FTP · one by one…"_s, 0);
         });
@@ -252,10 +342,13 @@ void ParamStore::readPack(int tries)
 void ParamStore::cancelRead()
 {
     if (m_ftp->busy()) m_ftp->cancel(u"cancelled by the operator"_s);
+    m_ftpTargetSys = 0;
     if (m_streamRead) {
         m_streamRead = false;
+        m_streamTargetSys = 0;
         m_streamTimer.stop();
-        setRead(false, u"%1/%2 · stopped"_s.arg(received()).arg(m_total), m_total ? double(received()) / m_total : 0);
+        const int tot = total();
+        setRead(false, u"%1/%2 · stopped"_s.arg(received()).arg(tot), tot ? double(received()) / tot : 0);
     }
 }
 
@@ -289,9 +382,10 @@ void ParamStore::drainQueue()
     }
     emit queueChanged();
     const QString name = m_queue.first();
+    const int reqSys = activeSysId();
     QPointer<ParamStore> self(this);
-    m_cmd->fetchParameter(name, m_fetchTimeoutMs, 2, [self, name](bool ok, float, int) {
-        if (!self) return;
+    m_cmd->fetchParameter(name, m_fetchTimeoutMs, 2, [self, name, reqSys](bool ok, float, int) {
+        if (!self || reqSys != self->activeSysId()) return;
         self->m_fetchState[name] = ok ? u"ok"_s : u"fail"_s;
         if (ok) {
             ++self->m_queueDone;
@@ -299,7 +393,7 @@ void ParamStore::drainQueue()
         } else {
             ++self->m_queueFailed;
         }
-        self->m_queue.removeFirst();
+        if (!self->m_queue.isEmpty() && self->m_queue.first() == name) self->m_queue.removeFirst();
         emit self->changed();
         emit self->queueChanged();
         QTimer::singleShot(self->m_queue.isEmpty() ? 0 : kInterRequestGapMs, self, &ParamStore::drainQueue);
@@ -324,13 +418,14 @@ void ParamStore::write(const QString &name, double value, std::function<void(boo
 {
     const ParamValue *p = find(name);
     const int type = p ? p->type : MAV_PARAM_TYPE_REAL32;
+    const int targetSys = activeSysId();
     QPointer<ParamStore> self(this);
-    m_cmd->setParameter(name, float(value), type, [self, name, type, done](bool ok, float v) {
+    m_cmd->setParameter(name, float(value), type, [self, targetSys, name, type, done](bool ok, float v) {
         if (self && ok) {
-            auto &e = self->m_params[name];
+            auto &e = self->cacheFor(targetSys).params[name];
             e.value = v;
             e.type = type;
-            emit self->changed();
+            if (targetSys == self->activeSysId()) emit self->changed();
         }
         if (done) done(ok, v);
     });
@@ -354,7 +449,7 @@ void ParamStore::writeMany(const QList<QPair<QString, double>> &list, std::funct
         if (!r || !self) return;
         if (r->next >= r->list.size()) {
             if (r->done) r->done(r->written, int(r->list.size()));
-            r->step = nullptr;   // breaks the cycle: the run is over
+            r->step = nullptr;
             return;
         }
         const auto item = r->list[r->next++];
@@ -375,7 +470,7 @@ bool ParamStore::saveFile(const QString &path, QString *error) const
         return false;
     }
     QStringList lines;
-    for (const auto &[name, p] : m_params) lines << name + ','_L1 + ParamCatalog::formatValue(p.value, p.type);
+    for (const auto &[name, p] : all()) lines << name + ','_L1 + ParamCatalog::formatValue(p.value, p.type);
     f.write(lines.join('\n'_L1).toUtf8());
     if (!f.commit()) {
         if (error) *error = f.errorString();
@@ -404,7 +499,6 @@ void ParamStore::loadFile(const QString &path, std::function<void(int, int, cons
         const double v = parts.size() >= 2 ? parts[1].toDouble(&ok) : 0;
         if (ok && std::isfinite(v)) list.append({parts[0].trimmed().toUpper(), v});
     }
-    // Learned even if a write fails: a .param dump of the same airframe seeds the catalog
     ParamCatalog::instance().learn(names);
     writeMany(list, [done](int written, int total) {
         if (done) done(written, total, {});

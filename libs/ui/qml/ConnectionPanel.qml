@@ -91,9 +91,10 @@ SetupPanel {
         Text {
             width: 324
             wrapMode: Text.Wrap
-            text: Vehicle.connected ? Plan.platformLabel + qsTr(" selected — disconnect to change the link.")
-                                    : Plan.platformLabel + ": " + Theme.tr(Plan.platformConnLabel) + qsTr(" at ") + Plan.platformBaud
-                                      + qsTr(" baud (pre-selected — change it if your setup differs).")
+            text: Vehicle.connected
+                  ? qsTr("Link active — you can connect additional links simultaneously (each vehicle must have a unique SYS ID).")
+                  : Plan.platformLabel + ": " + Theme.tr(Plan.platformConnLabel) + qsTr(" at ") + Plan.platformBaud
+                    + qsTr(" baud (pre-selected — change it if your setup differs).")
             color: Theme.textMuted
             font.family: Theme.fontUi
             font.pixelSize: 11
@@ -158,7 +159,9 @@ SetupPanel {
         topPadding: 4
         spacing: 8
         ConnBtn {
-            text: Gcs.connectionState === "CONNECTING" ? "CONNECTING..." : "CONNECT"
+            text: Gcs.connectionState === "CONNECTING"
+                  ? "CONNECTING..."
+                  : (Gcs.activeLinks.length > 0 ? "ADD / CONNECT LINK" : "CONNECT")
             connect: true
             onClicked: {
                 const t = panel.type
@@ -174,7 +177,76 @@ SetupPanel {
                 }
             }
         }
-        ConnBtn { text: "DISCONNECT"; onClicked: Gcs.disconnectLink() }
+        ConnBtn {
+            text: Gcs.activeLinks.length > 1 ? "DISCONNECT ALL" : "DISCONNECT"
+            onClicked: Gcs.disconnectLink()
+        }
+        Column {
+            visible: Gcs.activeLinks.length > 0
+            width: 324
+            topPadding: 6
+            spacing: 5
+            CfgLabel { text: qsTr("ACTIVE LINKS") }
+            Repeater {
+                model: Gcs.activeLinks
+                delegate: Rectangle {
+                    id: lkRow
+                    required property var modelData
+                    width: 324
+                    height: 30
+                    radius: Theme.radiusSm
+                    color: Theme.bgRecessed
+                    border.color: Theme.borderSubtle
+                    border.width: 1
+                    Text {
+                        x: 10
+                        width: 196
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: lkRow.modelData.label
+                        color: Theme.textMain
+                        font.family: Theme.fontData
+                        font.pixelSize: 11
+                        elide: Text.ElideMiddle
+                    }
+                    Text {
+                        anchors.right: closeLkBtn.left
+                        anchors.rightMargin: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Number(lkRow.modelData.kbps || 0).toFixed(1) + " kb/s"
+                        color: Theme.textDim
+                        font.family: Theme.fontData
+                        font.pixelSize: 10
+                    }
+                    Rectangle {
+                        id: closeLkBtn
+                        anchors.right: parent.right
+                        anchors.rightMargin: 5
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 48
+                        height: 20
+                        radius: Theme.radiusXs
+                        color: closeLkMouse.containsMouse ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.22) : Theme.bgControl
+                        border.color: closeLkMouse.containsMouse ? Theme.statusRed : Theme.borderInput
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: "CLOSE"
+                            color: closeLkMouse.containsMouse ? Theme.statusRed : Theme.textMuted
+                            font.family: Theme.fontUi
+                            font.pixelSize: 9
+                            font.weight: Font.Bold
+                        }
+                        MouseArea {
+                            id: closeLkMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Gcs.disconnectLinkId(lkRow.modelData.id)
+                        }
+                    }
+                }
+            }
+        }
         Text {
             visible: Gcs.lastError.length > 0
             width: 324

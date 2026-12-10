@@ -16,7 +16,16 @@ public:
     /// Open synchronously (the link thread may block for a TCP retry). False with *error set on failure.
     virtual bool open(QString *error) = 0;
     virtual void close() = 0;
+    /// Write to the pipe (or broadcast to all active peers on a multi-peer transport such as UDP).
     virtual qint64 write(const QByteArray &bytes) = 0;
+    /// Write to a specific peer on a multi-peer transport; single-peer transports ignore `peer`.
+    virtual qint64 writeTo(const QByteArray &bytes, const QString &peer)
+    {
+        Q_UNUSED(peer);
+        return write(bytes);
+    }
+    /// Key ("ip:port") of the peer that sent the chunk currently being delivered via received(); empty on point-to-point pipes.
+    virtual QString currentPeer() const { return {}; }
     /// False while there is nowhere to send (UDP before the first packet arrived).
     virtual bool canSend() const { return true; }
     /// "MAVLink serial COM5 @ 57600" style, for the debug log.

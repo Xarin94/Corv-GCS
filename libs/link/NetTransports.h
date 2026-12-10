@@ -3,13 +3,14 @@
 
 #include "link/Transport.h"
 
+#include <QHash>
 #include <QHostAddress>
 #include <QTcpSocket>
 #include <QUdpSocket>
 
 namespace corv {
 
-/// Listens on a UDP port; replies go to whoever sent the first packet.
+/// Listens on a UDP port; tracks all active remote peers for multi-vehicle routing and broadcast.
 class UdpTransport : public Transport
 {
     Q_OBJECT
@@ -20,17 +21,25 @@ public:
     bool open(QString *error) override;
     void close() override;
     qint64 write(const QByteArray &bytes) override;
-    bool canSend() const override { return m_hasRemote; }
+    qint64 writeTo(const QByteArray &bytes, const QString &peer) override;
+    QString currentPeer() const override { return m_currentPeer; }
+    bool canSend() const override { return !m_peers.isEmpty(); }
     QString describe() const override { return QStringLiteral("MAVLink UDP listen :%1").arg(m_port); }
     QString kind() const override { return QStringLiteral("UDP"); }
 
 private:
+    struct Peer {
+        QHostAddress address;
+        quint16 port = 0;
+        qint64 lastSeenMs = 0;
+    };
+    void prunePeers(qint64 now);
+
     QUdpSocket *m_sock = nullptr;
     QString m_host;
     quint16 m_port;
-    QHostAddress m_remote;
-    quint16 m_remotePort = 0;
-    bool m_hasRemote = false;
+    QHash<QString, Peer> m_peers;
+    QString m_currentPeer;
 };
 
 /// TCP client (SITL on 5760): six attempts two seconds apart, SITL may still be binding.
