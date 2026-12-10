@@ -22,16 +22,19 @@ Rectangle {
     /// TAKEOFF / LAND: the slide-to-confirm panel (Main) sends them; RTL and the modes go at once
     signal confirmRequested(string action)
     /// Horizontal centre of the guidance/recovery command cluster, for anchoring ConfirmSlider directly above it
-    readonly property real commandCenterX: mainRow.x + cmdGroup.x + cmdGroup.width / 2
+    readonly property real commandCenterX: fitBox.x + (cmdGroup.x + cmdGroup.width / 2) * fitBox.fit
 
     readonly property bool linked: Vehicle.connected
     readonly property bool hasState: linked || Replay.loaded
     readonly property bool canCommand: linked && !Replay.loaded
     readonly property bool lte: Vehicle.linkType === "LTE"
     readonly property bool hasGps: hasState && !(lte && Vehicle.gpsReceiver === 0)
-    readonly property bool compact: width < 1500     // chip details shortened, field labels hidden
-    readonly property bool tight: width < 1360       // chip details, pre-arm text and the type's quick mode hidden
-    readonly property bool phone: width < 1100       // a phone on its side: no mission speed field, so ARM stays on screen
+    // The widths the shortened forms start at grow with TEXT SIZE (the same at 100 %)
+    readonly property real ts: Theme.textScale
+    readonly property bool compact: width < 1500 * ts    // chip details shortened, field labels hidden
+    readonly property bool tight: width < 1360 * ts      // chip details, pre-arm text and the type's quick mode hidden
+    readonly property bool phone: width < 1100 * ts      // no mission speed field, chips without glyphs
+    readonly property bool narrow: width < 1000 * ts     // the four health chips as a 2 x 2 block of one-line cells
     // Airborne (as the ARM dialog judges it): TAKEOFF is offered only on aircraft on the ground
     readonly property bool airborne: hasState && Vehicle.armed && !Vehicle.groundSpeedOnly
         && ((Vehicle.homeSet && Vehicle.altRel > 2) || Vehicle.groundspeed > 1.5 || Vehicle.airspeed > 1.5)
@@ -92,7 +95,7 @@ Rectangle {
         readonly property string shownDetail: bar.tight ? "" : bar.compact ? shortDetail : detail
 
         implicitWidth: chipRow.implicitWidth + (bar.phone ? 10 : 18)
-        implicitHeight: 40
+        implicitHeight: bar.narrow ? 22 : 40
         radius: Theme.radiusSm
         color: level >= 1 ? Qt.rgba(tone.r, tone.g, tone.b, 0.13)
              : (chipHover.hovered && clickable ? Theme.hoverWash : "transparent")
@@ -113,9 +116,13 @@ Rectangle {
                 width: childrenRect.width
                 height: childrenRect.height
             }
-            Column {
+            // Title over the value; side by side in the narrow block
+            Grid {
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 1
+                columns: bar.narrow ? 2 : 1
+                columnSpacing: 6
+                rowSpacing: 1
+                verticalItemAlignment: Grid.AlignVCenter
                 Text {
                     text: Theme.tr(chip.title)
                     color: chip.level >= 1 ? chip.tone : Theme.textMuted
@@ -152,12 +159,21 @@ Rectangle {
         HoverTip { text: chip.tip }
     }
 
-    RowLayout {
-        id: mainRow
+    // Whatever the screen and TEXT SIZE, everything stays on it, ARM included: once the shortened
+    // forms are not enough, the row is drawn smaller to the width there is
+    Item {
+        id: fitBox
         anchors.fill: parent
         anchors.topMargin: 1
         anchors.leftMargin: bar.phone ? 8 : 12
         anchors.rightMargin: bar.phone ? 8 : 12
+        readonly property real fit: Math.min(1, width / Math.max(1, mainRow.implicitWidth))
+    RowLayout {
+        id: mainRow
+        width: fitBox.width / fitBox.fit
+        height: fitBox.height / fitBox.fit
+        scale: fitBox.fit
+        transformOrigin: Item.TopLeft
         spacing: bar.tight ? 4 : bar.compact ? 6 : 10
 
         // ── 1. FLIGHT STATE: armed / disarmed and the flight timer ──
@@ -212,9 +228,11 @@ Rectangle {
         VDiv {}
 
         // ── 2. SYSTEM HEALTH: link · GNSS · battery · navigation filter ──
-        Row {
+        Grid {
             Layout.alignment: Qt.AlignVCenter
-            spacing: 2
+            columns: bar.narrow ? 2 : 4
+            columnSpacing: 2
+            rowSpacing: 0
 
             StatusChip {
                 id: linkChip
@@ -384,7 +402,7 @@ Rectangle {
                 objectName: "cmdAuto"
                 readonly property bool restart: bar.canCommand && Vehicle.flightMode === "AUTO"
                 implicitHeight: 36
-                minWidth: restartWidth.advanceWidth + 32
+                minWidth: bar.narrow ? 0 : restartWidth.advanceWidth + 32
                 enabled: bar.canCommand
                 text: restart ? "RESTART" : "AUTO"
                 accent: Theme.accentGreen
@@ -585,5 +603,6 @@ Rectangle {
                 }
             }
         }
+    }
     }
 }

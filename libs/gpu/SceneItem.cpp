@@ -1536,13 +1536,22 @@ void SceneItem::setLightTerrain(bool on)
     emit settingsChanged();
 }
 
+void SceneItem::setUiScale(double s)
+{
+    s = std::clamp(s, 0.25, 4.0);
+    if (std::abs(s - m_uiScale) < 1e-6) return;
+    m_uiScale = s;
+    updateResolution();
+    emit settingsChanged();
+}
+
 // The target of its own size while the scene has fewer pixels than its rectangle on the display
 void SceneItem::updateResolution()
 {
     const double dpr = window() ? window()->effectiveDevicePixelRatio() : 1.0;
     // The camera image has no reason to lose detail: at the display's resolution when it is alone
-    m_pixelRatio = m_videoMode == 1 ? dpr : renderQuality::pixelRatio(m_quality, dpr);
-    const bool fixed = m_pixelRatio < dpr - 1e-6;
+    m_pixelRatio = (m_videoMode == 1 ? dpr : renderQuality::pixelRatio(m_quality, dpr)) * m_uiScale;
+    const bool fixed = std::abs(m_pixelRatio - dpr) > 1e-6;
     setFixedColorBufferWidth(fixed ? std::max(1, qRound(width() * m_pixelRatio)) : 0);
     setFixedColorBufferHeight(fixed ? std::max(1, qRound(height() * m_pixelRatio)) : 0);
     update();

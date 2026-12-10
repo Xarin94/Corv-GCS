@@ -392,6 +392,7 @@ Item {
             brightness: SysConfig.mapBrightness
             quality: SysConfig.renderQuality
             lightTerrain: SysConfig.terrainDetail === "light"
+            uiScale: Theme.uiScale
             videoMode: Fpv.mode
             horizonLock: hud.pitchLocked
             lookKeys: !view.swapped

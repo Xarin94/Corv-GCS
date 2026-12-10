@@ -18,7 +18,9 @@ layout(location = 5) in vec4 style;       // x width px, y ghost opacity (0: no 
 layout(location = 0) out vec4 vColor;
 layout(location = 1) out float vEdge;
 layout(location = 2) flat out float vHalf;
-layout(location = 3) noperspective out float vAlong;   // px from end a, for the dashes
+// px from end a for the dashes, linear on the screen: x is it times w, y is w, the fragment shader
+// divides. (noperspective, which did this, does not exist in GLSL ES: the shader failed on Mali.)
+layout(location = 3) out vec2 vAlongW;
 layout(location = 4) flat out float vDash;
 
 layout(std140, binding = 0) uniform Buf {
@@ -39,7 +41,7 @@ void main()
         vColor = vec4(0.0);
         vEdge = 0.0;
         vHalf = 0.0;
-        vAlong = 0.0;
+        vAlongW = vec2(0.0, 1.0);
         vDash = 0.0;
         return;
     }
@@ -62,6 +64,6 @@ void main()
     vColor = vec4(color.rgb, alpha);
     vEdge = corner.y * geo;
     vHalf = hw;
-    vAlong = atB ? len + 0.5 * hw : -0.5 * hw;
+    vAlongW = vec2((atB ? len + 0.5 * hw : -0.5 * hw) * c.w, c.w);
     vDash = style.w;
 }
