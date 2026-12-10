@@ -18,7 +18,7 @@ Flickable {
     ]
     Column {
         id: col
-        x: 24; y: 24
+        x: Theme.pageGap; y: Theme.pageGap
         spacing: 21
         SetupPanel {
             title: "EXTENDED TUNING"

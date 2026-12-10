@@ -14,8 +14,8 @@ Flickable {
 
     Flow {
         id: flow
-        x: 24; y: 24
-        width: page.width - 48
+        x: Theme.pageGap; y: Theme.pageGap
+        width: page.width - 2 * Theme.pageGap
         spacing: 21
 
         SetupPanel {
@@ -55,7 +55,7 @@ Flickable {
                     text: Theme.tr(Joystick.status)
                     color: Joystick.statusKind === "active" ? Theme.accentGreen : Joystick.statusKind === "warning" ? Theme.accentOrange : Theme.textMain
                     font.family: Theme.fontData
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.px(11)
                     wrapMode: Text.Wrap
                     width: 260
                 }
@@ -88,7 +88,7 @@ Flickable {
                         text: "IN " + (row.index + 1)
                         color: Theme.textDim
                         font.family: Theme.fontUi
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.px(11)
                     }
                     CfgSelect {
                         width: 118
@@ -140,7 +140,7 @@ Flickable {
                         text: row.rawValue === null || row.rawValue === undefined ? "--" : row.rawValue.toFixed(2)
                         color: Theme.textMain
                         font.family: Theme.fontData
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.px(11)
                     }
                 }
             }
@@ -164,8 +164,8 @@ Flickable {
                         border.width: 1
                         Column {
                             anchors.centerIn: parent
-                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "CH" + (index + 1); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold }
-                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: pwm ? pwm : "--"; color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 12 }
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "CH" + (index + 1); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.DemiBold }
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: pwm ? pwm : "--"; color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: Theme.px(12) }
                         }
                     }
                 }
@@ -190,7 +190,7 @@ Flickable {
                     required property int index
                     spacing: 6
                     height: 30
-                    Text { width: 46; anchors.verticalCenter: parent.verticalCenter; text: qsTr("CMD ") + (srow.index + 1); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 11 }
+                    Text { width: 46; anchors.verticalCenter: parent.verticalCenter; text: qsTr("CMD ") + (srow.index + 1); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(11) }
                     CfgSelect {
                         width: 110
                         options: Joystick.buttonOptions
@@ -209,12 +209,12 @@ Flickable {
                         text: String(srow.modelData.percent)
                         onCommitted: (t) => Joystick.setServo(srow.index, { percent: parseFloat(t) })
                     }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: "%"; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 11 }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: "%"; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(11) }
                 }
             }
             CfgRow {
                 label: "STATUS"
-                Text { text: Theme.tr(Joystick.servoStatus); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 11; width: 240; wrapMode: Text.Wrap }
+                Text { text: Theme.tr(Joystick.servoStatus); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: Theme.px(11); width: 240; wrapMode: Text.Wrap }
             }
         }
 
@@ -238,7 +238,7 @@ Flickable {
             }
             CfgRow {
                 label: "PRESSED BUTTONS"
-                Text { text: Joystick.pressed + qsTr("  (numbers match the selectors)"); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 11 }
+                Text { text: Joystick.pressed + qsTr("  (numbers match the selectors)"); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: Theme.px(11) }
             }
         }
     }

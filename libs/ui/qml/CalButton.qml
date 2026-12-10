@@ -13,7 +13,7 @@ Rectangle {
 
     readonly property color tone: armed ? Theme.accentOrange : primary ? "#4ADE80" : Theme.textMain
     implicitWidth: label.implicitWidth + 22
-    implicitHeight: 30
+    implicitHeight: Math.max(Theme.px(30), Theme.touchMin)
     radius: Theme.radiusSm
     opacity: enabled ? 1 : 0.4
     color: armed && enabled ? Qt.rgba(245 / 255, 158 / 255, 11 / 255, hover.hovered ? 0.22 : 0.12)
@@ -47,7 +47,7 @@ Rectangle {
         text: Theme.tr(b.text)
         color: b.enabled ? b.tone : Theme.textMain
         font.family: Theme.fontUi
-        font.pixelSize: 11
+        font.pixelSize: Theme.px(11)
         font.weight: Font.DemiBold
         font.letterSpacing: 0.8
     }

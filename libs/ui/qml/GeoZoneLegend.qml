@@ -28,7 +28,7 @@ Rectangle {
     component Lbl: Text {
         color: Theme.textMutedBright
         font.family: Theme.fontUi
-        font.pixelSize: 11
+        font.pixelSize: Theme.px(11)
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
     }
 
@@ -36,7 +36,7 @@ Rectangle {
         id: col
         x: 10; y: 8
         spacing: 5
-        Text { text: qsTr("UAS ZONES"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.2 }
+        Text { text: qsTr("UAS ZONES"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.2 }
         Row { spacing: 7; Banded { tone: "#EF4444" } Lbl { text: qsTr("No-fly / authorisation") } }
         Row { spacing: 7; Banded { tone: "#A855F7" } Lbl { text: qsTr("Conditions apply") } }
         Row {
@@ -48,7 +48,7 @@ Rectangle {
                         required property var modelData
                         width: 22; height: 12
                         color: modelData[1]
-                        Text { anchors.centerIn: parent; text: Theme.tr(parent.modelData[0]); color: "#090B0F"; font.family: Theme.fontData; font.pixelSize: 8; font.bold: true }
+                        Text { anchors.centerIn: parent; text: Theme.tr(parent.modelData[0]); color: "#090B0F"; font.family: Theme.fontData; font.pixelSize: Theme.px(8); font.bold: true }
                     }
                 }
             }

@@ -87,7 +87,7 @@ Flickable {
                             text: parent.modelData[0] + ": " + Number(SetupCfg.vib[parent.modelData[2]] || 0).toFixed(1)
                             color: Theme.textMain
                             font.family: Theme.fontData
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.px(12)
                         }
                     }
                 }
@@ -95,7 +95,7 @@ Flickable {
                     text: qsTr("Clipping: ") + (SetupCfg.vib.clip0 || 0) + " / " + (SetupCfg.vib.clip1 || 0) + " / " + (SetupCfg.vib.clip2 || 0)
                     color: Theme.textMutedBright
                     font.family: Theme.fontData
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.px(12)
                 }
             }
             CfgNote { text: "Threshold: <30 m/s² = good, 30-60 = marginal, >60 = high" }

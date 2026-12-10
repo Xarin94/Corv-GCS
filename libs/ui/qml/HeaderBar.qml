@@ -7,8 +7,11 @@ Rectangle {
     id: header
     property var window: null
     property int currentTab: 0
-    readonly property var tabs: ["FLIGHT DATA", "FLIGHT PLAN", "SETUP", "SYS CONFIG"]
+    readonly property var tabs: compactBar ? ["FLIGHT", "PLAN", "SETUP", "CONFIG"] : ["FLIGHT DATA", "FLIGHT PLAN", "SETUP", "SYS CONFIG"]
     property real fps: 0
+    // FLIGHT DATA shows the 2D map in place of the 3D view (FlightDataView.swapped)
+    property bool mapView: false
+    signal toggleMapView()
     property bool satellite: true
     property bool firstPerson: true
     property bool horizonLock: false
@@ -24,6 +27,8 @@ Rectangle {
     color: Theme.glassToolbar
     // Narrow windows: the FPS tag goes and the update pill shortens, so nothing overlaps the tabs
     readonly property bool narrow: width < 1380
+    // A phone or small tablet: the mark without the name, short tab names, no window buttons to clear
+    readonly property bool compactBar: width < 1100
 
     Rectangle {
         anchors.bottom: parent.bottom
@@ -35,7 +40,8 @@ Rectangle {
     // Background drag area for the frameless window
     MouseArea {
         anchors.fill: parent
-        anchors.rightMargin: 114
+        anchors.rightMargin: Theme.mobile ? 0 : 114
+        enabled: !Theme.mobile
         onPressed: if (header.window) header.window.startSystemMove()
         onDoubleClicked: if (header.window) {
             header.window.visibility === Window.Maximized ? header.window.showNormal() : header.window.showMaximized()
@@ -84,13 +90,14 @@ Rectangle {
         }
 
         Row {
+            visible: !header.compactBar
             anchors.verticalCenter: parent.verticalCenter
             spacing: 5
             Text {
                 text: "CORV"
                 color: Theme.textMain
                 font.family: Theme.fontDisplay
-                font.pixelSize: 15
+                font.pixelSize: Theme.px(15)
                 font.weight: Font.Bold
                 font.letterSpacing: 3
             }
@@ -98,7 +105,7 @@ Rectangle {
                 text: "GCS"
                 color: Theme.textDim
                 font.family: Theme.fontDisplay
-                font.pixelSize: 13
+                font.pixelSize: Theme.px(13)
                 font.weight: Font.Medium
                 font.letterSpacing: 2
                 anchors.baseline: parent.children[0].baseline
@@ -118,7 +125,7 @@ Rectangle {
     // Subtle vertical divider
     Rectangle {
         id: brandDiv
-        x: brand.x + brand.width + 16
+        x: brand.x + brand.width + (header.compactBar ? 10 : 16)
         anchors.verticalCenter: parent.verticalCenter
         width: 1
         height: 18
@@ -128,7 +135,7 @@ Rectangle {
     // ── Segmented Navigation Track (Tesla / SpaceX style) ──
     Rectangle {
         id: navTrack
-        x: brandDiv.x + 16
+        x: brandDiv.x + (header.compactBar ? 10 : 16)
         anchors.verticalCenter: parent.verticalCenter
         width: tabRow.implicitWidth + 8
         height: 38
@@ -150,7 +157,7 @@ Rectangle {
                     readonly property bool active: header.currentTab === index
                     readonly property bool off: index === 1 && !Plan.missionsSupported
                     opacity: off ? 0.35 : 1
-                    width: label.implicitWidth + 28
+                    width: label.implicitWidth + (header.compactBar ? 18 : 28)
                     height: 30
                     radius: Theme.radiusSm
                     color: active ? Theme.bgActiveTab : (tabMouse.containsMouse && !off ? Theme.hoverWash : "transparent")
@@ -178,7 +185,7 @@ Rectangle {
                             text: Theme.tr(parent.parent.modelData)
                             color: parent.parent.active ? Theme.textMain : (tabMouse.containsMouse ? Theme.textMutedBright : Theme.textMuted)
                             font.family: Theme.fontUi
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.px(12)
                             font.weight: parent.parent.active ? Font.DemiBold : Font.Medium
                             font.letterSpacing: 1.1
                         }
@@ -199,7 +206,7 @@ Rectangle {
     // ── Right cluster: Update pill · FPS readout · Vision controls capsule ──
     Row {
         anchors.right: parent.right
-        anchors.rightMargin: 116      // Clears the 3 frameless window buttons cleanly
+        anchors.rightMargin: Theme.mobile ? 10 : 116      // Clears the 3 frameless window buttons cleanly
         anchors.verticalCenter: parent.verticalCenter
         spacing: 10
 
@@ -221,7 +228,7 @@ Rectangle {
                        : header.narrow ? qsTr("UPDATE") : qsTr("UPDATE ") + Updates.latest)
                 color: Theme.accentIce
                 font.family: Theme.fontUi
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.8
             }
@@ -250,7 +257,7 @@ Rectangle {
                 text: (header.fps > 0 ? header.fps.toFixed(0) : "--") + " FPS"
                 color: Theme.textDim
                 font.family: Theme.fontData
-                font.pixelSize: 10
+                font.pixelSize: Theme.px(10)
                 font.letterSpacing: 0.5
             }
         }
@@ -293,7 +300,7 @@ Rectangle {
                                                   : (Vehicle.connected ? ("ID " + Vehicle.systemId) : "NO MAV")
                     color: vehSelector.hasVehicles ? Theme.textMain : Theme.textDim
                     font.family: Theme.fontData
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.px(11)
                     font.weight: Font.DemiBold
                     font.letterSpacing: 0.5
                 }
@@ -313,7 +320,7 @@ Rectangle {
                         text: String(Vehicle.vehicleCount)
                         color: Theme.accentIce
                         font.family: Theme.fontData
-                        font.pixelSize: 9
+                        font.pixelSize: Theme.px(9)
                         font.weight: Font.Bold
                     }
                 }
@@ -398,7 +405,7 @@ Rectangle {
                                     text: "ID " + vRow.modelData.sysId
                                     color: Theme.textMain
                                     font.family: Theme.fontData
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.px(11)
                                     font.weight: Font.Bold
                                 }
 
@@ -407,7 +414,7 @@ Rectangle {
                                     text: vRow.modelData.typeName
                                     color: Theme.textMuted
                                     font.family: Theme.fontUi
-                                    font.pixelSize: 10
+                                    font.pixelSize: Theme.px(10)
                                     elide: Text.ElideRight
                                     width: 78
                                 }
@@ -434,7 +441,7 @@ Rectangle {
                                     color: vRow.modelData.selected ? "#FF6B63"
                                          : (vRow.modelData.armed ? Theme.accentOrange : Theme.textDim)
                                     font.family: Theme.fontUi
-                                    font.pixelSize: 9
+                                    font.pixelSize: Theme.px(9)
                                     font.weight: Font.Bold
                                     font.letterSpacing: 0.6
                                 }
@@ -482,10 +489,18 @@ Rectangle {
                     tooltip: Fpv.tip
                     onClicked: Fpv.click()
                 }
+                SquareButton {
+                    visible: header.currentTab === 0
+                    objectName: "btnMapView"
+                    label: header.mapView ? "2D" : "3D"
+                    active: header.mapView
+                    tooltip: "2D map or 3D view (V)"
+                    onClicked: header.toggleMapView()
+                }
                 SquareButton { visible: header.currentTab === 0; icon: Icons.satellite; active: header.satellite; tooltip: "Satellite imagery (M) — off: schematic isoline view"; onClicked: header.toggleSatellite() }
-                SquareButton { visible: header.currentTab === 0; label: header.firstPerson ? "1P" : "3P"; active: !header.firstPerson; tooltip: "Toggle 1st/3rd person camera (C)"; onClicked: header.toggleCamera() }
-                SquareButton { visible: header.currentTab === 0; icon: Icons.tilt; active: header.horizonLock; tooltip: "Horizon-lock view — pitch always level (T)"; onClicked: header.toggleHorizonLock() }
-                SquareButton { visible: header.currentTab === 0; icon: Icons.trajectory; active: header.trajectory; tooltip: "Predicted trajectory corridor (P)"; onClicked: header.toggleTrajectory() }
+                SquareButton { visible: header.currentTab === 0 && !(Theme.mobile && header.mapView); label: header.firstPerson ? "1P" : "3P"; active: !header.firstPerson; tooltip: "Toggle 1st/3rd person camera (C)"; onClicked: header.toggleCamera() }
+                SquareButton { visible: header.currentTab === 0 && !(Theme.mobile && header.mapView); icon: Icons.tilt; active: header.horizonLock; tooltip: "Horizon-lock view — pitch always level (T)"; onClicked: header.toggleHorizonLock() }
+                SquareButton { visible: header.currentTab === 0 && !(Theme.mobile && header.mapView); icon: Icons.trajectory; active: header.trajectory; tooltip: "Predicted trajectory corridor (P)"; onClicked: header.toggleTrajectory() }
                 SquareButton { icon: Icons.theme; active: Theme.light; tooltip: Theme.light ? "Switch to Black (Dark) mode" : "Switch to White (Light) mode"; onClicked: header.toggleTheme() }
             }
         }

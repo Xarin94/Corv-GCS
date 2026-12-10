@@ -447,6 +447,9 @@ public:
         m_frame.brightness = float(it->m_brightness);
         m_frame.fovDeg = float(it->m_fov);
         m_frame.schematic = schematic;
+        m_frame.light = it->m_lightTerrain;
+        m_frame.pixelRatio = m_dpr;
+        it->m_terrain.imagery().setMaxImageSize(it->m_lightTerrain ? 1024 : 4096);
         m_frame.lightTheme = it->m_lightTheme && !ar;
         m_frame.fogDensity = ar ? 0.f : float(1.75 / it->m_terrain.radius());
         m_changes = &it->m_terrain.changes();
@@ -832,7 +835,7 @@ public:
             endFrame(renderStart);
             return;
         }
-        const bool outlines = m_frame.schematic && m_outline->supported();
+        const bool outlines = m_frame.schematic && !m_frame.light && m_outline->supported();
         QRhiTextureRenderTarget *terrainTarget = outlines ? m_outline->target(out) : nullptr;
         if (outlines) {
             m_terrain->prepare(m_frame, terrainTarget->renderPassDescriptor(), 1, u);
@@ -1522,6 +1525,14 @@ void SceneItem::setQuality(const QString &q)
     if (n == m_quality) return;
     m_quality = n;
     updateResolution();
+    emit settingsChanged();
+}
+
+void SceneItem::setLightTerrain(bool on)
+{
+    if (on == m_lightTerrain) return;
+    m_lightTerrain = on;
+    update();
     emit settingsChanged();
 }
 

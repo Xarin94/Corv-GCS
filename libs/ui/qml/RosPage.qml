@@ -37,8 +37,8 @@ Flickable {
 
     Flow {
         id: flow
-        x: 24; y: 24
-        width: page.width - 48
+        x: Theme.pageGap; y: Theme.pageGap
+        width: page.width - 2 * Theme.pageGap
         spacing: 21
 
         SetupPanel {
@@ -124,13 +124,13 @@ Flickable {
                     textFormat: Text.StyledText
                     wrapMode: Text.Wrap
                     color: Theme.textMutedBright
-                    font.family: Theme.fontData; font.pixelSize: 11
+                    font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                     lineHeight: 1.5
                 }
             }
             CfgNote {
                 opacity: 0.6
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
                 text: qsTr("sensor_msgs PointCloud2, LaserScan and Range, ROS 1 or ROS 2, through rosbridge_server with rosapi (ros2 launch rosbridge_server rosbridge_websocket_launch.xml). Points are not kept: each message moves the mean height of the cells it falls in.")
             }
         }
@@ -248,7 +248,7 @@ Flickable {
             }
             CfgNote {
                 opacity: 0.6
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
                 text: qsTr("Mount angles are ZYX Euler of the sensor frame (REP-103: x forward, y left, z up; Range and LaserScan measure along x) relative to the vehicle body (FRD). The surface is kept in tiles of 30×30 cells, made where data arrive; the mesh is as fine as MIN CELL where cells have MIN SAMPLES, coarser where they do not. The pose is projected to the time of the points with the gyro rates and the velocity.")
             }
         }

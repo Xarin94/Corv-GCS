@@ -48,7 +48,7 @@ Rectangle {
                 text: Theme.tr(tab.label)
                 color: tab.open || mouse.containsMouse ? Theme.textMain : Theme.textMuted
                 font.family: Theme.fontUi
-                font.pixelSize: 10
+                font.pixelSize: Theme.px(10)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 1.5
             }

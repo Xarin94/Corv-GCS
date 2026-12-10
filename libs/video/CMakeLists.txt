@@ -29,7 +29,7 @@ if(FFMPEG_ROOT)
 elseif(APPLE AND CMAKE_OSX_ARCHITECTURES MATCHES ";")
     # A universal build needs libraries with every architecture; Homebrew's have one
     message(STATUS "Universal build: FFmpeg only from FFMPEG_ROOT")
-elseif(CORV_SYSTEM_FFMPEG AND NOT WIN32)
+elseif(CORV_SYSTEM_FFMPEG AND NOT WIN32 AND NOT ANDROID)   # cross-compiling: the host's would be found
     find_package(PkgConfig QUIET)
     if(PkgConfig_FOUND)
         pkg_check_modules(AVCODEC QUIET IMPORTED_TARGET libavcodec>=58 libavutil>=56)

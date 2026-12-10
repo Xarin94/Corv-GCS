@@ -4,7 +4,7 @@ import QtQuick
 Text {
     color: Theme.textMain
     font.family: Theme.fontData
-    font.pixelSize: 11
+    font.pixelSize: Theme.px(11)
     elide: Text.ElideRight
     horizontalAlignment: Text.AlignRight
 }

@@ -105,6 +105,9 @@ class SceneItem : public QQuickRhiItem, private TouchGesture::Client
     Q_PROPERTY(double brightness READ brightness WRITE setBrightness NOTIFY settingsChanged)
     /// RESOLUTION of the scene: native | balanced | eco.
     Q_PROPERTY(QString quality READ quality WRITE setQuality NOTIFY settingsChanged)
+    /// TERRAIN DETAIL LIGHT: a vertex per elevation sample at most (~30 m), a coarser
+    /// screen-space error, no outlines, satellite images of 1024 px at most (TerrainFrame::light).
+    Q_PROPERTY(bool lightTerrain READ lightTerrain WRITE setLightTerrain NOTIFY settingsChanged)
     /// FPV camera: 0 none, 1 the camera image alone, 2 the 3D view blended over it (AR).
     Q_PROPERTY(int videoMode READ videoMode WRITE setVideoMode NOTIFY settingsChanged)
     Q_PROPERTY(double pixelRatio READ pixelRatio NOTIFY statsChanged)
@@ -180,6 +183,8 @@ public:
     void setBrightness(double v) { m_brightness = std::clamp(v, 0.3, 1.6); emit settingsChanged(); update(); }
     QString quality() const { return m_quality; }
     void setQuality(const QString &q);
+    bool lightTerrain() const { return m_lightTerrain; }
+    void setLightTerrain(bool on);
     int videoMode() const { return m_videoMode; }
     void setVideoMode(int mode);
     double pixelRatio() const { return m_pixelRatio; }
@@ -271,6 +276,7 @@ private:
     double m_tau = PoseSmoother::tauFor(PoseSmoother::kDefaultSmoothing);
     double m_brightness = 0.85;
     QString m_quality = QStringLiteral("balanced");
+    bool m_lightTerrain = false;
     double m_pixelRatio = 1;   // of the render target
     int m_videoMode = 0;
     double m_agl = 0;

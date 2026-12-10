@@ -107,7 +107,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     text: Theme.tr(cs.takeoff ? "TAKEOFF" : cs.restart ? "RESTART MISSION" : "LAND")
                     color: Theme.textMain
-                    font.family: Theme.fontDisplay; font.pixelSize: 14; font.weight: Font.Bold; font.letterSpacing: 1.8
+                    font.family: Theme.fontDisplay; font.pixelSize: Theme.px(14); font.weight: Font.Bold; font.letterSpacing: 1.8
                 }
             }
             Text {
@@ -116,7 +116,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "✕"
                 color: xHover.hovered ? Theme.statusRed : Theme.textMuted
-                font.pixelSize: 14
+                font.pixelSize: Theme.px(14)
                 HoverHandler { id: xHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: cs.cancel() }
                 HoverTip { text: "Cancel (Esc)" }
@@ -128,7 +128,7 @@ Rectangle {
             wrapMode: Text.Wrap
             text: Theme.tr(cs.text)
             color: Theme.textMutedBright
-            font.family: Theme.fontUi; font.pixelSize: 12
+            font.family: Theme.fontUi; font.pixelSize: Theme.px(12)
         }
 
         Row {
@@ -138,7 +138,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("HEIGHT")
                 color: Theme.textMuted
-                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.0
+                font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.0
             }
             TextField {
                 id: heightField
@@ -151,7 +151,7 @@ Rectangle {
                 horizontalAlignment: TextInput.AlignHCenter
                 verticalAlignment: TextInput.AlignVCenter
                 color: Theme.textMain
-                font.family: Theme.fontData; font.pixelSize: 13
+                font.family: Theme.fontData; font.pixelSize: Theme.px(13)
                 validator: DoubleValidator { bottom: 0.1; top: 1000; decimals: 1 }
                 onTextEdited: { cs.error = ""; idle.restart() }
                 background: Rectangle {
@@ -165,7 +165,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("m above ground")
                 color: Theme.textDim
-                font.family: Theme.fontUi; font.pixelSize: 11
+                font.family: Theme.fontUi; font.pixelSize: Theme.px(11)
             }
         }
 
@@ -177,7 +177,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("FROM ITEM")
                 color: Theme.textMuted
-                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.0
+                font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.0
             }
             CmdButton {
                 objectName: "restartPrev"
@@ -199,7 +199,7 @@ Rectangle {
                 horizontalAlignment: TextInput.AlignHCenter
                 verticalAlignment: TextInput.AlignVCenter
                 color: Theme.textMain
-                font.family: Theme.fontData; font.pixelSize: 13
+                font.family: Theme.fontData; font.pixelSize: Theme.px(13)
                 validator: IntValidator { bottom: 1; top: cs.total > 0 ? cs.total : 65535 }
                 onTextEdited: {
                     const n = parseInt(text, 10)
@@ -228,7 +228,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("of %1").arg(cs.total)
                 color: Theme.textDim
-                font.family: Theme.fontUi; font.pixelSize: 11
+                font.family: Theme.fontUi; font.pixelSize: Theme.px(11)
             }
             Item { width: 4; height: 1 }
             CmdButton {
@@ -256,14 +256,14 @@ Rectangle {
             text: (cs.seqLabel.length > 0 ? cs.seqLabel : qsTr("Item %1 of the mission on the vehicle").arg(cs.seq))
                   + (cs.seq === cs.current ? "  ·  " + qsTr("being flown now") : "")
             color: Theme.textMain
-            font.family: Theme.fontData; font.pixelSize: 12
+            font.family: Theme.fontData; font.pixelSize: Theme.px(12)
         }
 
         Text {
             visible: cs.error.length > 0
             text: cs.error
             color: Theme.statusRed
-            font.family: Theme.fontUi; font.pixelSize: 11
+            font.family: Theme.fontUi; font.pixelSize: Theme.px(11)
         }
 
         // The track: drag the knob all the way right to send the command
@@ -292,7 +292,7 @@ Rectangle {
                 opacity: 1 - track.progress * 1.4
                 text: Theme.tr(cs.takeoff ? "SLIDE TO TAKE OFF" : cs.restart ? "SLIDE TO RESTART" : "SLIDE TO LAND") + "   ›››"
                 color: Theme.textMutedBright
-                font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1.6
+                font.family: Theme.fontUi; font.pixelSize: Theme.px(12); font.weight: Font.Bold; font.letterSpacing: 1.6
             }
 
             Rectangle {
@@ -308,7 +308,7 @@ Rectangle {
                     anchors.centerIn: parent
                     text: "›"
                     color: Theme.inkOnAccent
-                    font.family: Theme.fontDisplay; font.pixelSize: 24; font.weight: Font.Bold
+                    font.family: Theme.fontDisplay; font.pixelSize: Theme.px(24); font.weight: Font.Bold
                 }
                 HoverHandler { cursorShape: knobDrag.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
                 // Mouse, touch and pen alike; let go short of the end and it springs back

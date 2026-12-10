@@ -60,10 +60,14 @@ Item {
         }
     }
 
+    // The profile at the bottom: 174 px; on a short screen folded to its title, opened by a tap
+    property bool profileOpen: !Theme.compact
+    readonly property real profileH: !Theme.compact ? 174 : profileOpen ? 128 : 24
+
     Item {
         id: layout
         width: parent.width
-        height: parent.height - 174
+        height: parent.height - page.profileH
 
         // ── Left Mission Dock ──
         Rectangle {
@@ -130,7 +134,7 @@ Item {
                             placeholderTextColor: Theme.textDim
                             color: Theme.textMain
                             font.family: Theme.fontDisplay
-                            font.pixelSize: 14
+                            font.pixelSize: Theme.px(14)
                             font.weight: Font.Bold
                             selectByMouse: true
                             background: Rectangle {
@@ -179,7 +183,7 @@ Item {
                                     color: Theme.textMain
                                     font.family: Theme.fontDisplay
                                     font.weight: Font.Bold
-                                    font.pixelSize: 13
+                                    font.pixelSize: Theme.px(13)
                                     font.features: { "tnum": 1 }
                                 }
                                 Text {
@@ -188,7 +192,7 @@ Item {
                                     text: Theme.tr(parent.modelData)
                                     color: Theme.textDim
                                     font.family: Theme.fontUi
-                                    font.pixelSize: 8
+                                    font.pixelSize: Theme.px(8)
                                     font.weight: Font.Bold
                                     font.letterSpacing: 0.8
                                 }
@@ -223,7 +227,7 @@ Item {
                                     text: Theme.tr(parent.modelData.text)
                                     color: parent.tone
                                     font.family: Theme.fontData
-                                    font.pixelSize: 10
+                                    font.pixelSize: Theme.px(10)
                                 }
                             }
                         }
@@ -257,7 +261,7 @@ Item {
                                     text: (parent.modelData.where ? "<font face=\"IBM Plex Mono\" color=\"#F3F5F8\"><b>" + parent.modelData.where + "</b></font> " : "") + Theme.tr(parent.modelData.text)
                                     color: parent.err ? "#FCA5A5" : parent.wrn ? "#FDE68A" : Theme.textMutedBright
                                     font.family: Theme.fontUi
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.px(11)
                                     font.weight: Font.Medium
                                 }
                                 MouseArea {
@@ -273,7 +277,7 @@ Item {
                     Row {
                         spacing: 7
                         GcsButton {
-                            width: 148; height: 29; fontSize: 10.5; spacing: 0.8
+                            width: 148; height: 29; fontSize: Theme.px(10.5); spacing: 0.8
                             primary: true
                             blocked: Plan.uploadBlocked
                             text: Plan.uploadText
@@ -281,7 +285,7 @@ Item {
                             onClicked: Plan.upload()
                         }
                         GcsButton {
-                            width: 148; height: 29; fontSize: 10.5; spacing: 0.8
+                            width: 148; height: 29; fontSize: Theme.px(10.5); spacing: 0.8
                             text: Plan.readText
                             tip: "Read the mission stored on the autopilot"
                             onClicked: Plan.read()
@@ -290,8 +294,8 @@ Item {
                     Item { width: 1; height: 6 }
                     Row {
                         spacing: 7
-                        GcsButton { width: 148; height: 29; fontSize: 10.5; spacing: 0.8; text: Plan.saveText; tip: "Save to the local mission library"; onClicked: Plan.save() }
-                        GcsButton { width: 148; height: 29; fontSize: 10.5; spacing: 0.8; text: "LIBRARY"; tip: "Open the local mission library"; onClicked: Plan.openLibrary() }
+                        GcsButton { width: 148; height: 29; fontSize: Theme.px(10.5); spacing: 0.8; text: Plan.saveText; tip: "Save to the local mission library"; onClicked: Plan.save() }
+                        GcsButton { width: 148; height: 29; fontSize: Theme.px(10.5); spacing: 0.8; text: "LIBRARY"; tip: "Open the local mission library"; onClicked: Plan.openLibrary() }
                     }
                 }
             }
@@ -306,8 +310,8 @@ Item {
                     x: 14
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 6
-                    Text { text: qsTr("SEGMENTS"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1.6 }
-                    Text { text: Plan.segmentCount ? String(Plan.segmentCount) : ""; color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 11; font.weight: Font.DemiBold }
+                    Text { text: qsTr("SEGMENTS"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Bold; font.letterSpacing: 1.6 }
+                    Text { text: Plan.segmentCount ? String(Plan.segmentCount) : ""; color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: Theme.px(11); font.weight: Font.DemiBold }
                 }
                 Row {
                     anchors.right: parent.right
@@ -326,7 +330,7 @@ Item {
                 y: listHead.y + listHead.height + 16
                 width: 331 - 36
                 spacing: 8
-                Text { text: qsTr("No segments yet"); color: Theme.textMain; font.family: Theme.fontDisplay; font.pixelSize: 14; font.weight: Font.Bold }
+                Text { text: qsTr("No segments yet"); color: Theme.textMain; font.family: Theme.fontDisplay; font.pixelSize: Theme.px(14); font.weight: Font.Bold }
                 Text {
                     width: parent.width
                     wrapMode: Text.Wrap
@@ -335,7 +339,7 @@ Item {
                     text: qsTr("Pick a tool on the map: a <b>waypoint</b>, a <b>circle</b>, a <b>perimeter</b> to fly around, an <b>area</b> to scan, a <b>corridor</b> to map, a <b>POI</b> for the camera, a <b>landing</b>.")
                     color: Theme.textMuted
                     font.family: Theme.fontUi
-                    font.pixelSize: 12
+                    font.pixelSize: Theme.px(12)
                 }
                 Text {
                     topPadding: 2
@@ -346,7 +350,7 @@ Item {
                     text: qsTr("The route is calculated as you draw. Open <b>⚙ Route settings</b> for altitude mode, speed, take-off and what happens at the end.")
                     color: Theme.textDim
                     font.family: Theme.fontUi
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.px(11)
                 }
             }
 
@@ -404,7 +408,7 @@ Item {
                             color: Qt.rgba(Qt.color(seg.segColor).r, Qt.color(seg.segColor).g, Qt.color(seg.segColor).b, 0.18)
                             border.color: Qt.rgba(Qt.color(seg.segColor).r, Qt.color(seg.segColor).g, Qt.color(seg.segColor).b, 0.55)
                             border.width: 1
-                            Text { id: idxText; anchors.centerIn: parent; text: seg.segIndex + 1; color: seg.segColor; font.family: Theme.fontData; font.pixelSize: 11; font.weight: Font.Bold }
+                            Text { id: idxText; anchors.centerIn: parent; text: seg.segIndex + 1; color: seg.segColor; font.family: Theme.fontData; font.pixelSize: Theme.px(11); font.weight: Font.Bold }
                         }
                         SvgIcon {
                             id: segIcon
@@ -419,8 +423,8 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             width: delBtn.x - x - 6 - (badge.visible ? 20 : 0)
                             spacing: 1
-                            Text { width: parent.width; elide: Text.ElideRight; text: Theme.tr(seg.segLabel); color: Theme.textMain; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold }
-                            Text { width: parent.width; elide: Text.ElideRight; text: Theme.tr(seg.summary); color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 10 }
+                            Text { width: parent.width; elide: Text.ElideRight; text: Theme.tr(seg.segLabel); color: Theme.textMain; font.family: Theme.fontUi; font.pixelSize: Theme.px(12); font.weight: Font.DemiBold }
+                            Text { width: parent.width; elide: Text.ElideRight; text: Theme.tr(seg.summary); color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: Theme.px(10) }
                         }
                         SvgIcon {
                             id: badge
@@ -508,7 +512,7 @@ Item {
                                             wrapMode: Text.Wrap
                                             text: Theme.tr(parent.modelData.text)
                                             color: parent.err ? "#FCA5A5" : "#FDE68A"
-                                            font.family: Theme.fontUi; font.pixelSize: 11
+                                            font.family: Theme.fontUi; font.pixelSize: Theme.px(11)
                                         }
                                     }
                                 }
@@ -554,7 +558,7 @@ Item {
                                                 text: Theme.tr(page.boldify(modelData))
                                                 color: Theme.textDim
                                                 font.family: Theme.fontData
-                                                font.pixelSize: 10
+                                                font.pixelSize: Theme.px(10)
                                                 bottomPadding: 3
                                             }
                                         }
@@ -575,14 +579,14 @@ Item {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: qsTr("ACTIONS")
                                         color: Theme.textMuted
-                                        font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4
+                                        font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.4
                                     }
                                     CfgSelect {
                                         anchors.right: parent.right
                                         anchors.verticalCenter: parent.verticalCenter
                                         width: 124
                                         height: 21
-                                        fontSize: 10
+                                        fontSize: Theme.px(10)
                                         options: Plan.addActionOptions
                                         value: ""
                                         onPicked: (v) => { if (v.length) Plan.addAction(seg.segId, v); currentIndex = 0 }
@@ -616,7 +620,7 @@ Item {
                                                         anchors.verticalCenter: parent.verticalCenter
                                                         text: Theme.tr(act.modelData.label)
                                                         color: Theme.textMutedBright
-                                                        font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold
+                                                        font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.DemiBold
                                                     }
                                                     Text {
                                                         anchors.right: actDel.left
@@ -624,7 +628,7 @@ Item {
                                                         anchors.verticalCenter: parent.verticalCenter
                                                         text: Theme.tr(act.modelData.summary)
                                                         color: Theme.textDim
-                                                        font.family: Theme.fontData; font.pixelSize: 10
+                                                        font.family: Theme.fontData; font.pixelSize: Theme.px(10)
                                                         font.italic: act.modelData.unsupported
                                                     }
                                                     FpIconButton {
@@ -668,7 +672,7 @@ Item {
                                 text: seg.open ? Plan.inspectorCoords : ""
                                 color: Theme.textDim
                                 font.family: Theme.fontData
-                                font.pixelSize: 9
+                                font.pixelSize: Theme.px(9)
                             }
                         }
                     }
@@ -703,15 +707,15 @@ Item {
                     width: parent.width - 24
                     topPadding: 10
                     bottomPadding: 12
-                    Text { text: qsTr("TAKE-OFF POINT"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4 }
-                    Text { topPadding: 4; bottomPadding: 4; width: parent.width; wrapMode: Text.Wrap; text: Theme.tr(Plan.homeDesc); color: Theme.textMutedBright; font.family: Theme.fontData; font.pixelSize: 10 }
+                    Text { text: qsTr("TAKE-OFF POINT"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.4 }
+                    Text { topPadding: 4; bottomPadding: 4; width: parent.width; wrapMode: Text.Wrap; text: Theme.tr(Plan.homeDesc); color: Theme.textMutedBright; font.family: Theme.fontData; font.pixelSize: Theme.px(10) }
                     Row {
                         topPadding: 6
                         spacing: 6
-                        GcsButton { width: (parent.parent.width - 6) / 2; height: 28; fontSize: 10.5; spacing: 0.8; text: "VEHICLE"; tip: "Use the vehicle's current position"; onClicked: Plan.setHomeVehicle() }
-                        GcsButton { width: (parent.parent.width - 6) / 2; height: 28; fontSize: 10.5; spacing: 0.8; text: "AUTO"; tip: "Follow the vehicle's home position"; onClicked: Plan.resetHome() }
+                        GcsButton { width: (parent.parent.width - 6) / 2; height: 28; fontSize: Theme.px(10.5); spacing: 0.8; text: "VEHICLE"; tip: "Use the vehicle's current position"; onClicked: Plan.setHomeVehicle() }
+                        GcsButton { width: (parent.parent.width - 6) / 2; height: 28; fontSize: Theme.px(10.5); spacing: 0.8; text: "AUTO"; tip: "Follow the vehicle's home position"; onClicked: Plan.resetHome() }
                     }
-                    Text { topPadding: 6; width: parent.width; wrapMode: Text.Wrap; text: qsTr("Drag the H marker on the map to move it"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10 }
+                    Text { topPadding: 6; width: parent.width; wrapMode: Text.Wrap; text: qsTr("Drag the H marker on the map to move it"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10) }
                 }
             }
 
@@ -735,7 +739,7 @@ Item {
                             onEdited: (key, value) => Plan.setField("camera", "", -1, key, value)
                         }
                     }
-                    Text { topPadding: 8; text: qsTr("GIMBAL"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4 }
+                    Text { topPadding: 8; text: qsTr("GIMBAL"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.4 }
                     Repeater {
                         model: page.popover === "camera" ? Plan.gimbalForm : []
                         delegate: FpField {
@@ -761,7 +765,7 @@ Item {
                         spacing: 10
                         Repeater {
                             model: Plan.cameraDerived
-                            delegate: Text { required property string modelData; textFormat: Text.StyledText; text: Theme.tr(page.boldify(modelData)); color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 10; bottomPadding: 3 }
+                            delegate: Text { required property string modelData; textFormat: Text.StyledText; text: Theme.tr(page.boldify(modelData)); color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: Theme.px(10); bottomPadding: 3 }
                         }
                     }
                 }
@@ -777,7 +781,7 @@ Item {
                     text: qsTr("A red dot on the route marks every photo (trigger-by-distance along survey lanes, single shots). Hover a dot to see the ground footprint at the planned height, heading and camera pitch. While a POI is active, hover a waypoint to see the wedge the camera is looking through.")
                     color: Theme.textDim
                     font.family: Theme.fontUi
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.px(10)
                 }
             }
 
@@ -790,15 +794,15 @@ Item {
                     width: parent.width - 24
                     topPadding: 10
                     bottomPadding: 10
-                    Text { text: qsTr("OPERATOR POSITION"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4 }
-                    Text { topPadding: 4; bottomPadding: 4; width: parent.width; wrapMode: Text.Wrap; text: Theme.tr(Plan.operatorDesc); color: Theme.textMutedBright; font.family: Theme.fontData; font.pixelSize: 10 }
+                    Text { text: qsTr("OPERATOR POSITION"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.4 }
+                    Text { topPadding: 4; bottomPadding: 4; width: parent.width; wrapMode: Text.Wrap; text: Theme.tr(Plan.operatorDesc); color: Theme.textMutedBright; font.family: Theme.fontData; font.pixelSize: Theme.px(10) }
                     Row {
                         topPadding: 6
                         spacing: 6
-                        GcsButton { width: (parent.parent.width - 6) / 2; height: 28; fontSize: 10.5; spacing: 0.8; text: "PLACE ON MAP"; tip: "Click on the map to place the ground antenna (O)"; onClicked: { page.popover = ""; Plan.placeOperator() } }
-                        GcsButton { width: (parent.parent.width - 6) / 2; height: 28; fontSize: 10.5; spacing: 0.8; text: "TAKE-OFF"; enabled: Plan.operatorPlaced; tip: "Put the operator back at the take-off point"; onClicked: Plan.resetOperator() }
+                        GcsButton { width: (parent.parent.width - 6) / 2; height: 28; fontSize: Theme.px(10.5); spacing: 0.8; text: "PLACE ON MAP"; tip: "Click on the map to place the ground antenna (O)"; onClicked: { page.popover = ""; Plan.placeOperator() } }
+                        GcsButton { width: (parent.parent.width - 6) / 2; height: 28; fontSize: Theme.px(10.5); spacing: 0.8; text: "TAKE-OFF"; enabled: Plan.operatorPlaced; tip: "Put the operator back at the take-off point"; onClicked: Plan.resetOperator() }
                     }
-                    Text { topPadding: 6; width: parent.width; wrapMode: Text.Wrap; text: qsTr("Drag the antenna marker on the map to move it"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10 }
+                    Text { topPadding: 6; width: parent.width; wrapMode: Text.Wrap; text: qsTr("Drag the antenna marker on the map to move it"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10) }
                     Item { width: 1; height: 8 }
                     FpField {
                         width: parent.width
@@ -839,7 +843,7 @@ Item {
                         spacing: 10
                         Repeater {
                             model: Plan.radioDerived
-                            delegate: Text { required property string modelData; textFormat: Text.StyledText; text: Theme.tr(page.boldify(modelData)); color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 10; bottomPadding: 3 }
+                            delegate: Text { required property string modelData; textFormat: Text.StyledText; text: Theme.tr(page.boldify(modelData)); color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: Theme.px(10); bottomPadding: 3 }
                         }
                     }
                 }
@@ -861,7 +865,7 @@ Item {
                                 required property var modelData
                                 spacing: 5
                                 Rectangle { width: 12; height: 8; radius: 2; anchors.verticalCenter: parent.verticalCenter; color: parent.modelData[1] }
-                                Text { text: Theme.tr(parent.modelData[0]); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 10 }
+                                Text { text: Theme.tr(parent.modelData[0]); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(10) }
                             }
                         }
                     }
@@ -873,7 +877,7 @@ Item {
                         text: qsTr("Line of sight and first Fresnel zone are checked against the elevation model between the ground antenna and the aircraft. Green: clear zone and margin above the safety budget. Orange: the terrain intrudes into the Fresnel zone or blocks the line of sight (diffraction path). Red: link possible but below the safety budget. The map overlay is computed at the route default altitude; the route band and the profile use the planned altitude of every point. Preset figures are typical datasheet values — verify them against your radio and air rate.")
                         color: Theme.textDim
                         font.family: Theme.fontUi
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.px(10)
                     }
                 }
             }
@@ -913,7 +917,7 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: parent.parent.modelData[1] || ""
                                     color: parent.parent.modelData[2] ? Theme.statusRed : Theme.textMain
-                                    font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium
+                                    font.family: Theme.fontUi; font.pixelSize: Theme.px(12); font.weight: Font.Medium
                                 }
                                 HoverHandler { id: mh; cursorShape: Qt.PointingHandCursor }
                                 TapHandler {
@@ -1020,7 +1024,7 @@ Item {
                     anchors.centerIn: parent
                     text: Theme.tr(Plan.hint)
                     color: Theme.textMain
-                    font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium
+                    font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Medium
                 }
             }
 
@@ -1057,7 +1061,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: Theme.tr(lb.modelData[0])
                                 color: lb.active ? Theme.textMain : lh.hovered ? Theme.textMutedBright : Theme.textMuted
-                                font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 0.9
+                                font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Bold; font.letterSpacing: 0.9
                             }
                             SequentialAnimation on opacity {
                                 running: lb.index === 3 && Plan.linkBusy
@@ -1114,7 +1118,7 @@ Item {
                                 text: zb.modelData
                                 color: Theme.textMain
                                 font.family: Theme.fontUi
-                                font.pixelSize: 17
+                                font.pixelSize: Theme.px(17)
                                 font.weight: Font.DemiBold
                             }
                             HoverHandler { id: zh; cursorShape: Qt.PointingHandCursor }
@@ -1164,7 +1168,7 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: Theme.tr(parent.modelData[1])
                                 color: parent.modelData[2] ? Theme.statusRed : Theme.textMain
-                                font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium
+                                font.family: Theme.fontUi; font.pixelSize: Theme.px(12); font.weight: Font.Medium
                             }
                             HoverHandler { id: ch; cursorShape: Qt.PointingHandCursor }
                             TapHandler {
@@ -1186,14 +1190,42 @@ Item {
         id: profileBox
         y: layout.height
         width: parent.width
-        height: 174
+        height: page.profileH
         color: "#090C11"   // Dark instrument plot bezel for elevation/Fresnel profile
         Rectangle { width: parent.width; height: 1; color: Theme.borderAccent }
-        ProfileItem {
-            id: profile
+        // Short screen: a title strip that folds the profile away
+        Item {
+            id: profileBar
+            visible: Theme.compact
             y: 1
             width: parent.width
-            height: parent.height - 1
+            height: visible ? 23 : 0
+            Row {
+                x: 12
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+                SvgIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 9; height: 9
+                    parts: [{ d: "M5 9l7 7 7-7", stroke: 2.3, cap: "round" }]
+                    rotation: page.profileOpen ? 0 : 180
+                    color: Theme.textMuted
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("ELEVATION PROFILE")
+                    color: Theme.textMuted
+                    font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.2
+                }
+            }
+            TapHandler { onTapped: page.profileOpen = !page.profileOpen }
+        }
+        ProfileItem {
+            id: profile
+            visible: height > 8
+            y: 1 + profileBar.height
+            width: parent.width
+            height: parent.height - 1 - profileBar.height
         }
         Rectangle {
             visible: profile.tipVisible
@@ -1212,7 +1244,7 @@ Item {
                 text: Theme.tr(profile.tipText.replace(/<b>/g, "<font color=\"#F3F5F8\">").replace(/<\/b>/g, "</font>"))
                 color: Theme.textMutedBright
                 font.family: Theme.fontData
-                font.pixelSize: 10
+                font.pixelSize: Theme.px(10)
                 lineHeight: 1.45
             }
         }

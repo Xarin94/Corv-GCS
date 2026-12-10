@@ -28,7 +28,7 @@ Flickable {
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
         color: Theme.textMain
-        font.family: Theme.fontData; font.pixelSize: 11
+        font.family: Theme.fontData; font.pixelSize: Theme.px(11)
     }
 
     Column {
@@ -92,7 +92,7 @@ Flickable {
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 5
                                 Swatch { color: bar.modelData.color }
-                                Text { text: Theme.tr(bar.modelData.name); color: Theme.textMain; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1 }
+                                Text { text: Theme.tr(bar.modelData.name); color: Theme.textMain; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1 }
                             }
                             Rectangle {
                                 x: 64
@@ -119,7 +119,7 @@ Flickable {
                                 horizontalAlignment: Text.AlignRight
                                 text: Theme.tr(bar.modelData.text)
                                 color: Theme.textMuted
-                                font.family: Theme.fontData; font.pixelSize: 10
+                                font.family: Theme.fontData; font.pixelSize: Theme.px(10)
                             }
                         }
                     }
@@ -156,7 +156,7 @@ Flickable {
                                 spacing: 5
                                 height: 14
                                 Swatch { color: parent.modelData[0]; square: parent.modelData[2] }
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: Theme.tr(parent.modelData[1]); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10 }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: Theme.tr(parent.modelData[1]); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10) }
                             }
                         }
                     }
@@ -179,7 +179,7 @@ Flickable {
                             text: Theme.tr(Calibration.magStats)
                             elide: Text.ElideRight
                             color: Theme.textDim
-                            font.family: Theme.fontData; font.pixelSize: 10
+                            font.family: Theme.fontData; font.pixelSize: Theme.px(10)
                         }
                         CalButton { id: clearBtn; height: 25; text: "CLEAR"; onClicked: Calibration.magClear() }
                         CalButton { id: resetBtn; height: 25; text: "RESET VIEW"; onClicked: view.resetView() }
@@ -265,7 +265,7 @@ Flickable {
                 width: parent.width
                 text: Theme.tr(Calibration.compassNote)
                 color: Theme.textMuted
-                font.family: Theme.fontData; font.pixelSize: 11
+                font.family: Theme.fontData; font.pixelSize: Theme.px(11)
             }
             CalButton {
                 width: parent.width

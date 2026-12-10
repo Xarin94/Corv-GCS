@@ -51,21 +51,21 @@ Popup {
             spacing: 5
             Row {
                 spacing: 10
-                Text { id: nameText; text: pop.name; color: Theme.accentBlue; font.family: Theme.fontData; font.pixelSize: 14; font.weight: Font.Bold }
-                Text { text: qsTr("BITMASK"); anchors.baseline: nameText.baseline; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.5 }
+                Text { id: nameText; text: pop.name; color: Theme.accentBlue; font.family: Theme.fontData; font.pixelSize: Theme.px(14); font.weight: Font.Bold }
+                Text { text: qsTr("BITMASK"); anchors.baseline: nameText.baseline; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.5 }
             }
             Text {
                 width: parent.width
                 text: pop.info.title || ""
                 visible: text.length > 0
-                color: Theme.textMain; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold
+                color: Theme.textMain; font.family: Theme.fontUi; font.pixelSize: Theme.px(13); font.weight: Font.DemiBold
                 wrapMode: Text.Wrap
             }
             Text {
                 width: parent.width
                 text: pop.info.description || ""
                 visible: text.length > 0
-                color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 12
+                color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(12)
                 wrapMode: Text.Wrap
                 maximumLineCount: 4
                 elide: Text.ElideRight
@@ -106,7 +106,7 @@ Popup {
                             anchors.verticalCenter: parent.verticalCenter
                             text: parent.modelData.bit
                             horizontalAlignment: Text.AlignRight
-                            color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 10
+                            color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: Theme.px(10)
                         }
                         CfgCheck {
                             id: chk
@@ -138,17 +138,17 @@ Popup {
                 Row {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 8
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("VALUE"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4 }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("VALUE"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.4 }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: pop.value + "   0x" + pop.value.toString(16).toUpperCase()
-                        color: Theme.accentBlue; font.family: Theme.fontData; font.pixelSize: 13
+                        color: Theme.accentBlue; font.family: Theme.fontData; font.pixelSize: Theme.px(13)
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: pop.info.value !== undefined && pop.info.value !== "" && Number(pop.info.value) !== pop.value
                         text: qsTr("vehicle ") + pop.info.value
-                        color: Theme.accentOrange; font.family: Theme.fontData; font.pixelSize: 11
+                        color: Theme.accentOrange; font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                     }
                 }
                 Row {

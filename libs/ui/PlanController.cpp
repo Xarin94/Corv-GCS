@@ -2,6 +2,7 @@
 
 #include "core/DataRoot.h"
 #include "core/DebugLog.h"
+#include "core/FileUrl.h"
 #include "core/Settings.h"
 #include "gpu/SceneItem.h"
 #include "link/LinkManager.h"
@@ -1431,7 +1432,7 @@ QString PlanController::exportName() const
 
 void PlanController::exportFile(const QUrl &url)
 {
-    QFile f(url.toLocalFile());
+    QFile f(filePathOf(url));
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         emit toast(u"Export failed: %1"_s.arg(f.errorString()));
         return;
@@ -1442,13 +1443,13 @@ void PlanController::exportFile(const QUrl &url)
 
 void PlanController::importFile(const QUrl &url)
 {
-    QFile f(url.toLocalFile());
+    QFile f(filePathOf(url));
     if (!f.open(QIODevice::ReadOnly)) {
         emit toast(u"Import failed: %1"_s.arg(f.errorString()));
         return;
     }
     const QString text = QString::fromUtf8(f.readAll());
-    const QString base = QFileInfo(f.fileName()).completeBaseName();
+    const QString base = QFileInfo(fileNameOf(url)).completeBaseName();
     QJsonObject route;
     if (text.trimmed().startsWith('{'_L1)) {
         QJsonParseError pe;

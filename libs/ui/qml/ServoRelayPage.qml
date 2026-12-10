@@ -10,8 +10,8 @@ Flickable {
     clip: true
     Flow {
         id: flow
-        x: 24; y: 24
-        width: page.width - 48
+        x: Theme.pageGap; y: Theme.pageGap
+        width: page.width - 2 * Theme.pageGap
         spacing: 21
         SetupPanel {
             title: "SERVO OUTPUT"
@@ -24,7 +24,7 @@ Flickable {
                         required property int index
                         readonly property int v: SetupCfg.servos[index] || 0
                         spacing: 3
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "S" + (parent.index + 1); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "S" + (parent.index + 1); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.DemiBold }
                         Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: 22; height: 100; radius: 2
@@ -38,7 +38,7 @@ Flickable {
                                 opacity: 0.8
                             }
                         }
-                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: Theme.tr(parent.v); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 9 }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: Theme.tr(parent.v); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: Theme.px(9) }
                     }
                 }
             }

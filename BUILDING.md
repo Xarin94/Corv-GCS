@@ -146,6 +146,51 @@ has a package for the system: UPDATE at the top right, the notes, INSTALL. Only
 then is the package downloaded and checked against GitHub's SHA-256.
 `CORV_UPDATE_URL` points the check at another list (tests).
 
+## Build (Android)
+
+Qt 6.12 for Android arm64-v8a next to the desktop Qt of the same version (its moc, qsb and
+androiddeployqt), the Android SDK (platform 36, build-tools), NDK r27 and a JDK 17. aqtinstall 3.3
+does not know the 6.12 repository layout: `tools/ci/install-qt-android.py`, as for Windows.
+
+```sh
+python3 tools/ci/install-qt-android.py 6.12.0 arm64_v8a ~/Qt ~/Qt/6.12.0/gcc_64 qtserialport qtshadertools qtwebsockets qtimageformats
+export QT_ANDROID_DIR=~/Qt/6.12.0/android_arm64_v8a QT_HOST_DIR=~/Qt/6.12.0/gcc_64
+export ANDROID_SDK_ROOT=~/Android/Sdk ANDROID_NDK_ROOT=~/Android/Sdk/ndk/27.0.12077973
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 PATH=~/Qt/Tools/Ninja:$PATH
+tools/build-android.sh --install      # build/android-arm64/corv-gcs-arm64.apk, debug key
+```
+
+Android 9 (API 28) or later, OpenGL ES 3.0. Qt for Android has no TLS of its own: it loads
+`libssl_3.so` / `libcrypto_3.so` from the package, which `tools/build-openssl-android.sh` builds
+from the OpenSSL release (SHA-256 checked); without them no https download works (elevation,
+imagery) and there is no cellular link. Gradle un-gzips `.gz` assets: the bundled cells are
+`assets:/celldb/cells-lte.csv` in the package.
+
+On a phone or tablet (`Theme.mobile`) the 3D view starts light (main.cpp: TERRAIN DETAIL LIGHT, a
+vertex every ~30 m, 15 km of terrain, 5 km of imagery, no zoom 17-20 detail, ECO resolution,
+30 FPS), text at 115 % (SYS CONFIG → TEXT SIZE), one view at a time (the 2D / 3D button of the
+header), the data stacked in a narrow side bar.
+
+The Android side lives in `packaging/android/src/com/corvsystems/gcs`: `UsbSerial.java` (the serial
+ports are the USB devices: CDC-ACM boards, FTDI, CP210x and CH34x radios, through the USB host API;
+`libs/link/AndroidUsbSerial.cpp`; Android asks the operator for each device, and offers CORV GCS when
+one of `res/xml/usb_device_filter.xml` is plugged in), `LinkService.java` (a foreground service with a
+wake lock and a Wi-Fi lock while a link is open: with `android.app.background_running` the link thread
+goes on with the screen off or another application in front; the interface stops), `SecureStore.java`
+(REMEMBER KEY of the cellular link encrypted with an Android Keystore key). Documents from the file
+dialog are `content://` URLs (`core/FileUrl.h`); a log for LOG REPLAY is copied first. Not yet: USB
+serial for RTK / GPS INJECT and TELEMETRY FORWARD (they still open QSerialPort), FPV video (an FFmpeg
+build for Android), joysticks.
+
+Release signing: `tools/build-android.sh --signing FILE --install`, FILE holding `keystore=`, `alias=`
+and `password=` lines of a key kept outside the repository. An APK signed with another key (the debug
+one) does not install over it: uninstall first, which removes the application's data.
+
+Tests on a device: Qt passes no arguments to a release build, so they come from a property only
+adb can set: `adb shell "setprop debug.corv.args '--debug-port 7777 --connect tcp:127.0.0.1:5760'"`,
+then `adb forward tcp:7777 tcp:7777` for the debug server and `adb reverse tcp:5760 tcp:5760` for
+a SITL on the computer. The log goes to logcat: `adb logcat -s corv-gcs`.
+
 ## Data
 
 Same data root and formats as the Electron version (`data/` next to the

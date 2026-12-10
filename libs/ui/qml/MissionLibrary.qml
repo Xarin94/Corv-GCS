@@ -32,7 +32,7 @@ Rectangle {
             anchors.centerIn: parent
             text: Theme.tr(sb.text)
             color: sb.danger && sh.hovered ? Theme.statusRed : Theme.textMain
-            font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.6
+            font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.DemiBold; font.letterSpacing: 0.6
         }
         HoverHandler { id: sh; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: sb.clicked() }
@@ -50,7 +50,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             text: qsTr("MISSION LIBRARY")
             color: Theme.textMain
-            font.family: Theme.fontDisplay; font.pixelSize: 15; font.weight: Font.Bold; font.letterSpacing: 2.5
+            font.family: Theme.fontDisplay; font.pixelSize: Theme.px(15); font.weight: Font.Bold; font.letterSpacing: 2.5
         }
         Rectangle {
             x: parent.width - 28 - width
@@ -59,7 +59,7 @@ Rectangle {
             color: closeHover.hovered ? Theme.bgControlHover : Theme.bgControl
             border.color: closeHover.hovered ? Theme.borderHover : Theme.borderInput
             border.width: 1
-            Text { anchors.centerIn: parent; text: "×"; color: Theme.textMain; font.family: Theme.fontUi; font.pixelSize: 18 }
+            Text { anchors.centerIn: parent; text: "×"; color: Theme.textMain; font.family: Theme.fontUi; font.pixelSize: Theme.px(18) }
             HoverHandler { id: closeHover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: lib.visible = false }
             ToolTip.visible: closeHover.hovered
@@ -87,7 +87,7 @@ Rectangle {
                 elide: Text.ElideMiddle
                 text: Plan.libraryRoot
                 color: Plan.libraryPortable ? Theme.textDim : Theme.accentOrange
-                font.family: Theme.fontData; font.pixelSize: 11
+                font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                 HoverHandler { id: rootHover }
                 ToolTip.visible: rootHover.hovered
                 ToolTip.text: Theme.tr(Plan.libraryPortable ? "Stored inside the installation folder (portable)"
@@ -100,7 +100,7 @@ Rectangle {
             y: toolbar.height + 16
             text: qsTr("SAVED MISSIONS")
             color: Theme.textMuted
-            font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1.5
+            font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Bold; font.letterSpacing: 1.5
         }
         Rectangle {
             id: missionsBox
@@ -118,7 +118,7 @@ Rectangle {
                 horizontalAlignment: Text.AlignHCenter
                 text: qsTr("No saved missions yet.\nBuild a plan and press SAVE.")
                 color: Theme.textDim
-                font.family: Theme.fontUi; font.pixelSize: 12
+                font.family: Theme.fontUi; font.pixelSize: Theme.px(12)
                 lineHeight: 1.5
             }
             ListView {
@@ -143,9 +143,9 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         width: actions.x - 28
                         spacing: 2
-                        Text { width: parent.width; elide: Text.ElideRight; text: row.modelData.name; color: Theme.textMain; font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold }
-                        Text { text: row.modelData.meta; color: Theme.textMuted; font.family: Theme.fontData; font.pixelSize: 11 }
-                        Text { visible: row.modelData.notes.length > 0; text: row.modelData.notes; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 11 }
+                        Text { width: parent.width; elide: Text.ElideRight; text: row.modelData.name; color: Theme.textMain; font.family: Theme.fontUi; font.pixelSize: Theme.px(13); font.weight: Font.DemiBold }
+                        Text { text: row.modelData.meta; color: Theme.textMuted; font.family: Theme.fontData; font.pixelSize: Theme.px(11) }
+                        Text { visible: row.modelData.notes.length > 0; text: row.modelData.notes; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(11) }
                     }
                     Row {
                         id: actions
@@ -166,7 +166,7 @@ Rectangle {
             y: missionsBox.y + missionsBox.height + 16
             text: qsTr("FLIGHT LOGS")
             color: Theme.textMuted
-            font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1.5
+            font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Bold; font.letterSpacing: 1.5
         }
         Rectangle {
             y: logsTitle.y + logsTitle.height + 8
@@ -182,7 +182,7 @@ Rectangle {
                 anchors.centerIn: parent
                 text: qsTr("No flight logs recorded yet.")
                 color: Theme.textDim
-                font.family: Theme.fontUi; font.pixelSize: 12
+                font.family: Theme.fontUi; font.pixelSize: Theme.px(12)
             }
             ListView {
                 anchors.fill: parent
@@ -197,8 +197,8 @@ Rectangle {
                     color: lgHover.hovered ? Theme.bgSurfaceHover : "transparent"
                     HoverHandler { id: lgHover }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.borderSubtle }
-                    Text { x: 14; anchors.verticalCenter: parent.verticalCenter; text: Theme.tr(parent.modelData.name); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 12 }
-                    Text { anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; text: Theme.tr(parent.modelData.meta); color: Theme.textMuted; font.family: Theme.fontData; font.pixelSize: 11 }
+                    Text { x: 14; anchors.verticalCenter: parent.verticalCenter; text: Theme.tr(parent.modelData.name); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: Theme.px(12) }
+                    Text { anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; text: Theme.tr(parent.modelData.meta); color: Theme.textMuted; font.family: Theme.fontData; font.pixelSize: Theme.px(11) }
                 }
             }
         }

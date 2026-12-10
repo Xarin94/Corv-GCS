@@ -30,14 +30,14 @@ Flickable {
             text: Theme.tr(parent.value)
             color: parent.valueColor
             font.family: Theme.fontData
-            font.pixelSize: 11
+            font.pixelSize: Theme.px(11)
         }
     }
 
     Flow {
         id: flow
-        x: 24; y: 24
-        width: page.width - 48
+        x: Theme.pageGap; y: Theme.pageGap
+        width: page.width - 2 * Theme.pageGap
         spacing: 21
 
         SetupPanel {

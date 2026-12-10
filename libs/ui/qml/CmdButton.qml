@@ -19,7 +19,7 @@ Rectangle {
     signal clicked()
 
     implicitWidth: Math.max(minWidth, row.implicitWidth + (prominent ? 24 : 20))
-    implicitHeight: 28
+    implicitHeight: Math.max(Theme.px(28), Theme.touchMin)
     radius: Theme.radiusSm
     opacity: enabled ? 1 : 0.36
 

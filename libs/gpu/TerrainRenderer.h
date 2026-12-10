@@ -60,6 +60,11 @@ struct TerrainFrame {
     bool zonesOn = false;         // UAS geographical zones painted
     QVector4D zoneMap;            // world x, z of the zones window's north-west corner; 1 / width, 1 / height
     DetailFrame detail;           // satellite imagery at zoom 17..20 around the aircraft
+    // SYS CONFIG -> TERRAIN DETAIL LIGHT (the default on Android): at most a vertex per
+    // elevation sample, ~30 m, never the 2x / 4x subdivision near the camera; the
+    // screen-space error twice as large and measured in points, not device pixels
+    bool light = false;
+    float pixelRatio = 1;         // device pixels per point of the target
 };
 
 class TerrainRenderer

@@ -23,7 +23,7 @@ Item {
             x: 2
             color: Theme.textMuted
             font.family: Theme.fontDisplay
-            font.pixelSize: 11
+            font.pixelSize: Theme.px(11)
             font.weight: Font.Bold
             font.letterSpacing: 2.2
         }
@@ -33,7 +33,7 @@ Item {
         wrapMode: Text.Wrap
         color: Theme.textMain
         font.family: Theme.fontData
-        font.pixelSize: 11
+        font.pixelSize: Theme.px(11)
         lineHeight: 1.4
     }
     component Status: Text {
@@ -41,7 +41,7 @@ Item {
         wrapMode: Text.Wrap
         color: Theme.accentBlue
         font.family: Theme.fontUi
-        font.pixelSize: 11
+        font.pixelSize: Theme.px(11)
         lineHeight: 1.4
     }
     component NumField: CfgInput {
@@ -413,6 +413,16 @@ Item {
                         }
                     }
                     SysRow {
+                        label: "TERRAIN DETAIL"
+                        tip: "LIGHT draws a vertex every 30 m at most (the elevation data's own spacing), coarser far away, without the ridge outlines and with smaller satellite images: for phones, tablets and weak GPUs"
+                        CfgSelect {
+                            width: parent.width
+                            options: [{ value: "full", label: Theme.mobile ? "FULL" : "FULL (DEFAULT)" }, { value: "light", label: Theme.mobile ? "LIGHT · 30 M (DEFAULT)" : "LIGHT · 30 M" }]
+                            value: SysConfig.terrainDetail
+                            onPicked: (v) => SysConfig.terrainDetail = v
+                        }
+                    }
+                    SysRow {
                         label: "SATELLITE DETAIL"
                         tip: "Sharpest satellite imagery drawn around the aircraft in the 3D view (resolution at mid latitudes). Each step doubles the detail, and the tiles downloaded when flying low"
                         CfgSelect {
@@ -440,7 +450,9 @@ Item {
                         tip: "How far around the aircraft the 3D terrain is built. The haze follows it: a farther edge, thinner haze. A wider radius loads more elevation data and draws more"
                         CfgSelect {
                             width: parent.width
-                            options: [{ value: "35000", label: "35 KM (DEFAULT)" }, { value: "50000", label: "50 KM" }, { value: "70000", label: "70 KM" }]
+                            options: [{ value: "10000", label: "10 KM" }, { value: "15000", label: Theme.mobile ? "15 KM (DEFAULT)" : "15 KM" },
+                                      { value: "20000", label: "20 KM" }, { value: "35000", label: Theme.mobile ? "35 KM" : "35 KM (DEFAULT)" },
+                                      { value: "50000", label: "50 KM" }, { value: "70000", label: "70 KM" }]
                             value: String(SysConfig.terrainRadius)
                             onPicked: (v) => SysConfig.setTerrainRadius(parseFloat(v))
                         }
@@ -566,7 +578,7 @@ Item {
                                     Text {
                                         text: "✕"
                                         color: "#ff6b6b"
-                                        font.pixelSize: 11
+                                        font.pixelSize: Theme.px(11)
                                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: GeoZones.removeImport(parent.parent.modelData.file) }
                                     }
                                 }
@@ -666,9 +678,9 @@ Item {
                         Row {
                             width: parent.width
                             spacing: 6
-                            Text { width: 12; height: 26; text: "N"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold }
+                            Text { width: 12; height: 26; text: "N"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.DemiBold }
                             CfgInput { id: oN; width: (parent.width - 24 - 18) / 2; numeric: true; text: "47" }
-                            Text { width: 12; height: 26; text: "S"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold }
+                            Text { width: 12; height: 26; text: "S"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.DemiBold }
                             CfgInput { id: oS; width: (parent.width - 24 - 18) / 2; numeric: true; text: "36" }
                         }
                     }
@@ -677,9 +689,9 @@ Item {
                         Row {
                             width: parent.width
                             spacing: 6
-                            Text { width: 12; height: 26; text: "W"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold }
+                            Text { width: 12; height: 26; text: "W"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.DemiBold }
                             CfgInput { id: oW; width: (parent.width - 24 - 18) / 2; numeric: true; text: "6" }
-                            Text { width: 12; height: 26; text: "E"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold }
+                            Text { width: 12; height: 26; text: "E"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.DemiBold }
                             CfgInput { id: oE; width: (parent.width - 24 - 18) / 2; numeric: true; text: "19" }
                         }
                     }
@@ -702,7 +714,7 @@ Item {
                             text: Theme.tr(offline.estimate())
                             color: Theme.textMutedBright
                             font.family: Theme.fontData
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.px(10)
                             lineHeight: 1.4
                         }
                     }
@@ -787,6 +799,17 @@ Item {
                             options: [{ value: "en", label: "English" }, { value: "zh", label: "中文 (Chinese)" }]
                             value: SysConfig.language
                             onPicked: (v) => SysConfig.language = v
+                        }
+                    }
+                    SysRow {
+                        label: "TEXT SIZE"
+                        tip: "Every text of the interface larger or smaller: a phone or tablet held at arm's length, a bright day, gloves"
+                        CfgSelect {
+                            width: parent.width
+                            options: ["0.9", "1", "1.15", "1.3", "1.45"].map(v => ({ value: v,
+                                label: Math.round(parseFloat(v) * 100) + " %" + (v === Theme.defaultTextScale ? " (DEFAULT)" : "") }))
+                            value: String(Theme.textScale)
+                            onPicked: (v) => { SysConfig.setValue("uiTextScale", v); Theme.textScale = Theme.textScaleOf(v) }
                         }
                     }
                     SysRow {

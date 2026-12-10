@@ -19,7 +19,7 @@ Rectangle {
     readonly property real dens: Math.max(0.78, Math.min(1, Theme.winH / 1040))
     readonly property real padH: primary ? 11 : 10
     readonly property real padV: Math.round((primary ? 8 : (compact ? 6 : 7)) * dens)
-    readonly property int valuePx: Math.round(dens * (primary ? Math.max(22, Math.min(30, width * 0.195))
+    readonly property int valuePx: Math.round(Theme.textScale * dens * (primary ? Math.max(22, Math.min(30, width * 0.195))
                                                              : Math.max(17, Math.min(compact ? 21 : 24, width * 0.142))))
     implicitHeight: padV * 2 + lbl.implicitHeight + valRow.height + (primary ? 2 : 0)
 
@@ -48,7 +48,7 @@ Rectangle {
         text: Theme.tr(cell.label).toUpperCase()
         color: Theme.hudTextLbl
         font.family: Theme.fontUi
-        font.pixelSize: cell.primary ? 11 : 10
+        font.pixelSize: Theme.px(cell.primary ? 11 : 10)
         font.weight: Font.Bold
         font.letterSpacing: 0.7
     }
@@ -84,7 +84,7 @@ Rectangle {
                 text: cell.unit
                 color: Theme.textMuted
                 font.family: Theme.fontData
-                font.pixelSize: cell.primary ? 12 : 11
+                font.pixelSize: Theme.px(cell.primary ? 12 : 11)
                 font.weight: Font.Medium
             }
         }

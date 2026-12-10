@@ -25,7 +25,7 @@ Rectangle {
                 text: Theme.tr(bar.title)
                 color: Theme.textMain
                 font.family: Theme.fontDisplay
-                font.pixelSize: 13
+                font.pixelSize: Theme.px(13)
                 font.weight: Font.Bold
                 font.letterSpacing: 1.6
             }
@@ -43,7 +43,7 @@ Rectangle {
                     text: Theme.tr(bar.window)
                     color: Theme.textMuted
                     font.family: Theme.fontData
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.px(10)
                 }
             }
         }

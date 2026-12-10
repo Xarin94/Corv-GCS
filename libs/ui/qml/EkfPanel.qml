@@ -26,7 +26,7 @@ LeftBar {
                   + parent.label
             color: parent.level === "good" ? Theme.textMutedBright : parent.c
             font.family: Theme.fontUi
-            font.pixelSize: 10
+            font.pixelSize: Theme.px(10)
             font.weight: Font.DemiBold
             font.letterSpacing: 0.5
         }
@@ -38,7 +38,7 @@ LeftBar {
         elide: Text.ElideRight
         color: Theme.textMuted
         font.family: Theme.fontUi
-        font.pixelSize: 11
+        font.pixelSize: Theme.px(11)
         font.weight: Font.Medium
         font.letterSpacing: 0.9
     }
@@ -79,7 +79,7 @@ LeftBar {
                         text: Theme.tr(cardWrap.info.title)
                         color: Theme.textMain
                         font.family: Theme.fontUi
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.px(11)
                         font.weight: Font.Bold
                         font.letterSpacing: 1
                     }
@@ -93,12 +93,12 @@ LeftBar {
                             Text {
                                 text: (parent.tone ? "▲ " : "") + parent.modelData.k
                                 color: parent.tone || Theme.textDim
-                                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.5
+                                font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.DemiBold; font.letterSpacing: 0.5
                             }
                             Text {
                                 text: parent.modelData.v
                                 color: parent.tone || Theme.textMutedBright
-                                font.family: Theme.fontData; font.pixelSize: 10
+                                font.family: Theme.fontData; font.pixelSize: Theme.px(10)
                             }
                         }
                     }
@@ -109,7 +109,7 @@ LeftBar {
                     elide: Text.ElideRight
                     color: Theme.textDim
                     font.family: Theme.fontUi
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.px(10)
                 }
                 EkfChart {
                     card: cardWrap.index
@@ -129,13 +129,13 @@ LeftBar {
                             Text {
                                 text: Theme.tr(parent.modelData.name)
                                 color: Theme.textMuted
-                                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold
+                                font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.DemiBold
                             }
                             Text {
                                 width: Math.max(implicitWidth, 32)
                                 text: Theme.tr(parent.modelData.value)
                                 color: Theme.textMain
-                                font.family: Theme.fontData; font.pixelSize: 10
+                                font.family: Theme.fontData; font.pixelSize: Theme.px(10)
                             }
                         }
                     }

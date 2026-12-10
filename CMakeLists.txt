@@ -52,11 +52,16 @@ include(cmake/CorvShaders.cmake)
 enable_testing()
 
 # Libraries in dependency order: only gpu and ui know about graphics (guide, "Struttura del progetto").
-foreach(dir IN ITEMS
+set(CORV_DIRS
         third_party
         libs/core libs/link libs/vehicle libs/input libs/mission libs/terrain libs/scene libs/gpu
         libs/sensors libs/video libs/services libs/ui
-        app tools/linkcli tests)
+        app)
+# Android: the application only; the link CLI and the test suites are desktop programs
+if(NOT ANDROID)
+    list(APPEND CORV_DIRS tools/linkcli tests)
+endif()
+foreach(dir IN LISTS CORV_DIRS)
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${dir}/CMakeLists.txt)
         add_subdirectory(${dir})
     endif()

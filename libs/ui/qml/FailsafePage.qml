@@ -14,7 +14,7 @@ Flickable {
     readonly property var names: ["BATT_LOW_VOLT", "BATT_CRT_VOLT", "BATT_FS_LOW_ACT", "BATT_FS_CRT_ACT", "FS_THR_ENABLE", "FS_THR_VALUE", "FS_GCS_ENABLE"]
     Column {
         id: flow
-        x: 24; y: 24
+        x: Theme.pageGap; y: Theme.pageGap
         spacing: 21
         Row {
             spacing: 21

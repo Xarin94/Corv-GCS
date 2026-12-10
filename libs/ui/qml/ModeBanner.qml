@@ -61,7 +61,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 color: Theme.textMain
                 font.family: Theme.fontDisplay
-                font.pixelSize: 13
+                font.pixelSize: Theme.px(13)
                 font.weight: Font.Bold
                 font.letterSpacing: 2.2
                 font.capitalization: Font.AllUppercase

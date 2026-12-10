@@ -61,6 +61,25 @@
       }
     },
     {
+      "name": "android-arm64",
+      "inherits": "base",
+      "displayName": "Android arm64-v8a, Release (QT_ANDROID_DIR, QT_HOST_DIR, ANDROID_SDK_ROOT, ANDROID_NDK_ROOT)",
+      "toolchainFile": "$env{QT_ANDROID_DIR}/lib/cmake/Qt6/qt.toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "QT_HOST_PATH": "$env{QT_HOST_DIR}",
+        "ANDROID_SDK_ROOT": "$env{ANDROID_SDK_ROOT}",
+        "ANDROID_NDK_ROOT": "$env{ANDROID_NDK_ROOT}",
+        "QT_ANDROID_ABIS": "arm64-v8a",
+        "QT_ANDROID_BUILD_ALL_ABIS": "OFF"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      }
+    },
+    {
       "name": "windows-test",
       "inherits": "windows-release",
       "displayName": "Windows, Release, second tree (tests while the app is open)"
@@ -82,6 +101,10 @@
     {
       "name": "linux-release",
       "configurePreset": "linux-release"
+    },
+    {
+      "name": "android-arm64",
+      "configurePreset": "android-arm64"
     },
     {
       "name": "windows-test",

@@ -37,7 +37,7 @@ Rectangle {
         text: Theme.tr(b.label)
         color: b.fg
         font.family: Theme.fontData
-        font.pixelSize: 12
+        font.pixelSize: Theme.px(12)
         font.weight: Font.Bold
         font.letterSpacing: 0.5
     }

@@ -15,3 +15,7 @@ target_compile_definitions(corv_core PUBLIC
     CORV_VERSION="${CORV_VERSION_FULL}"
     CORV_UPDATE_REPO="${CORV_UPDATE_REPO}"
     CORV_APP_NAME="${CORV_APP_NAME}")
+
+if(ANDROID)
+    target_link_libraries(corv_core PRIVATE log)   # DebugLog to logcat
+endif()

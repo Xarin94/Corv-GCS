@@ -26,7 +26,7 @@ Item {
             wrapMode: Text.Wrap
             color: Theme.textMain
             font.family: Theme.fontUi
-            font.pixelSize: 11
+            font.pixelSize: Theme.px(11)
             lineHeight: 1.25
         }
     }

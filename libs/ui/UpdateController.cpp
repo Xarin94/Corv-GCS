@@ -106,6 +106,11 @@ void UpdateController::setState(const QString &state, const QString &message)
 
 void UpdateController::check()
 {
+#ifdef Q_OS_ANDROID
+    // No package of the releases to install in place: the APK comes from its own channel
+    setState(u"idle"_s, u"Updates on Android come with a new APK"_s);
+    return;
+#endif
     if (m_state == "checking"_L1 || m_state == "downloading"_L1 || m_state == "installing"_L1)
         return;
     const QString forced = qEnvironmentVariable("CORV_UPDATE_URL");

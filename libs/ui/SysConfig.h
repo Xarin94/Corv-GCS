@@ -62,6 +62,8 @@ class SysConfig : public QObject
     Q_PROPERTY(double smoothingTau READ smoothingTau NOTIFY displayChanged)
     Q_PROPERTY(double mapBrightness READ mapBrightness WRITE setMapBrightness NOTIFY displayChanged)
     Q_PROPERTY(QString renderQuality READ renderQuality WRITE setRenderQuality NOTIFY displayChanged)
+    /// TERRAIN DETAIL: "full" or "light" (a vertex every ~30 m at most; the Android default)
+    Q_PROPERTY(QString terrainDetail READ terrainDetail WRITE setTerrainDetail NOTIFY viewChanged)
     // APPLICATION
     Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY languageChanged)
     /// The settings of CORV GCS 1.x on this computer: when they were last used, empty when there are none.
@@ -131,6 +133,8 @@ public:
     void setMapBrightness(double v);
     QString renderQuality() const;
     void setRenderQuality(const QString &q);
+    QString terrainDetail() const;
+    void setTerrainDetail(const QString &d);
     /// ALTITUDE OFFSET as typed (parseFloat(...) || 0); Vehicle.altOffset is the one in use.
     Q_INVOKABLE void setAltitudeOffset(const QString &text);
 

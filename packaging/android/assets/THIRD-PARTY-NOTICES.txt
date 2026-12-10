@@ -1,0 +1,15 @@
+CORV GCS for Android - third-party components
+=============================================
+
+CORV GCS is Apache-2.0 (LICENSE, beside this file in the package's assets).
+
+Qt 6.12 (LGPLv3), dynamically linked: the libQt6*.so libraries and plugins in the package's
+lib/arm64-v8a can be replaced with a compatible build. Sources:
+https://download.qt.io/official_releases/qt/ - license text: https://www.gnu.org/licenses/lgpl-3.0.txt
+
+OpenSSL 3.5 (Apache License 2.0), libcrypto_3.so and libssl_3.so, built from the release sources:
+https://www.openssl.org/source/
+MAVLink C library, generated headers (MIT): https://github.com/mavlink/c_library_v2
+Space Grotesk, IBM Plex Sans, IBM Plex Mono and Rajdhani fonts (SIL Open Font License 1.1), Roboto Mono fonts (Apache License 2.0)
+LTE cells in celldb/: OpenCelliD (https://opencellid.org, CC BY-SA 4.0) and the Mozilla Location
+Service (public domain); the merged file is distributed under CC BY-SA 4.0 (celldb/README.md).

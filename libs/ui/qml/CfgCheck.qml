@@ -6,12 +6,12 @@ Item {
     id: c
     property bool checked: false
     property string text: ""
-    property real fontSize: 11
+    property real fontSize: Theme.px(11)
     property string tip: ""
     signal toggled(bool checked)
 
     readonly property bool hasLabel: text.length > 0
-    implicitHeight: hasLabel ? Math.max(26, label.implicitHeight) : 24
+    implicitHeight: hasLabel ? Math.max(26, label.implicitHeight, Theme.touchMin) : Math.max(24, Theme.touchMin)
     implicitWidth: hasLabel ? 40 + label.implicitWidth : 18
     opacity: enabled ? 1 : 0.45
 

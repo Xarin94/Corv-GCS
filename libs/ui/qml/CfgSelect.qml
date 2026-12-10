@@ -5,7 +5,7 @@ import QtQuick.Controls.Basic
 
 ComboBox {
     id: cb
-    property real fontSize: 11
+    property real fontSize: Theme.px(11)
     property var options: []
     property string value: ""
     property real popupMinWidth: 120
@@ -13,7 +13,7 @@ ComboBox {
     HoverTip { text: cb.tip }
     signal picked(string value)
 
-    implicitHeight: 26
+    implicitHeight: Math.max(Theme.px(26), Theme.touchMin)
     implicitWidth: 185
     font.family: Theme.fontUi
     font.pixelSize: Math.round(fontSize)
@@ -58,7 +58,7 @@ ComboBox {
         readonly property var o: cb.options[index]
         readonly property bool off: o !== undefined && typeof o !== "string" && !!o.disabled
         width: ListView.view ? ListView.view.width : cb.width
-        height: 25
+        height: Math.max(Theme.px(25), Theme.touchMin)
         padding: 0
         topPadding: 0; bottomPadding: 0; leftPadding: 0; rightPadding: 0
         enabled: !off
@@ -85,7 +85,8 @@ ComboBox {
     popup: Popup {
         y: cb.height + 2
         width: Math.max(cb.width, cb.popupMinWidth)
-        implicitHeight: Math.min(contentItem.implicitHeight + 6, 360)
+        implicitHeight: Math.min(contentItem.implicitHeight + 6, 360, Theme.winH - 16)
+        margins: 4   // inside the window, flipped above the select when it does not fit below
         padding: 3
         contentItem: ListView {
             clip: true

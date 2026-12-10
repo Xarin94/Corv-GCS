@@ -30,7 +30,7 @@ Column {
                 text: Theme.tr(modelData[0])
                 elide: Text.ElideRight
                 color: Theme.textMuted
-                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.1
+                font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.1
             }
         }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Theme.borderSubtle }
@@ -65,7 +65,7 @@ Column {
                     text: Theme.tr(modelData)
                     elide: Text.ElideRight
                     color: r.warn && last ? Theme.accentOrange : Theme.textMain
-                    font.family: Theme.fontData; font.pixelSize: 11
+                    font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                 }
             }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Theme.borderSubtle }

@@ -168,6 +168,7 @@ private:
     LogReplay *m_replayEngine = nullptr;
     ReplayController *m_replay = nullptr;
     QString m_state = QStringLiteral("DISCONNECTED");
+    bool m_linkService = false;   // Android: LinkService running (a link is open)
     QString m_error;
     QStringList m_log;
     TerrainFeeder *m_terrainFeed = nullptr;

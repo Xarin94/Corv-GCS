@@ -26,6 +26,9 @@
 #if defined(Q_OS_WIN)
 #include <windows.h>
 #include <dpapi.h>
+#elif defined(Q_OS_ANDROID)
+#include <QJniEnvironment>
+#include <QJniObject>
 #elif defined(Q_OS_LINUX)
 #include <dlfcn.h>
 #endif
@@ -126,6 +129,48 @@ QString load()
     return key;
 }
 void forget() { QFile::remove(file()); }
+
+#elif defined(Q_OS_ANDROID)
+
+// Encrypted with an AES-256-GCM key of the Android Keystore (SecureStore.java); the file in
+// the application's private storage holds only the ciphertext. A file of an earlier build
+// (plain text) does not decrypt: the key is asked again.
+constexpr char kStore[] = "com/corvsystems/gcs/SecureStore";
+QString file() { return QDir(DataRoot::root()).filePath(u"lte-link-key-qt.bin"_s); }
+bool available() { return true; }
+QByteArray call(const char *method, const QByteArray &in)
+{
+    QJniEnvironment env;
+    jbyteArray arr = env->NewByteArray(jsize(in.size()));
+    env->SetByteArrayRegion(arr, 0, jsize(in.size()), reinterpret_cast<const jbyte *>(in.constData()));
+    const QJniObject res = QJniObject::callStaticObjectMethod(kStore, method, "([B)[B", arr);
+    env->DeleteLocalRef(arr);
+    if (!res.isValid()) return {};
+    const auto out = res.object<jbyteArray>();
+    QByteArray bytes(env->GetArrayLength(out), Qt::Uninitialized);
+    env->GetByteArrayRegion(out, 0, jsize(bytes.size()), reinterpret_cast<jbyte *>(bytes.data()));
+    return bytes;
+}
+bool save(const QString &key)
+{
+    const QByteArray blob = call("encrypt", key.toUtf8());
+    if (blob.isEmpty()) return false;
+    QFile f(file());
+    if (!f.open(QIODevice::WriteOnly)) return false;
+    f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    return f.write(blob) == blob.size();
+}
+QString load()
+{
+    QFile f(file());
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    return QString::fromUtf8(call("decrypt", f.readAll()));
+}
+void forget()
+{
+    QFile::remove(file());
+    QJniObject::callStaticMethod<void>(kStore, "forget", "()V");
+}
 
 #elif defined(Q_OS_LINUX)
 
@@ -259,7 +304,11 @@ LteController::LteController(LinkManager *link, ConnectionManager *conn, Command
     });
     m_rowsTimer.start();
     // The cell database: <data root>/celldb, and the cells shipped next to the executable
+#ifdef Q_OS_ANDROID
+    m_db = std::make_unique<CellDb>(DataRoot::celldbDir(), u"assets:/celldb"_s);   // the package's assets
+#else
     m_db = std::make_unique<CellDb>(DataRoot::celldbDir(), DataRoot::installDir() + u"/celldb"_s);
+#endif
     m_dbView = QVariantMap{{u"status"_s, u"--"_s}};
     // The remembered key, read off the GUI thread (the keychain may be slow)
     if (keychain() && saved().value(u"rememberKey"_s).toBool()) {

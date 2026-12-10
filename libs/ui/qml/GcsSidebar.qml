@@ -24,7 +24,7 @@ Rectangle {
             text: Theme.tr(sh.title)
             color: Theme.textMuted
             font.family: Theme.fontUi
-            font.pixelSize: 11
+            font.pixelSize: Theme.px(11)
             font.weight: Font.Bold
             font.letterSpacing: 1.5
         }
@@ -76,7 +76,7 @@ Rectangle {
             text: Theme.tr(gb.text)
             color: gb.accent
             font.family: Theme.fontUi
-            font.pixelSize: 11
+            font.pixelSize: Theme.px(11)
             font.weight: Font.DemiBold
             font.letterSpacing: 0.8
         }
@@ -88,8 +88,8 @@ Rectangle {
         property string v
         width: parent ? parent.width : 226
         height: 20
-        Text { text: Theme.tr(parent.k); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Medium; font.letterSpacing: 0.7; anchors.verticalCenter: parent.verticalCenter }
-        Text { anchors.right: parent.right; text: Theme.tr(parent.v); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
+        Text { text: Theme.tr(parent.k); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Medium; font.letterSpacing: 0.7; anchors.verticalCenter: parent.verticalCenter }
+        Text { anchors.right: parent.right; text: Theme.tr(parent.v); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: Theme.px(11); anchors.verticalCenter: parent.verticalCenter }
     }
 
     // Tesla-style pill toggle switch row
@@ -109,7 +109,7 @@ Rectangle {
             text: Theme.tr(ck.text)
             color: ck.checked ? Theme.textMain : Theme.textMutedBright
             font.family: Theme.fontUi
-            font.pixelSize: 11
+            font.pixelSize: Theme.px(11)
             font.weight: Font.Medium
         }
         Rectangle {
@@ -141,7 +141,7 @@ Rectangle {
         width: parent ? parent.width : 226
         height: 25
         opacity: enabled ? 1 : 0.4
-        Text { text: Theme.tr(parent.k); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
+        Text { text: Theme.tr(parent.k); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(11); anchors.verticalCenter: parent.verticalCenter }
         TextField {
             id: f
             anchors.right: parent.right
@@ -157,7 +157,7 @@ Rectangle {
             horizontalAlignment: Text.AlignRight
             color: Theme.textMain
             font.family: Theme.fontData
-            font.pixelSize: 11
+            font.pixelSize: Theme.px(11)
             background: Rectangle {
                 radius: Theme.radiusSm
                 color: Theme.inputBg
@@ -177,7 +177,7 @@ Rectangle {
             text: Theme.tr("GCS OPTIONS")
             color: Theme.textMain
             font.family: Theme.fontDisplay
-            font.pixelSize: 13
+            font.pixelSize: Theme.px(13)
             font.weight: Font.Bold
             font.letterSpacing: 1.6
         }
@@ -295,7 +295,7 @@ Rectangle {
                         property alias text: rtlField.text
                         width: parent ? parent.width : 226
                         spacing: 6
-                        Text { visible: rf.index === 3; text: qsTr("SMART RTL"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.2; topPadding: 6 }
+                        Text { visible: rf.index === 3; text: qsTr("SMART RTL"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.2; topPadding: 6 }
                         Field { id: rtlField; k: rf.modelData.label; text: rf.modelData.text; tip: rf.modelData.param; enabled: rf.modelData.available }
                     }
                 }
@@ -357,7 +357,7 @@ Rectangle {
                             textFormat: TextEdit.PlainText
                             color: Theme.textMutedBright
                             font.family: Theme.fontData
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.px(11)
                         }
                     }
                 }
@@ -390,7 +390,7 @@ Rectangle {
                                 required property var modelData
                                 width: info.width
                                 height: 15
-                                Text { text: Theme.tr(parent.modelData[0]); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.8 }
+                                Text { text: Theme.tr(parent.modelData[0]); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.DemiBold; font.letterSpacing: 0.8 }
                                 Text {
                                     anchors.right: parent.right
                                     width: Math.min(implicitWidth, 140)
@@ -398,7 +398,7 @@ Rectangle {
                                     elide: Text.ElideMiddle
                                     text: Theme.tr(parent.modelData[1])
                                     color: Theme.textMain
-                                    font.family: Theme.fontData; font.pixelSize: 11
+                                    font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                                 }
                             }
                         }
@@ -413,7 +413,7 @@ Rectangle {
                     text: "Load an ArduPilot <b>.tlog</b> or <b>.bin</b> to replay a past flight."
                     color: Theme.textDim
                     font.family: Theme.fontUi
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.px(11)
                     lineHeight: 1.35
                 }
             }

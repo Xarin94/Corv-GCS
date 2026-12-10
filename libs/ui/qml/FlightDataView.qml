@@ -15,6 +15,9 @@ Item {
     property bool sidebarOpen: false
     property bool loaded: false
     property bool swapped: false
+    // A phone or tablet: one view at a time, the 3D with its HUD or the 2D map, switched
+    // by the 2D / 3D button of the header; no picture-in-picture corner
+    readonly property bool single: Theme.mobile || Theme.compact
     property bool zoneBlink: false
     Timer {
         interval: 400
@@ -62,6 +65,7 @@ Item {
     Shortcut { sequence: "P"; enabled: view.visible; onActivated: scene.trajectory = !scene.trajectory }
     Shortcut { sequence: "M"; enabled: view.visible; onActivated: scene.schematic = !scene.schematic }
     Shortcut { sequence: "C"; enabled: view.visible; onActivated: scene.thirdPerson = !scene.thirdPerson }
+    Shortcut { sequence: "V"; enabled: view.visible; onActivated: view.swapped = !view.swapped }
 
     function cell(i) {
         const raw = SysConfig.hudCells[i]
@@ -138,7 +142,7 @@ Item {
                     text: tr.header ? Theme.tr(tr.cells[index]) : tr.cells[index]
                     elide: Text.ElideRight
                     font.family: tr.header ? Theme.fontUi : Theme.fontData
-                    font.pixelSize: tr.header ? 9 : 11
+                    font.pixelSize: Theme.px(tr.header ? 9 : 11)
                     font.weight: tr.header ? Font.Bold : Font.Medium
                     font.letterSpacing: tr.header ? 0.7 : 0
                     font.features: { "tnum": 1 }
@@ -173,11 +177,18 @@ Item {
 
         width: parent ? parent.width : 0
         height: rsHead.height + (open ? rsCol.implicitHeight + 10 : 0)
-        radius: Theme.radiusMd
-        color: Theme.glassHud
+        radius: view.single ? 0 : Theme.radiusMd
+        color: view.single ? "transparent" : Theme.glassHud
         border.color: Theme.borderGlass
-        border.width: 1
+        border.width: view.single ? 0 : 1
         clip: true
+        Rectangle {   // single view: a line between the sections of the side bar
+            visible: view.single
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: Theme.borderSection
+        }
 
         Item {
             id: rsHead
@@ -200,7 +211,7 @@ Item {
                     text: Theme.tr(rs.title)
                     color: Theme.hudTextLbl
                     font.family: Theme.fontUi
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.px(10)
                     font.weight: Font.Bold
                     font.letterSpacing: 1.2
                 }
@@ -239,6 +250,49 @@ Item {
         }
     }
 
+    // A datum of the single-view side bar (a phone or tablet): label left, value and unit right,
+    // one under the other in place of the two-column cells
+    component StackRow: Item {
+        id: sr
+        property string label
+        property string value
+        property string unit
+        property color valueColor: Theme.hudTextSub
+        property bool primary: false
+        width: parent ? parent.width : 0
+        height: Math.round((primary ? 27 : 23) * Theme.textScale)
+        Text {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - srVal.width - 6
+            elide: Text.ElideRight
+            text: Theme.tr(sr.label)
+            color: Theme.textMuted
+            font.family: Theme.fontUi; font.pixelSize: Theme.px(9); font.weight: Font.Bold; font.letterSpacing: 0.6
+            font.capitalization: Font.AllUppercase
+        }
+        Row {
+            id: srVal
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 3
+            Text {
+                id: srNum
+                anchors.verticalCenter: parent.verticalCenter
+                text: sr.value
+                color: sr.valueColor
+                font.family: Theme.fontData; font.pixelSize: Theme.px(sr.primary ? 17 : 14); font.weight: Font.DemiBold; font.features: { "tnum": 1 }
+            }
+            Text {
+                visible: sr.unit.length > 0
+                anchors.baseline: srNum.baseline
+                text: sr.unit
+                color: Theme.textMuted
+                font.family: Theme.fontData; font.pixelSize: Theme.px(9)
+            }
+        }
+    }
+
     // Label · value · unit row of the rail; an optional arrow shows a bearing relative to the nose
     component RailRow: Item {
         id: rr
@@ -256,7 +310,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: Theme.tr(rr.label)
             color: Theme.textMuted
-            font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 0.8
+            font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 0.8
         }
         Row {
             anchors.right: parent.right
@@ -275,14 +329,14 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: rr.value
                 color: rr.valueColor
-                font.family: Theme.fontData; font.pixelSize: 12; font.weight: Font.Medium; font.features: { "tnum": 1 }
+                font.family: Theme.fontData; font.pixelSize: Theme.px(12); font.weight: Font.Medium; font.features: { "tnum": 1 }
             }
             Text {
                 visible: rr.unit.length > 0
                 anchors.baseline: rrVal.baseline
                 text: rr.unit
                 color: Theme.textMuted
-                font.family: Theme.fontData; font.pixelSize: 10
+                font.family: Theme.fontData; font.pixelSize: Theme.px(10)
             }
         }
         HoverTip { text: rr.tip }
@@ -310,8 +364,9 @@ Item {
         Rectangle {
             id: miniFrame
             x: view.leftDrawerW + Theme.gutter
-            width: flight.smallHovered ? flight.hoverW : Theme.minimapW
-            height: flight.smallHovered ? flight.hoverH : Theme.minimapH
+            visible: !view.single
+            width: view.single ? 0 : flight.smallHovered ? flight.hoverW : Theme.minimapW
+            height: view.single ? 0 : flight.smallHovered ? flight.hoverH : Theme.minimapH
             y: flight.height - Theme.gutter - height
             z: 5
             radius: Theme.radiusLg
@@ -329,12 +384,14 @@ Item {
             width: view.swapped ? miniFrame.width - 4 : flight.width
             height: view.swapped ? miniFrame.height - 4 : flight.height
             z: view.swapped ? 6 : 0
+            visible: !(view.single && view.swapped)
             fovDeg: hud.fovDeg
             terrainRadius: SysConfig.terrainRadius
             satelliteRadius: SysConfig.satelliteRadius
             smoothing: SysConfig.smoothingTau
             brightness: SysConfig.mapBrightness
             quality: SysConfig.renderQuality
+            lightTerrain: SysConfig.terrainDetail === "light"
             videoMode: Fpv.mode
             horizonLock: hud.pitchLocked
             lookKeys: !view.swapped
@@ -374,6 +431,7 @@ Item {
             width: view.swapped ? flight.width : miniFrame.width - 4
             height: view.swapped ? flight.height : miniFrame.height - 4
             z: view.swapped ? 0 : 6
+            visible: !view.single || view.swapped
             objectName: "miniMap"
             panEnabled: view.swapped
             onClicked: if (!view.swapped) view.swapped = true
@@ -386,6 +444,7 @@ Item {
 
         // PiP label chip (with explicit vector swap affordance icon)
         Rectangle {
+            visible: !view.single
             x: miniFrame.x + 8
             y: miniFrame.y + 8
             z: 8
@@ -412,7 +471,7 @@ Item {
                     text: view.swapped ? "3D VIEW" : "2D MAP"
                     color: Theme.textMutedBright
                     font.family: Theme.fontUi
-                    font.pixelSize: 9
+                    font.pixelSize: Theme.px(9)
                     font.weight: Font.Bold
                     font.letterSpacing: 1
                 }
@@ -424,8 +483,8 @@ Item {
         Column {
             id: mapZoom
             objectName: "mapZoom"
-            readonly property real btnSize: view.swapped ? 34 : 28
-            visible: true
+            readonly property real btnSize: view.single ? 40 : view.swapped ? 34 : 28
+            visible: !view.single || view.swapped
             opacity: view.swapped || mapHover.hovered || mzStripHover.hovered ? 1.0 : 0.74
             Behavior on opacity { NumberAnimation { duration: 140 } }
             x: view.swapped ? miniFrame.x + miniFrame.width + 10 : miniFrame.x + miniFrame.width - mapZoom.btnSize - 8
@@ -474,6 +533,7 @@ Item {
 
         // PiP border bezel
         Rectangle {
+            visible: !view.single
             x: miniFrame.x
             y: miniFrame.y
             width: miniFrame.width
@@ -504,7 +564,7 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: qsTr("FLAPS")
                     color: Theme.hudTextLbl
-                    font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.2
+                    font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.2
                 }
                 FlapIndicatorItem {
                     width: 220
@@ -526,7 +586,7 @@ Item {
             id: hud
             anchors.fill: parent
             z: 1
-            visible: !scene.thirdPerson || Fpv.mode === 1
+            visible: (!scene.thirdPerson || Fpv.mode === 1) && !(view.single && view.swapped)
             leftInset: Math.max(38, view.leftDrawerW + Theme.gutter)
             rightInset: rail.width + 20
             messagesLeft: miniFrame.x
@@ -598,7 +658,7 @@ Item {
                 anchors.centerIn: parent
                 text: Theme.tr(Fpv.status)
                 color: Fpv.statusError ? Theme.statusRed : Theme.textMain
-                font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; font.letterSpacing: 0.9
+                font.family: Theme.fontUi; font.pixelSize: Theme.px(12); font.weight: Font.DemiBold; font.letterSpacing: 0.9
             }
         }
 
@@ -694,7 +754,7 @@ Item {
                 anchors.centerIn: parent
                 text: qsTr("RELOADING MAP...")
                 color: Theme.textMain
-                font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; font.letterSpacing: 1.8
+                font.family: Theme.fontUi; font.pixelSize: Theme.px(12); font.weight: Font.DemiBold; font.letterSpacing: 1.8
             }
         }
     }
@@ -708,11 +768,18 @@ Item {
     Item {
         id: rail
         objectName: "telemetryRail"
-        x: view.width - width - 12
-        y: 10
-        width: Theme.rightRailW
-        height: view.height - 20
+        x: view.width - width - (view.single ? 0 : 12)
+        y: view.single ? 0 : 10
+        width: view.single ? Theme.sideBarW : Theme.rightRailW
+        height: view.height - (view.single ? 0 : 20)
         z: 12
+
+        Rectangle {   // single view: the side bar's own panel, a line on its left
+            visible: view.single
+            anchors.fill: parent
+            color: Theme.glassPanel
+            Rectangle { width: 1; height: parent.height; color: Theme.borderSubtle }
+        }
 
         // Progressive disclosure: FLIGHT and NAVIGATION stay open; secondary cards fold to their headers when short
         readonly property real fullNeed: 8 + [flightSec, navSec, trafficSec, cellSec]
@@ -741,7 +808,7 @@ Item {
             Column {
                 id: railCol
                 width: rail.width
-                spacing: 8
+                spacing: view.single ? 0 : 8
 
                 // ── FLIGHT: Basic-T 2-column matrix (Left: Speed/Load [0,1,2] · Right: Altitude/AGL [3,4,5]) ──
                 // For ArduRover & ArduSub (`Vehicle.groundSpeedOnly`), Cell 0 automatically switches from
@@ -755,8 +822,27 @@ Item {
                         && SysConfig.hudCells[0].field === "as"
                         && SysConfig.hudCells[1].field === "gs"
 
+                    Column {
+                        visible: view.single
+                        width: parent.width
+                        spacing: 0
+                        Repeater {
+                            model: flightSec.singleGsMode ? [0, 2, 3, 4, 5] : [0, 3, 1, 4, 2, 5]
+                            delegate: StackRow {
+                                required property int modelData
+                                readonly property var c: view.cell(modelData)
+                                primary: modelData === 0 || modelData === 3
+                                label: c.label
+                                value: c.value
+                                unit: c.unit
+                                valueColor: c.color.length ? c.color : (primary ? Theme.hudText : Theme.hudTextSub)
+                            }
+                        }
+                    }
+
                     Row {
                         id: flightCols
+                        visible: !view.single
                         width: parent.width
                         spacing: 6
                         readonly property real cw: (width - 6) / 2
@@ -830,8 +916,21 @@ Item {
                     }
 
                     // Attitude strip: only when the HUD, which already shows it, is hidden (3rd person view)
+                    Repeater {
+                        model: view.single && !hud.visible ? [
+                            ["ROLL", Vehicle.rollDeg.toFixed(1) + "°"],
+                            ["PITCH", Vehicle.pitchDeg.toFixed(1) + "°"],
+                            ["HDG", (((Vehicle.headingDeg + 360) % 360)).toFixed(0).padStart(3, "0") + "°"],
+                            ["V/S", (Vehicle.climb >= 0 ? "+" : "") + Vehicle.climb.toFixed(1)]] : []
+                        delegate: StackRow {
+                            required property var modelData
+                            label: modelData[0]
+                            value: modelData[1]
+                            unit: modelData[0] === "V/S" ? "m/s" : ""
+                        }
+                    }
                     Rectangle {
-                        visible: !hud.visible
+                        visible: !hud.visible && !view.single
                         width: parent.width
                         height: 38
                         radius: Theme.radiusSm
@@ -859,14 +958,14 @@ Item {
                                         horizontalAlignment: Text.AlignHCenter
                                         text: parent.modelData[0]
                                         color: Theme.textMuted
-                                        font.family: Theme.fontUi; font.pixelSize: 9; font.weight: Font.Bold; font.letterSpacing: 0.7
+                                        font.family: Theme.fontUi; font.pixelSize: Theme.px(9); font.weight: Font.Bold; font.letterSpacing: 0.7
                                     }
                                     Text {
                                         width: parent.width
                                         horizontalAlignment: Text.AlignHCenter
                                         text: parent.modelData[1]
                                         color: Theme.hudTextSub
-                                        font.family: Theme.fontData; font.pixelSize: 11; font.features: { "tnum": 1 }
+                                        font.family: Theme.fontData; font.pixelSize: Theme.px(11); font.features: { "tnum": 1 }
                                     }
                                 }
                             }
@@ -969,7 +1068,7 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: parent.modelData[0]
                                     color: Theme.textMuted
-                                    font.family: Theme.fontUi; font.pixelSize: 9; font.weight: Font.Bold; font.letterSpacing: 0.7
+                                    font.family: Theme.fontUi; font.pixelSize: Theme.px(9); font.weight: Font.Bold; font.letterSpacing: 0.7
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -978,7 +1077,7 @@ Item {
                                     elide: Text.ElideRight
                                     text: parent.modelData[1]
                                     color: Theme.textMain
-                                    font.family: Theme.fontData; font.pixelSize: 11; font.weight: Font.Medium; font.features: { "tnum": 1 }
+                                    font.family: Theme.fontData; font.pixelSize: Theme.px(11); font.weight: Font.Medium; font.features: { "tnum": 1 }
                                 }
                             }
                         }
@@ -1007,7 +1106,7 @@ Item {
                         Text {
                             text: Vehicle.nearestTraffic.length > 0 ? Vehicle.nearestTraffic.length + " ADS-B" : "ADS-B"
                             color: Theme.textDim
-                            font.family: Theme.fontData; font.pixelSize: 10
+                            font.family: Theme.fontData; font.pixelSize: Theme.px(10)
                         }
                     }
 
@@ -1015,7 +1114,7 @@ Item {
                         visible: trafficSec.n === 0
                         text: qsTr("No traffic reported")
                         color: Theme.textDim
-                        font.family: Theme.fontUi; font.pixelSize: 11
+                        font.family: Theme.fontUi; font.pixelSize: Theme.px(11)
                     }
                     Column {
                         id: tfcCol

@@ -15,7 +15,7 @@ Rectangle {
     component LrtButton: Rectangle {
         id: b
         property string label
-        property real labelSize: 11
+        property real labelSize: Theme.px(11)
         signal clicked()
         width: 28; height: 26; radius: Theme.radiusSm
         color: m.containsMouse ? Theme.cmdButtonHover : Theme.cmdButton
@@ -35,7 +35,7 @@ Rectangle {
         horizontalAlignment: Text.AlignHCenter
         color: Theme.textMutedBright
         font.family: Theme.fontData
-        font.pixelSize: 11
+        font.pixelSize: Theme.px(11)
         font.features: { "tnum": 1 }
     }
 
@@ -57,7 +57,7 @@ Rectangle {
                 text: qsTr("REPLAY")
                 color: Theme.accentIce
                 font.family: Theme.fontUi
-                font.pixelSize: 10
+                font.pixelSize: Theme.px(10)
                 font.weight: Font.Bold
                 font.letterSpacing: 1.2
             }

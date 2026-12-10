@@ -20,8 +20,8 @@ Flickable {
 
     Flow {
         id: flow
-        x: 24; y: 24
-        width: page.width - 48
+        x: Theme.pageGap; y: Theme.pageGap
+        width: page.width - 2 * Theme.pageGap
         spacing: 21
 
         SetupPanel {
@@ -96,7 +96,7 @@ Flickable {
                 visible: TelForward.outputs.length === 0
                 text: qsTr("No outputs configured")
                 opacity: 0.5
-                color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 11
+                color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(11)
             }
             Repeater {
                 model: TelForward.outputs
@@ -113,7 +113,7 @@ Flickable {
                             width: parent.width - 110
                             elide: Text.ElideRight
                             text: Theme.tr(parent.parent.modelData.label)
-                            color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 11
+                            color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                         }
                         Rectangle {
                             // Write access: packets from this endpoint are injected into the vehicle link
@@ -122,7 +122,7 @@ Flickable {
                             anchors.verticalCenter: parent.verticalCenter
                             width: 24; height: 15; radius: 2
                             color: "transparent"; border.color: Theme.accentActive; border.width: Theme.hairline
-                            Text { anchors.centerIn: parent; text: "RW"; color: Theme.accentActive; font.family: Theme.fontUi; font.pixelSize: 9; font.weight: Font.Bold }
+                            Text { anchors.centerIn: parent; text: "RW"; color: Theme.accentActive; font.family: Theme.fontUi; font.pixelSize: Theme.px(9); font.weight: Font.Bold }
                         }
                         GcsButton {
                             anchors.right: parent.right
@@ -136,7 +136,7 @@ Flickable {
                         width: parent.width
                         wrapMode: Text.Wrap
                         text: Theme.tr(parent.modelData.stats)
-                        color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 10
+                        color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: Theme.px(10)
                     }
                     Rectangle { width: parent.width; height: 1; color: Theme.borderSubtle }
                 }

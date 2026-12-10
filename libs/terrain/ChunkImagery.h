@@ -59,6 +59,8 @@ public:
     double radius() const { return m_radius; }
     /// BC1 when the GPU has it (set by the renderer's answer; RGBA8 otherwise).
     void setCompressed(bool on) { m_bc1 = on; }
+    /// The largest image side made from now on (4096; 1024 with TERRAIN DETAIL LIGHT).
+    void setMaxImageSize(int px) { m_maxSize = px; }
 
     /// Bring the imagery up to date around a position; `chunks` are the resident chunks.
     void refresh(double lat, double lon, double groundSpeed, const QHash<quint64, ChunkKey> &chunks);
@@ -105,6 +107,7 @@ private:
     TerrainChanges &m_changes;
     bool m_enabled = false;
     bool m_bc1 = true;
+    int m_maxSize = 4096;
     double m_radius = kDefaultRadius;
     QString m_provider = QStringLiteral("satellite");
     std::unordered_map<quint64, Resident> m_resident;

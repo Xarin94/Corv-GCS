@@ -23,7 +23,7 @@ Item {
         text: Theme.tr(String(f.field.label || "")).toUpperCase()
         color: Theme.textMuted
         font.family: Theme.fontUi
-        font.pixelSize: 10
+        font.pixelSize: Theme.px(10)
         font.weight: Font.Medium
         font.letterSpacing: 0.5
     }
@@ -39,7 +39,7 @@ Item {
             visible: f.field.type === "select"
             enabled: !f.off
             anchors.fill: parent
-            fontSize: 10.5
+            fontSize: Theme.px(10.5)
             options: f.field.options || []
             value: (f.field.options && f.field.options[f.field.current]) ? f.field.options[f.field.current].value : ""
             onPicked: (v) => f.edited(f.field.key, v)
@@ -76,7 +76,7 @@ Item {
             enabled: !f.off
             width: f.compact ? 60 : 68
             height: 22
-            fontSize: 11
+            fontSize: Theme.px(11)
             numeric: true
             leftPadding: 6
             rightPadding: 6
@@ -95,7 +95,7 @@ Item {
             text: Theme.tr(f.field.unit || "")
             color: Theme.textDim
             font.family: Theme.fontData
-            font.pixelSize: 10
+            font.pixelSize: Theme.px(10)
         }
     }
 

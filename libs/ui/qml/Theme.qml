@@ -14,14 +14,28 @@ QtObject {
     function clamp(lo, v, hi) { return Math.max(lo, Math.min(hi, v)) }
     function tr(s) { return typeof s === "string" && s.length > 0 ? qsTr(s) : s }
 
+    // A phone or tablet: touch, no hover, no window frame (Main.qml), the light 3D defaults (main.cpp)
+    readonly property bool mobile: Qt.platform.os === "android" || Qt.platform.os === "ios"
+    // A screen too short for the desktop layout (a phone on its side: ~430 points)
+    readonly property bool compact: winH < 620
+    // SYS CONFIG -> APPLICATION -> TEXT SIZE: every size of text times this (Main.qml sets it
+    // from the uiTextScale setting; 1 on a desktop, larger on a phone)
+    property real textScale: 1
+    readonly property string defaultTextScale: mobile ? "1.15" : "1"
+    function textScaleOf(s) { const v = parseFloat(s); return isFinite(v) && v >= 0.8 && v <= 1.6 ? v : 1 }
+    /// A size of text written in the QML (pixels at 100 %), at TEXT SIZE.
+    function px(n) { return Math.round(n * textScale) }
+    // The least height of a control a finger presses (0: as drawn)
+    readonly property real touchMin: mobile ? 34 : 0
+
     // Fluid typographic scale (integer pixel sizes for QFont::pixelSize)
-    readonly property int fs2xs: Math.round(clamp(9, Math.min(0.56 * vw, 1.05 * vh), 11))
-    readonly property int fsXs: Math.round(clamp(10, Math.min(0.66 * vw, 1.25 * vh), 13))
-    readonly property int fsSm: Math.round(clamp(11, Math.min(0.76 * vw, 1.42 * vh), 14))
-    readonly property int fsMd: Math.round(clamp(12, Math.min(0.86 * vw, 1.62 * vh), 16))
-    readonly property int fsLg: Math.round(clamp(14, Math.min(1.08 * vw, 2.05 * vh), 22))
-    readonly property int fsXl: Math.round(clamp(18, Math.min(1.48 * vw, 2.80 * vh), 30))
-    readonly property int fs2xl: Math.round(clamp(26, Math.min(2.45 * vw, 4.65 * vh), 48))
+    readonly property int fs2xs: px(clamp(9, Math.min(0.56 * vw, 1.05 * vh), 11))
+    readonly property int fsXs: px(clamp(10, Math.min(0.66 * vw, 1.25 * vh), 13))
+    readonly property int fsSm: px(clamp(11, Math.min(0.76 * vw, 1.42 * vh), 14))
+    readonly property int fsMd: px(clamp(12, Math.min(0.86 * vw, 1.62 * vh), 16))
+    readonly property int fsLg: px(clamp(14, Math.min(1.08 * vw, 2.05 * vh), 22))
+    readonly property int fsXl: px(clamp(18, Math.min(1.48 * vw, 2.80 * vh), 30))
+    readonly property int fs2xl: px(clamp(26, Math.min(2.45 * vw, 4.65 * vh), 48))
 
     // Spatial layout metrics
     readonly property real gutter: clamp(12, 1.05 * vw, 22)
@@ -30,12 +44,18 @@ QtObject {
     readonly property real leftRailW: 0
     // Right telemetry column: sized for the 2-column aviation Speed | Altitude matrix and Propulsion card
     readonly property real rightRailW: clamp(272, 18.2 * vw, 344)
+    // The side bar of a phone or tablet (one view at a time): the data stacked in one column
+    readonly property real sideBarW: Math.round(clamp(168, 16 * vw, 220) * Math.max(1, textScale / 1.15))
     // The mini-map at rest (hover makes it larger still); touch screens have no hover, so this is the size they see
     readonly property real minimapW: clamp(280, 22.0 * vw, 460)
     readonly property real minimapH: clamp(194, 15.2 * vw, 318)
     readonly property real annunW: clamp(178, 12.8 * vw, 244)
     readonly property real ekfBarW: clamp(308, 20.5 * vw, 410)
     readonly property real hairline: 1
+    // Margin of the SETUP pages (12 on a short screen, where two panels of 360 then fit side by side)
+    readonly property real pageGap: compact ? 12 : 24
+    // SETUP's navigation column
+    readonly property real setupNavW: compact ? 184 : 232
 
     // Corner radii
     readonly property real radiusXs: 3

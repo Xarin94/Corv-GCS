@@ -705,8 +705,10 @@ struct CellDb::Core {
         }
         if (!m.isEmpty()) {
             try {
-                auto layer = std::const_pointer_cast<Layer>(loadCsvLayer(bundleDir + '/'_L1 + m.value(u"file"_s).toString(),
-                                                                         u"bundle"_s));
+                QString file = bundleDir + '/'_L1 + m.value(u"file"_s).toString();
+                // An Android package: the build un-gzips a .gz asset and drops the extension
+                if (!QFile::exists(file) && file.endsWith(".gz"_L1)) file.chop(3);
+                auto layer = std::const_pointer_cast<Layer>(loadCsvLayer(file, u"bundle"_s));
                 layer->bundle = true;
                 out.push_back(layer);
             } catch (const Error &e) {

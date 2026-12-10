@@ -49,7 +49,7 @@ Rectangle {
                 text: Theme.tr(dlg.disarm ? "DISARM the vehicle?" : "ARM the vehicle?")
                 color: Theme.textMain
                 font.family: Theme.fontDisplay
-                font.pixelSize: 15
+                font.pixelSize: Theme.px(15)
                 font.weight: Font.Bold
                 font.letterSpacing: 0.6
             }
@@ -64,7 +64,7 @@ Rectangle {
                         + (dlg.prearmOk ? "" : qsTr(" Pre-arm checks are currently NOT passing."))
                 color: Theme.textMutedBright
                 font.family: Theme.fontUi
-                font.pixelSize: 12
+                font.pixelSize: Theme.px(12)
             }
 
             Rectangle {
@@ -85,7 +85,7 @@ Rectangle {
                           : "FORCE ARM sends param2=21196: it skips every pre-arm check. The props can spin with a bad EKF, no GPS fix or a failing sensor. Use only if you know exactly which check is failing and why.")
                     color: Theme.accentOrange
                     font.family: Theme.fontUi
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.px(11)
                 }
             }
 
@@ -112,7 +112,7 @@ Rectangle {
                         anchors.centerIn: parent
                         color: db.ink
                         font.family: Theme.fontUi
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.px(11)
                         font.weight: Font.DemiBold
                         font.letterSpacing: 0.7
                     }

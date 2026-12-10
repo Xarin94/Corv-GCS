@@ -40,8 +40,35 @@ if(TARGET SDL3::SDL3)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:corv-gcs>)
 endif()
 
-# The LTE cells shipped with the application (cell database, CellDb): celldb/ next to
-# the executable, 10 MB that are mapped from disk when needed rather than compiled in
-add_custom_command(TARGET corv-gcs POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/resources/celldb $<TARGET_FILE_DIR:corv-gcs>/celldb
-    COMMENT "Copying the bundled LTE cells")
+if(ANDROID)
+    # The package sources: manifest and icon of packaging/android, and the bundled LTE
+    # cells as assets (read as assets:/celldb, LteController). Copied at configure time:
+    # a change to packaging/android wants a new cmake run.
+    set(CORV_ANDROID_PKG ${CMAKE_CURRENT_BINARY_DIR}/android-package)
+    file(REMOVE_RECURSE ${CORV_ANDROID_PKG})
+    file(COPY ${CMAKE_SOURCE_DIR}/packaging/android/ DESTINATION ${CORV_ANDROID_PKG})
+    file(COPY ${CMAKE_SOURCE_DIR}/resources/celldb DESTINATION ${CORV_ANDROID_PKG}/assets)
+    file(COPY ${CMAKE_SOURCE_DIR}/LICENSE DESTINATION ${CORV_ANDROID_PKG}/assets)   # with THIRD-PARTY-NOTICES.txt
+    math(EXPR CORV_VERSION_CODE "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
+    set_target_properties(corv-gcs PROPERTIES
+        QT_ANDROID_PACKAGE_SOURCE_DIR ${CORV_ANDROID_PKG}
+        QT_ANDROID_PACKAGE_NAME ${CORV_APP_ID}
+        QT_ANDROID_APP_NAME "${CORV_APP_NAME}"
+        QT_ANDROID_VERSION_NAME ${CORV_VERSION_FULL}
+        QT_ANDROID_VERSION_CODE ${CORV_VERSION_CODE}
+        QT_ANDROID_MIN_SDK_VERSION 28
+        QT_ANDROID_TARGET_SDK_VERSION 36)
+    # TLS for every https download (Qt loads them by name) and the cellular link's crypto
+    if(EXISTS "${CORV_OPENSSL_ANDROID}/lib/libssl_3.so")
+        set_property(TARGET corv-gcs APPEND PROPERTY QT_ANDROID_EXTRA_LIBS
+            "${CORV_OPENSSL_ANDROID}/lib/libcrypto_3.so" "${CORV_OPENSSL_ANDROID}/lib/libssl_3.so")
+    else()
+        message(WARNING "No OpenSSL for Android (tools/build-openssl-android.sh): no https, no cellular link")
+    endif()
+else()
+    # The LTE cells shipped with the application (cell database, CellDb): celldb/ next to
+    # the executable, 10 MB that are mapped from disk when needed rather than compiled in
+    add_custom_command(TARGET corv-gcs POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/resources/celldb $<TARGET_FILE_DIR:corv-gcs>/celldb
+        COMMENT "Copying the bundled LTE cells")
+endif()

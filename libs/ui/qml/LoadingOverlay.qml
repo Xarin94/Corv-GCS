@@ -114,7 +114,7 @@ Rectangle {
                 text: "CORV"
                 color: Theme.textMain
                 font.family: Theme.fontDisplay
-                font.pixelSize: 34
+                font.pixelSize: Theme.px(34)
                 font.weight: Font.Bold
                 font.letterSpacing: 8
             }
@@ -122,7 +122,7 @@ Rectangle {
                 text: "SYSTEMS"
                 color: Theme.accentBlue
                 font.family: Theme.fontDisplay
-                font.pixelSize: 34
+                font.pixelSize: Theme.px(34)
                 font.weight: Font.Medium
                 font.letterSpacing: 8
             }
@@ -133,7 +133,7 @@ Rectangle {
             text: qsTr("GROUND CONTROL STATION")
             color: Theme.textDim
             font.family: Theme.fontUi
-            font.pixelSize: 12
+            font.pixelSize: Theme.px(12)
             font.weight: Font.Medium
             font.letterSpacing: 5
         }
@@ -164,14 +164,14 @@ Rectangle {
                 text: p.text
                 color: Theme.textMuted
                 font.family: Theme.fontData
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
                 font.letterSpacing: 0.8
             }
             Text {
                 text: Math.round(Math.max(0, Math.min(1, p.bar)) * 100) + "%"
                 color: Theme.textDim
                 font.family: Theme.fontData
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
             }
         }
     }

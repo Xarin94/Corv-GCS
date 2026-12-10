@@ -49,9 +49,56 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 }
 #endif
 
+#ifdef Q_OS_ANDROID
+#include <QJniObject>
+#include <QtCore/qcoreapplication_platform.h>
+#include <sys/system_properties.h>
+#endif
+
 using namespace corv;
 
 namespace {
+#ifdef Q_OS_ANDROID
+/// A phone or tablet: the 3D view light from the first start (SYS CONFIG -> 3D VIEW can
+/// change each), as a desktop's would be on battery. Only keys the operator never set.
+void seedMobileDefaults()
+{
+    Settings &st = Settings::instance();
+    const std::pair<QString, QString> defaults[] = {
+        {u"terrainDetail"_s, u"light"_s},       // a vertex every ~30 m at most
+        {u"terrainRadiusM"_s, u"15000"_s},
+        {u"satelliteRadiusM"_s, u"5000"_s},
+        {u"satDetailMaxZoom"_s, u"16"_s},        // the zoom 17-20 clipmaps off
+        {u"renderQuality"_s, u"eco"_s},          // a pixel per point: 2.5-3 times fewer than a phone's
+        {u"renderFpsCap"_s, u"30"_s},
+    };
+    for (const auto &[key, value] : defaults)
+        if (!st.contains(key)) st.setValue(key, value);
+}
+
+/// The screen on while the ground station is in front, and the Wi-Fi multicast lock:
+/// without it the Wi-Fi chip drops the broadcast MAVLink of a telemetry bridge.
+void androidKeepAwake()
+{
+    QNativeInterface::QAndroidApplication::runOnAndroidMainThread([] {
+        QJniObject activity = QNativeInterface::QAndroidApplication::context();
+        if (!activity.isValid() || !QNativeInterface::QAndroidApplication::isActivityContext()) return;
+        QJniObject window = activity.callObjectMethod("getWindow", "()Landroid/view/Window;");
+        if (window.isValid()) window.callMethod<void>("addFlags", "(I)V", 0x00000080);   // FLAG_KEEP_SCREEN_ON
+    });
+    QJniObject context = QNativeInterface::QAndroidApplication::context();
+    QJniObject wifi = context.callObjectMethod("getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;",
+                                               QJniObject::fromString(u"wifi"_s).object<jstring>());
+    if (!wifi.isValid()) return;
+    static QJniObject lock = wifi.callObjectMethod("createMulticastLock", "(Ljava/lang/String;)Landroid/net/wifi/WifiManager$MulticastLock;",
+                                                   QJniObject::fromString(u"corv-gcs"_s).object<jstring>());
+    if (!lock.isValid()) return;
+    lock.callMethod<void>("setReferenceCounted", "(Z)V", jboolean(false));
+    lock.callMethod<void>("acquire", "()V");
+    LOG_I("app") << "Wi-Fi multicast lock held, screen kept on";
+}
+#endif
+
 /// Windows slows a process down to save power (on battery, or with its window behind
 /// another) and gives it 15.6 ms timers: the frames, which are paced by a timer, came
 /// late and the telemetry with them. Not for a ground station in the field.
@@ -79,6 +126,16 @@ int main(int argc, char *argv[])
     QGuiApplication::setOrganizationName(QString());
     app.setWindowIcon(QIcon(u":/icons/icon-256x256.png"_s));
 
+    QStringList args = app.arguments();
+#ifdef Q_OS_ANDROID
+    // Tests on a device: Qt passes no arguments to a release build, so the debug ones come from
+    // a property only adb can set, e.g. adb shell setprop debug.corv.args "'--debug-port 7777'"
+    {
+        char value[PROP_VALUE_MAX] = {};
+        if (__system_property_get("debug.corv.args", value) > 0)
+            args += QString::fromUtf8(value).split(' '_L1, Qt::SkipEmptyParts);
+    }
+#endif
     QCommandLineParser p;
     p.addHelpOption();
     p.addVersionOption();
@@ -92,12 +149,15 @@ int main(int argc, char *argv[])
     QCommandLineOption grabsOpt(u"grab-script"_s, u"Tests: a file of lines 'ms tab N' / 'ms grab FILE' / 'ms select INDEX' / 'ms emit toggleSatellite' run in order"_s, u"file"_s);
     QCommandLineOption debugPortOpt(u"debug-port"_s, u"Tests: a JSON-RPC debug server on 127.0.0.1:PORT (set, get, call, stats, screenshot, script)"_s, u"port"_s);
     p.addOptions({connectOpt, grabOpt, grabAfterOpt, quitAfterOpt, tabOpt, importOpt, replayOpt, grabsOpt, debugPortOpt});
-    p.process(app);
+    p.process(args);
 
     DebugLog::init();
     // The very first start: the settings of CORV GCS 1.x, if it was used on this computer
     const bool firstStart = qEnvironmentVariableIsEmpty("CORV_DATA_ROOT") && !QFile::exists(DataRoot::root() + u"/settings.json"_s);
     Settings::instance().load();
+#ifdef Q_OS_ANDROID
+    seedMobileDefaults();
+#endif
     int imported = 0;
     if (firstStart)
         if (const QString old = electronSettings::findStore(); !old.isEmpty()) imported = electronSettings::importInto(electronSettings::read(old));
@@ -164,6 +224,11 @@ int main(int argc, char *argv[])
         DebugLog::setHeader(u"Graphics"_s, names.value(api, u"other"_s));
         // A tap away from a text field takes its focus: no touch keyboard on every tap (Windows tablets)
         new TextFocusGuard(w);
+#ifdef Q_OS_ANDROID
+        // The whole screen, without the status and navigation bars
+        w->showFullScreen();
+        androidKeepAwake();
+#endif
     }
 
     if (imported)

@@ -32,6 +32,8 @@ const AVHWDeviceType kHardware[] = {
     AV_HWDEVICE_TYPE_D3D11VA,
 #elif defined(Q_OS_MACOS)
     AV_HWDEVICE_TYPE_VIDEOTOOLBOX,
+#elif defined(Q_OS_ANDROID)
+    AV_HWDEVICE_TYPE_MEDIACODEC,   // (a build of FFmpeg with --enable-mediacodec --enable-jni)
 #else
     AV_HWDEVICE_TYPE_VAAPI,
 #endif

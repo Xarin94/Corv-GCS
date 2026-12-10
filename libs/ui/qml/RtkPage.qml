@@ -29,8 +29,8 @@ Flickable {
 
     Flow {
         id: flow
-        x: 24; y: 24
-        width: page.width - 48
+        x: Theme.pageGap; y: Theme.pageGap
+        width: page.width - 2 * Theme.pageGap
         spacing: 21
 
         SetupPanel {
@@ -137,13 +137,13 @@ Flickable {
             CfgRow { label: "BYTES RX"; CfgValue { text: Rtk.bytesText } }
             CfgRow { label: "GGA SENT"; CfgValue { text: Rtk.ggaSent } }
             CfgRow { label: "RECONNECTS"; CfgValue { text: Rtk.reconnects } }
-            Text { text: qsTr("RTCM MESSAGE TYPES"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1.5; topPadding: 8 }
+            Text { text: qsTr("RTCM MESSAGE TYPES"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Bold; font.letterSpacing: 1.5; topPadding: 8 }
             Column {
                 width: parent.width
                 Text {
                     visible: Rtk.msgTypes.length === 0
                     text: qsTr("No messages yet"); opacity: 0.5
-                    color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 11
+                    color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                 }
                 Repeater {
                     model: Rtk.msgTypes
@@ -151,8 +151,8 @@ Flickable {
                         required property var modelData
                         spacing: 8
                         leftPadding: 4
-                        Text { width: 40; text: parent.modelData.id; color: Theme.accentBlue; font.family: Theme.fontData; font.pixelSize: 11 }
-                        Text { text: Theme.tr(parent.modelData.name); color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 11 }
+                        Text { width: 40; text: parent.modelData.id; color: Theme.accentBlue; font.family: Theme.fontData; font.pixelSize: Theme.px(11) }
+                        Text { text: Theme.tr(parent.modelData.name); color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: Theme.px(11) }
                     }
                 }
             }

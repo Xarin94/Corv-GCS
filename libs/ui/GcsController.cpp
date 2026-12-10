@@ -47,6 +47,10 @@
 
 #include <QJsonObject>
 #include <QPointer>
+#ifdef Q_OS_ANDROID
+#include <QJniObject>
+#include <QtCore/qcoreapplication_platform.h>
+#endif
 #include <QTime>
 #include <cmath>
 
@@ -244,8 +248,19 @@ void GcsController::wireLink()
         m_replay->setConnectionState(m_state);
         emit connectionStateChanged();
     });
-    connect(m_link, &LinkManager::linksChanged, this, [this](const QVariantList &) {
+    connect(m_link, &LinkManager::linksChanged, this, [this](const QVariantList &links) {
         emit activeLinksChanged();
+#ifdef Q_OS_ANDROID
+        // The link goes on with the screen off or another application in front (LinkService.java)
+        const bool on = !links.isEmpty();
+        if (on != m_linkService) {
+            m_linkService = on;
+            QJniObject::callStaticMethod<void>("com/corvsystems/gcs/LinkService", on ? "start" : "stop", "(Landroid/content/Context;)V",
+                                               QNativeInterface::QAndroidApplication::context().object());
+        }
+#else
+        Q_UNUSED(links)
+#endif
     });
     connect(m_conn, &ConnectionManager::connectFailed, this, [this](const QString &, const QString &e) {
         m_state = (m_link && !m_link->activeLinks().isEmpty()) ? u"CONNECTED"_s : u"DISCONNECTED"_s;
@@ -308,8 +323,13 @@ QVariantList GcsController::serialPorts() const
 {
     QVariantList out;
     for (const auto &p : SerialTransport::listPorts())
+#ifdef Q_OS_ANDROID
+        // A USB device: its name says more than /dev/bus/usb/...
+        out << QVariantMap{{u"path"_s, p.path}, {u"label"_s, p.friendlyName.isEmpty() ? p.path : p.friendlyName}};
+#else
         out << QVariantMap{{u"path"_s, p.path},
                            {u"label"_s, p.friendlyName.isEmpty() ? p.path : u"%1  %2"_s.arg(p.path, p.friendlyName)}};
+#endif
     return out;
 }
 

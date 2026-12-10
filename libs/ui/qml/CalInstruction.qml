@@ -28,7 +28,7 @@ Rectangle {
         wrapMode: Text.Wrap
         color: box.kind === "error" ? Theme.statusRed : Theme.textMain
         font.family: Theme.fontUi
-        font.pixelSize: 13
+        font.pixelSize: Theme.px(13)
         font.weight: Font.Medium
         lineHeight: 1.25
     }

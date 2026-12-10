@@ -77,7 +77,7 @@ Item {
                     text: Theme.tr(t.text)
                     color: Theme.textMain
                     font.family: Theme.fontUi
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.px(13)
                 }
                 Timer { interval: 4000; running: true; onTriggered: t.dismiss() }
                 function dismiss() { opacity = 0; removeTimer.start() }
@@ -121,7 +121,7 @@ Item {
                     text: Theme.tr(host.message)
                     color: Theme.textMain
                     font.family: Theme.fontUi
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.px(13)
                     lineHeight: 1.4
                 }
                 Item { width: 1; height: host.mode === "prompt" ? 12 : 20 }
@@ -137,7 +137,7 @@ Item {
                     selectionColor: Qt.rgba(76 / 255, 154 / 255, 1, 0.32)
                     selectedTextColor: Theme.textMain
                     font.family: Theme.fontData
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.px(13)
                     selectByMouse: true
                     background: Rectangle {
                         radius: Theme.radiusSm
@@ -167,7 +167,7 @@ Item {
                             text: qsTr("Cancel")
                             color: Theme.textMutedBright
                             font.family: Theme.fontUi
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.px(12)
                             font.weight: Font.Medium
                         }
                         TapHandler { onTapped: host.close(false) }
@@ -190,7 +190,7 @@ Item {
                             text: qsTr("OK")
                             color: Theme.inkOnAccent
                             font.family: Theme.fontUi
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.px(12)
                             font.weight: Font.Bold
                             font.letterSpacing: 0.5
                         }

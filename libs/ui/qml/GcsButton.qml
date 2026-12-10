@@ -6,7 +6,7 @@ import QtQuick.Controls.Basic
 Rectangle {
     id: b
     property string text: ""
-    property real fontSize: 10.5
+    property real fontSize: Theme.px(10.5)
     property real spacing: 0.7
     property bool primary: false
     property bool blocked: false
@@ -17,7 +17,7 @@ Rectangle {
                                   : (hover.hovered && enabled ? Theme.borderHover : Theme.borderInput)
     signal clicked()
 
-    implicitHeight: 26
+    implicitHeight: Math.max(Theme.px(26), Theme.touchMin)
     implicitWidth: label.implicitWidth + 18
     radius: Theme.radiusSm
     opacity: enabled ? 1 : 0.42

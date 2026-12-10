@@ -67,7 +67,7 @@ Item {
     // ── Left vertical navigation rail ──
     Rectangle {
         id: nav
-        width: 232
+        width: Theme.setupNavW
         height: parent.height
         color: Theme.bgDrawer
         Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.borderAccent }
@@ -119,7 +119,7 @@ Item {
                                     text: Theme.tr(grp.modelData.name)
                                     color: Theme.groupAmber
                                     font.family: Theme.fontUi
-                                    font.pixelSize: 10
+                                    font.pixelSize: Theme.px(10)
                                     font.weight: Font.Bold
                                     font.letterSpacing: 1.6
                                 }
@@ -167,7 +167,7 @@ Item {
                                         text: Theme.tr(navEntry.modelData[0])
                                         color: navEntry.active ? Theme.textMain : (navMouse.containsMouse ? Theme.textMutedBright : Theme.textMuted)
                                         font.family: Theme.fontUi
-                                        font.pixelSize: 11
+                                        font.pixelSize: Theme.px(11)
                                         font.weight: navEntry.active ? Font.DemiBold : Font.Medium
                                         font.letterSpacing: 0.6
                                     }
@@ -181,7 +181,7 @@ Item {
                                         text: Theme.tr(navEntry.modelData[1])
                                         color: Theme.textDim
                                         font.family: Theme.fontUi
-                                        font.pixelSize: 10
+                                        font.pixelSize: Theme.px(10)
                                         font.letterSpacing: 0.2
                                     }
                                     StatusDot { anchors.right: parent.right; anchors.rightMargin: 10; visible: page.busy(navEntry.modelData[0]) }
@@ -211,10 +211,21 @@ Item {
         width: parent.width - nav.width
         height: parent.height
 
-        Row {
+        Flickable {
             visible: page.current === "CONNECTION"
-            x: Math.max(28, (content.width - (360 * 2 + 24)) / 2)
-            y: 28
+            anchors.fill: parent
+            contentWidth: width
+            contentHeight: connFlow.implicitHeight + 2 * connFlow.y
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { }
+        Flow {
+            id: connFlow
+            // Side by side when they fit, centred; one under the other on a phone
+            readonly property bool two: content.width - 2 * Theme.pageGap >= 360 * 2 + 24
+            x: two ? Math.max(Theme.pageGap, (content.width - (360 * 2 + 24)) / 2) : Theme.pageGap
+            y: Theme.compact ? Theme.pageGap : 28
+            width: two ? 360 * 2 + 24 : content.width - 2 * Theme.pageGap
             spacing: 24
             ConnectionPanel { }
             SetupPanel {
@@ -233,7 +244,7 @@ Item {
                         border.width: 1
                         CfgLabel {
                             x: 12; y: 7
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.px(10)
                             font.letterSpacing: 1
                             text: Theme.tr(parent.modelData[0])
                         }
@@ -242,12 +253,13 @@ Item {
                             text: Theme.tr(parent.modelData[1])
                             color: Vehicle.connected ? Theme.textMain : Theme.textDim
                             font.family: Theme.fontData
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.px(12)
                             font.weight: Font.Medium
                         }
                     }
                 }
             }
+        }
         }
 
         AccelCalPage { visible: page.current === "ACCELEROMETER"; anchors.fill: parent }
@@ -271,15 +283,15 @@ Item {
 
         LogDownloadPage {
             visible: page.current === "LOG DOWNLOAD"
-            x: 24; y: 24
-            width: parent.width - 48
-            height: parent.height - 48
+            x: Theme.pageGap; y: Theme.pageGap
+            width: parent.width - 2 * Theme.pageGap
+            height: parent.height - 2 * Theme.pageGap
         }
         ParametersPage {
             visible: page.current === "PARAMETERS"
-            x: 24; y: 24
-            width: parent.width - 48
-            height: parent.height - 48
+            x: Theme.pageGap; y: Theme.pageGap
+            width: parent.width - 2 * Theme.pageGap
+            height: parent.height - 2 * Theme.pageGap
         }
     }
 }

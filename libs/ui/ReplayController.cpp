@@ -2,12 +2,14 @@
 
 #include "core/DataRoot.h"
 #include "core/DebugLog.h"
+#include "core/FileUrl.h"
 #include "core/Settings.h"
 #include "ui/DialogHub.h"
 #include "ui/FftController.h"
 #include "ui/MapItem.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -116,7 +118,18 @@ QUrl ReplayController::logsFolder() const
     return QUrl::fromLocalFile(!last.isEmpty() && QDir(last).exists() ? last : DataRoot::logsDir());
 }
 
-void ReplayController::open(const QUrl &file) { openPath(file.toLocalFile()); }
+void ReplayController::open(const QUrl &file)
+{
+    if (file.isLocalFile()) return openPath(file.toLocalFile());
+    // An Android document (content://) cannot be memory-mapped: a copy in the data folder first
+    const QString copy = DataRoot::dir(u"replay-cache"_s) + '/'_L1 + fileNameOf(file);
+    QFile::remove(copy);
+    if (!QFile::copy(filePathOf(file), copy)) {
+        DialogHub::toast(u"Cannot read %1"_s.arg(fileNameOf(file)));
+        return;
+    }
+    openPath(copy);
+}
 
 void ReplayController::openPath(const QString &path)
 {

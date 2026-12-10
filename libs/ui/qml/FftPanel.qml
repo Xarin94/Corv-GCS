@@ -12,11 +12,11 @@ LeftBar {
 
     component Small: Text {
         color: Theme.textMuted
-        font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.5
+        font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.DemiBold; font.letterSpacing: 0.5
     }
     component SectionTitle: Text {
         color: Theme.textMain
-        font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1
+        font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Bold; font.letterSpacing: 1
     }
 
     // ── Dominant harmonic lines card ──
@@ -48,7 +48,7 @@ LeftBar {
                         width: 38
                         text: Theme.tr(peak.modelData.label)
                         color: Theme.textDim
-                        font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1
+                        font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1
                     }
                     Column {
                         id: peakCol
@@ -61,7 +61,7 @@ LeftBar {
                             text: Theme.tr(peak.modelData.none || "")
                             wrapMode: Text.Wrap
                             color: Theme.textDim
-                            font.family: Theme.fontUi; font.pixelSize: 10
+                            font.family: Theme.fontUi; font.pixelSize: Theme.px(10)
                         }
                         Text {
                             width: parent.width
@@ -70,7 +70,7 @@ LeftBar {
                             text: Theme.tr(peak.modelData.main || "")
                             wrapMode: Text.Wrap
                             color: Theme.textMain
-                            font.family: Theme.fontData; font.pixelSize: 11
+                            font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                         }
                         Text {
                             width: parent.width
@@ -79,7 +79,7 @@ LeftBar {
                             wrapMode: Text.Wrap
                             color: peak.modelData.moreDim ? Theme.textDim : Theme.textMuted
                             font.family: peak.modelData.moreDim ? Theme.fontUi : Theme.fontData
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.px(10)
                         }
                     }
                 }
@@ -134,7 +134,7 @@ LeftBar {
                                     anchors.centerIn: parent
                                     text: Theme.tr(parent.modelData[1])
                                     color: parent.active ? Theme.textMain : (segMouse.containsMouse ? Theme.textMutedBright : Theme.textDim)
-                                    font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 0.8
+                                    font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 0.8
                                 }
                                 MouseArea { id: segMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Fft.sensor = parent.modelData[0] }
                             }
@@ -148,14 +148,14 @@ LeftBar {
                 Text {
                     text: Theme.tr(Fft.sourceText)
                     color: Theme.textMuted
-                    font.family: Theme.fontData; font.pixelSize: 10
+                    font.family: Theme.fontData; font.pixelSize: Theme.px(10)
                 }
                 CfgSelect {
                     visible: Fft.streams.length > 0
                     enabled: Fft.streams.length > 1
                     width: Math.min(bar.width - 48, 220)
                     implicitHeight: 22
-                    fontSize: 9.5
+                    fontSize: Theme.px(9.5)
                     tip: "IMU samples of the log the spectrum is computed from"
                     options: Fft.streams
                     value: Fft.stream
@@ -166,7 +166,7 @@ LeftBar {
                 Layout.fillWidth: true
                 text: Theme.tr(Fft.unit)
                 color: Theme.textDim
-                font.family: Theme.fontUi; font.pixelSize: 10
+                font.family: Theme.fontUi; font.pixelSize: Theme.px(10)
             }
             SpectrumView {
                 id: live
@@ -180,7 +180,7 @@ LeftBar {
                 Row { spacing: 4; Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 10; height: 2.5; radius: 1; color: "#4C9AFF" } Small { text: qsTr("NOW") } }
                 Row { spacing: 4; Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 10; height: 2.5; radius: 1; color: "#F59E0B" } Small { text: qsTr("PEAK 10 s") } }
                 Item { Layout.fillWidth: true }
-                Text { text: live.readout; color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 10 }
+                Text { text: live.readout; color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: Theme.px(10) }
             }
         }
     }
@@ -202,7 +202,7 @@ LeftBar {
             Text {
                 text: qsTr("frequency down, time to the right, colour = level")
                 color: Theme.textDim
-                font.family: Theme.fontUi; font.pixelSize: 10
+                font.family: Theme.fontUi; font.pixelSize: Theme.px(10)
             }
             SpectrumView {
                 id: wf
@@ -228,9 +228,9 @@ LeftBar {
                         GradientStop { position: 1.00; color: Qt.rgba(252 / 255, 1, 164 / 255, 1) }
                     }
                 }
-                Text { text: wf.rangeText; color: Theme.textMuted; font.family: Theme.fontData; font.pixelSize: 10 }
+                Text { text: wf.rangeText; color: Theme.textMuted; font.family: Theme.fontData; font.pixelSize: Theme.px(10) }
                 Item { Layout.fillWidth: true }
-                Text { text: wf.readout; color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 10 }
+                Text { text: wf.readout; color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: Theme.px(10) }
             }
         }
     }

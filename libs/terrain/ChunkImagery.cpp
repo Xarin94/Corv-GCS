@@ -315,7 +315,7 @@ void ChunkImagery::startJob(const ChunkKey &key, int band, double dist)
     job->lonRight = b.lonRight;
 
     // The band's zoom, stepped down until the tiles fit the band's cap
-    const int cap = kBands[band].cap;
+    const int cap = std::min(kBands[band].cap, m_maxSize);
     int z = kBands[band].zoom;
     auto span = [&](int zz, int &tx0, int &ty0, int &nx, int &ny) {
         tx0 = int(std::floor(tileXf(b.lonLeft, zz)));

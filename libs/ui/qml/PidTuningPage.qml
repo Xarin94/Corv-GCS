@@ -44,8 +44,8 @@ Flickable {
 
     Column {
         id: col
-        x: 24; y: 24
-        width: page.width - 48
+        x: Theme.pageGap; y: Theme.pageGap
+        width: page.width - 2 * Theme.pageGap
         spacing: 16
         Row {
             spacing: 6

@@ -31,6 +31,7 @@ Rectangle {
     readonly property bool hasGps: hasState && !(lte && Vehicle.gpsReceiver === 0)
     readonly property bool compact: width < 1500     // chip details shortened, field labels hidden
     readonly property bool tight: width < 1360       // chip details, pre-arm text and the type's quick mode hidden
+    readonly property bool phone: width < 1100       // a phone on its side: no mission speed field, so ARM stays on screen
     // Airborne (as the ARM dialog judges it): TAKEOFF is offered only on aircraft on the ground
     readonly property bool airborne: hasState && Vehicle.armed && !Vehicle.groundSpeedOnly
         && ((Vehicle.homeSet && Vehicle.altRel > 2) || Vehicle.groundspeed > 1.5 || Vehicle.airspeed > 1.5)
@@ -90,7 +91,7 @@ Rectangle {
         readonly property color glyphTone: level < 0 ? Theme.textDim : level === 0 ? Theme.textMutedBright : tone
         readonly property string shownDetail: bar.tight ? "" : bar.compact ? shortDetail : detail
 
-        implicitWidth: chipRow.implicitWidth + 18
+        implicitWidth: chipRow.implicitWidth + (bar.phone ? 10 : 18)
         implicitHeight: 40
         radius: Theme.radiusSm
         color: level >= 1 ? Qt.rgba(tone.r, tone.g, tone.b, 0.13)
@@ -102,11 +103,12 @@ Rectangle {
 
         Row {
             id: chipRow
-            x: 9
+            x: bar.phone ? 5 : 9
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
             Item {
                 id: leadBox
+                visible: !bar.phone   // a phone: the title says what it is, the glyph takes room ARM needs
                 anchors.verticalCenter: parent.verticalCenter
                 width: childrenRect.width
                 height: childrenRect.height
@@ -118,7 +120,7 @@ Rectangle {
                     text: Theme.tr(chip.title)
                     color: chip.level >= 1 ? chip.tone : Theme.textMuted
                     font.family: Theme.fontUi
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.px(10)
                     font.weight: Font.Bold
                     font.letterSpacing: 1.0
                 }
@@ -129,7 +131,7 @@ Rectangle {
                         text: Theme.tr(chip.value)
                         color: chip.level < 0 ? Theme.textMuted : chip.level === 0 ? Theme.textMain : chip.tone
                         font.family: Theme.fontData
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.px(13)
                         font.weight: Font.DemiBold
                         font.features: { "tnum": 1 }
                     }
@@ -139,7 +141,7 @@ Rectangle {
                         text: chip.shownDetail
                         color: Theme.textDim
                         font.family: Theme.fontData
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.px(11)
                         font.features: { "tnum": 1 }
                     }
                 }
@@ -154,8 +156,8 @@ Rectangle {
         id: mainRow
         anchors.fill: parent
         anchors.topMargin: 1
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
+        anchors.leftMargin: bar.phone ? 8 : 12
+        anchors.rightMargin: bar.phone ? 8 : 12
         spacing: bar.tight ? 4 : bar.compact ? 6 : 10
 
         // ── 1. FLIGHT STATE: armed / disarmed and the flight timer ──
@@ -179,7 +181,7 @@ Rectangle {
                     text: Theme.tr(stateBadge.live ? "ARMED" : Vehicle.demo ? "DEMO" : "DISARMED")
                     color: stateBadge.live ? Theme.bgBar : Vehicle.demo ? Theme.accentBlue : Theme.textMuted
                     font.family: Theme.fontUi
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.px(10)
                     font.weight: Font.Bold
                     font.letterSpacing: 1.1
                 }
@@ -200,7 +202,7 @@ Rectangle {
                     text: Vehicle.flightTime.startsWith("00:") ? Vehicle.flightTime.substring(3) : Vehicle.flightTime
                     color: Vehicle.armed ? Theme.textMain : Theme.textMuted
                     font.family: Theme.fontData
-                    font.pixelSize: 11
+                    font.pixelSize: Theme.px(11)
                     font.features: { "tnum": 1 }
                     HoverTip { text: "Flight time (runs while armed)" }
                 }
@@ -325,7 +327,7 @@ Rectangle {
                 displayText: bar.hasState ? Vehicle.flightMode : "--"
                 onActivated: (i) => Gcs.setMode(model[i])
                 font.family: Theme.fontUi
-                font.pixelSize: 13
+                font.pixelSize: Theme.px(13)
                 font.weight: Font.Bold
                 itemHeight: 26
                 popupMinWidth: Math.max(width, 160)
@@ -448,11 +450,12 @@ Rectangle {
             }
         }
 
-        VDiv {}
+        VDiv { visible: !bar.phone }
 
         // ── 4. MISSION SPEED ──
         Row {
             id: actGrp
+            visible: !bar.phone
             Layout.alignment: Qt.AlignVCenter
             spacing: 5
 
@@ -469,7 +472,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("SPD")
                 color: Theme.textMuted
-                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.0
+                font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.0
             }
             TextField {
                 id: speed
@@ -485,7 +488,7 @@ Rectangle {
                 verticalAlignment: TextInput.AlignVCenter
                 color: Theme.textMain
                 font.family: Theme.fontData
-                font.pixelSize: 13
+                font.pixelSize: Theme.px(13)
                 validator: DoubleValidator { bottom: 0.5; top: 100; decimals: 1 }
                 onAccepted: actGrp.sendSpeed()
                 HoverHandler { id: spdHover }
@@ -504,7 +507,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "m/s"
                 color: Theme.textDim
-                font.family: Theme.fontData; font.pixelSize: 11
+                font.family: Theme.fontData; font.pixelSize: Theme.px(11)
             }
             CmdButton {
                 implicitHeight: 36
@@ -557,7 +560,7 @@ Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             text: parent.parent.st === 0 ? "PRE-ARM" : parent.parent.st === 1 ? "READY" : "CHECK"
                             color: parent.parent.st === 0 ? Theme.textDim : parent.parent.tone
-                            font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 0.9
+                            font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 0.9
                         }
                     }
                     HoverTip {

@@ -44,7 +44,7 @@ Rectangle {
             text: Theme.tr(strip.title)
             color: Theme.textMain
             font.family: Theme.fontUi
-            font.pixelSize: 11
+            font.pixelSize: Theme.px(11)
             font.weight: Font.Bold
             font.letterSpacing: 1.8
         }
@@ -55,7 +55,7 @@ Rectangle {
             text: Theme.tr(strip.label)
             color: strip.stateColor
             font.family: Theme.fontUi
-            font.pixelSize: 11
+            font.pixelSize: Theme.px(11)
             font.weight: Font.DemiBold
             font.letterSpacing: 0.8
         }
@@ -66,7 +66,7 @@ Rectangle {
             text: Theme.tr(strip.count)
             color: Theme.textMutedBright
             font.family: Theme.fontData
-            font.pixelSize: 11
+            font.pixelSize: Theme.px(11)
         }
         Repeater {
             model: strip.buttons
@@ -89,7 +89,7 @@ Rectangle {
                     text: Theme.tr(btn.modelData.text)
                     color: Theme.textMain
                     font.family: Theme.fontUi
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.px(10)
                     font.weight: Font.DemiBold
                     font.letterSpacing: 0.8
                 }

@@ -40,7 +40,7 @@ Rectangle {
             text: Theme.tr(pop.title)
             color: Theme.textMain
             font.family: Theme.fontDisplay
-            font.pixelSize: 12
+            font.pixelSize: Theme.px(12)
             font.weight: Font.Bold
             font.letterSpacing: 1.6
         }

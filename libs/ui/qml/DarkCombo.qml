@@ -7,7 +7,7 @@ ComboBox {
     id: cb
     property color textColor: Theme.textMain
     property real itemHeight: 26
-    property int itemPixelSize: font.pixelSize > 0 ? font.pixelSize : 12
+    property int itemPixelSize: font.pixelSize > 0 ? font.pixelSize : Theme.px(12)
     property string itemFamily: font.family
     property real popupMinWidth: 120
     property real popupMaxHeight: 360

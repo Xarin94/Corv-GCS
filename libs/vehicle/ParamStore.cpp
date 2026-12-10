@@ -465,6 +465,7 @@ void ParamStore::writeMany(const QList<QPair<QString, double>> &list, std::funct
 bool ParamStore::saveFile(const QString &path, QString *error) const
 {
     QSaveFile f(path);
+    f.setDirectWriteFallback(true);   // an Android document (content://) has no folder to write a temporary into
     if (!f.open(QIODevice::WriteOnly)) {
         if (error) *error = f.errorString();
         return false;

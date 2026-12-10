@@ -22,8 +22,11 @@ Item {
                   : Math.max(28, slot.childrenRect.height, full ? 0 : lbl.implicitHeight) + 8
 
     HoverHandler { id: rowHover; enabled: r.tip.length > 0 }
+    // A finger has no hover: a tap on the label shows the tip, for a while or until the next tap
+    property bool tipShown: false
+    Timer { id: tipTimer; interval: 6000; onTriggered: r.tipShown = false }
     ToolTip {
-        visible: r.tip.length > 0 && rowHover.hovered
+        visible: r.tip.length > 0 && (rowHover.hovered || r.tipShown)
         delay: 650
         y: r.height
         width: Math.min(implicitWidth, r.width)
@@ -39,7 +42,7 @@ Item {
             wrapMode: Text.Wrap
             color: Theme.textMain
             font.family: Theme.fontUi
-            font.pixelSize: 11
+            font.pixelSize: Theme.px(11)
             lineHeight: 1.3
         }
     }
@@ -52,7 +55,7 @@ Item {
         wrapMode: Text.Wrap
         color: Theme.textMuted
         font.family: Theme.fontUi
-        font.pixelSize: 11
+        font.pixelSize: Theme.px(11)
         lineHeight: 15.5
         lineHeightMode: Text.FixedHeight
     }
@@ -67,7 +70,7 @@ Item {
             text: Theme.tr(r.sub)
             color: Theme.textDim
             font.family: Theme.fontUi
-            font.pixelSize: 10
+            font.pixelSize: Theme.px(10)
             font.weight: Font.Bold
             font.letterSpacing: 1.5
         }
@@ -82,10 +85,15 @@ Item {
         wrapMode: Text.Wrap
         color: Theme.textMuted
         font.family: Theme.fontUi
-        font.pixelSize: 11
+        font.pixelSize: Theme.px(11)
         font.weight: Font.Medium
         font.letterSpacing: 0.35
         lineHeight: 1.25
+        TapHandler {
+            enabled: r.tip.length > 0
+            acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Stylus
+            onTapped: { r.tipShown = !r.tipShown; if (r.tipShown) tipTimer.restart() }
+        }
     }
     Item {
         id: slot

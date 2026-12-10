@@ -9,6 +9,6 @@ Text {
     color: !result ? Theme.textDim : result.kind === "running" ? Theme.accentOrange
          : result.kind === "ok" ? Theme.accentGreen : result.kind === "error" ? Theme.statusRed : Theme.textMuted
     font.family: Theme.fontUi
-    font.pixelSize: 11
+    font.pixelSize: Theme.px(11)
     lineHeight: 1.25
 }

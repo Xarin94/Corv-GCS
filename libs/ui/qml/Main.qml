@@ -9,16 +9,22 @@ Window {
     id: win
     width: 1600
     height: 920
-    minimumWidth: 1100
-    minimumHeight: 700
+    // A phone or tablet has its screen, whatever its size: no least window, no frame to drop
+    minimumWidth: Theme.mobile ? 0 : 1100
+    minimumHeight: Theme.mobile ? 0 : 700
     visible: true
-    flags: Qt.Window | Qt.FramelessWindowHint
+    flags: Theme.mobile ? Qt.Window : Qt.Window | Qt.FramelessWindowHint
     color: Theme.bg
     title: "CORV GCS v" + Gcs.version
 
     onWidthChanged: Theme.winW = width
     onHeightChanged: Theme.winH = height
-    Component.onCompleted: { Theme.winW = width; Theme.winH = height }
+    Component.onCompleted: {
+        Theme.winW = width
+        Theme.winH = height
+        // SYS CONFIG -> APPLICATION -> TEXT SIZE (uiTextScale), which also sets it when changed
+        Theme.textScale = Theme.textScaleOf(SysConfig.value("uiTextScale", Theme.defaultTextScale))
+    }
 
     HeaderBar {
         id: header
@@ -33,6 +39,8 @@ Window {
         trajectory: flightView.scene.trajectory
         onToggleCamera: flightView.scene.thirdPerson = !flightView.scene.thirdPerson
         onToggleTrajectory: flightView.scene.trajectory = !flightView.scene.trajectory
+        mapView: flightView.swapped
+        onToggleMapView: flightView.swapped = !flightView.swapped
         onToggleSatellite: flightView.scene.schematic = !flightView.scene.schematic
         onToggleHorizonLock: flightView.hud.pitchLocked = !flightView.hud.pitchLocked
         onToggleTheme: {
@@ -157,14 +165,15 @@ Window {
     }
 
     TitleBar {
+        visible: !Theme.mobile
         window: win
         width: parent.width
         z: 100
     }
 
-    // Frameless window resize edges
-    MouseArea { z: 101; anchors.right: parent.right; anchors.bottom: parent.bottom; width: 8; height: 8; cursorShape: Qt.SizeFDiagCursor; onPressed: win.startSystemResize(Qt.RightEdge | Qt.BottomEdge) }
-    MouseArea { z: 101; anchors.right: parent.right; y: 36; width: 3; height: parent.height - 44; cursorShape: Qt.SizeHorCursor; onPressed: win.startSystemResize(Qt.RightEdge) }
-    MouseArea { z: 101; anchors.left: parent.left; y: 36; width: 3; height: parent.height - 44; cursorShape: Qt.SizeHorCursor; onPressed: win.startSystemResize(Qt.LeftEdge) }
-    MouseArea { z: 101; anchors.bottom: parent.bottom; x: 8; width: parent.width - 16; height: 3; cursorShape: Qt.SizeVerCursor; onPressed: win.startSystemResize(Qt.BottomEdge) }
+    // Frameless window resize edges (none on a phone or tablet)
+    MouseArea { z: 101; enabled: !Theme.mobile; anchors.right: parent.right; anchors.bottom: parent.bottom; width: 8; height: 8; cursorShape: Qt.SizeFDiagCursor; onPressed: win.startSystemResize(Qt.RightEdge | Qt.BottomEdge) }
+    MouseArea { z: 101; enabled: !Theme.mobile; anchors.right: parent.right; y: 36; width: 3; height: parent.height - 44; cursorShape: Qt.SizeHorCursor; onPressed: win.startSystemResize(Qt.RightEdge) }
+    MouseArea { z: 101; enabled: !Theme.mobile; anchors.left: parent.left; y: 36; width: 3; height: parent.height - 44; cursorShape: Qt.SizeHorCursor; onPressed: win.startSystemResize(Qt.LeftEdge) }
+    MouseArea { z: 101; enabled: !Theme.mobile; anchors.bottom: parent.bottom; x: 8; width: parent.width - 16; height: 3; cursorShape: Qt.SizeVerCursor; onPressed: win.startSystemResize(Qt.BottomEdge) }
 }

@@ -7,7 +7,7 @@ Rectangle {
     property var parts: []
     property real iconSize: 14
     property string glyph: ""
-    property real glyphSize: 16
+    property real glyphSize: Theme.px(16)
     property string tip: ""
     property color iconColor: hover.hovered && enabled ? Theme.textMain : Theme.textMuted
     signal clicked()

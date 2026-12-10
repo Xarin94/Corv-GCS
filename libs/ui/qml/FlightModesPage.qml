@@ -11,7 +11,7 @@ Flickable {
     readonly property var defaults: ["0", "2", "5", "3", "6", "9"]
     Column {
         id: col
-        x: 24; y: 24
+        x: Theme.pageGap; y: Theme.pageGap
         spacing: 21
         SetupPanel {
             title: "FLIGHT MODES"
@@ -46,7 +46,7 @@ Flickable {
                         text: Theme.tr(page.bands[parent.index])
                         color: Theme.textDim
                         font.family: Theme.fontData
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.px(10)
                     }
                 }
             }

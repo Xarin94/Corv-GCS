@@ -35,8 +35,8 @@ Flickable {
 
     Flow {
         id: flow
-        x: 24; y: 24
-        width: page.width - 48
+        x: Theme.pageGap; y: Theme.pageGap
+        width: page.width - 2 * Theme.pageGap
         spacing: 21
 
         SetupPanel {
@@ -128,13 +128,13 @@ Flickable {
                     textFormat: Text.StyledText
                     wrapMode: Text.Wrap
                     color: Theme.textMutedBright
-                    font.family: Theme.fontData; font.pixelSize: 11
+                    font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                     lineHeight: 1.5
                 }
             }
             CfgNote {
                 opacity: 0.6
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
                 text: qsTr("Livox SDK2 over UDP: the LiDAR must reach this host on ports 56101 / 56201 / 56301 / 56401 through the LAN bridge. Raise SR_POSITION and SR_EXTRA1 to 10 Hz for a sharper map.")
             }
         }
@@ -234,7 +234,7 @@ Flickable {
             }
             CfgNote {
                 opacity: 0.6
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
                 text: qsTr("Angles are ZYX Euler of the LiDAR body relative to the aircraft body (FRD). The Mid-360 sees 360° × (−7°…+52°): mounted flat under the belly it is blind straight down, tilt it to close the gap.")
             }
         }

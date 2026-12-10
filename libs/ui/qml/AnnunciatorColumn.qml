@@ -67,7 +67,7 @@ Item {
                     text: Theme.tr(a.modelData.label)
                     color: a.tone
                     font.family: Theme.fontUi
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.px(14)
                     font.weight: Font.Bold
                     font.letterSpacing: 0.9
                 }
@@ -78,7 +78,7 @@ Item {
                     color: a.tone
                     opacity: 0.72
                     font.family: Theme.fontData
-                    font.pixelSize: 9
+                    font.pixelSize: Theme.px(9)
                     font.weight: Font.Bold
                 }
             }
@@ -89,7 +89,7 @@ Item {
                 text: Theme.tr(a.modelData.value)
                 color: Theme.textMain
                 font.family: Theme.fontData
-                font.pixelSize: 11
+                font.pixelSize: Theme.px(11)
             }
         }
 

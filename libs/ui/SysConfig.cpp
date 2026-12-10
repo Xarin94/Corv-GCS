@@ -6,6 +6,7 @@
 #include "core/DataRoot.h"
 #include "core/DebugLog.h"
 #include "core/ElectronSettings.h"
+#include "core/FileUrl.h"
 #include "core/Settings.h"
 #include "gpu/SceneItem.h"
 #include "scene/RenderQuality.h"
@@ -171,7 +172,7 @@ QString SysConfig::value(const QString &key, const QString &fallback) const
 void SysConfig::setValue(const QString &key, const QString &value)
 {
     Settings::instance().setValue(key, value);
-    if (key == "terrainRadiusM"_L1 || key == "satelliteRadiusM"_L1) emit viewChanged();
+    if (key == "terrainRadiusM"_L1 || key == "satelliteRadiusM"_L1 || key == "terrainDetail"_L1) emit viewChanged();
     if (key == "renderFpsCap"_L1) applyFrameCap();
 }
 
@@ -400,8 +401,11 @@ void SysConfig::selectHgtFolder(const QUrl &folder)
 
 double SysConfig::terrainRadius() const
 {
+    // 10 / 15 / 20 km: the smaller ones of a phone or tablet (15 km the Android default, main.cpp)
     const double v = Settings::instance().value(u"terrainRadiusM"_s, 35000).toDouble();
-    return v == 50000 || v == 70000 ? v : 35000;
+    for (double o : {10000.0, 15000.0, 20000.0, 50000.0, 70000.0})
+        if (v == o) return v;
+    return 35000;
 }
 
 double SysConfig::satelliteRadius() const
@@ -456,6 +460,19 @@ void SysConfig::setRenderQuality(const QString &q)
     if (renderQuality::normalize(q) == renderQuality()) return;
     Settings::instance().setValue(u"renderQuality"_s, renderQuality::normalize(q));
     emit displayChanged();
+}
+
+QString SysConfig::terrainDetail() const
+{
+    return Settings::instance().value(u"terrainDetail"_s).toString() == "light"_L1 ? u"light"_s : u"full"_s;
+}
+
+void SysConfig::setTerrainDetail(const QString &d)
+{
+    const QString v = d == "light"_L1 ? u"light"_s : u"full"_s;
+    if (v == terrainDetail()) return;
+    Settings::instance().setValue(u"terrainDetail"_s, v);
+    emit viewChanged();
 }
 
 void SysConfig::setAltitudeOffset(const QString &text)
@@ -807,8 +824,8 @@ QString SysConfig::debugLogName() const
 void SysConfig::saveDebugLogCopy(const QUrl &file)
 {
     DebugLog::flushSync();
-    const QString target = file.toLocalFile();
-    QFile::remove(target);
+    const QString target = filePathOf(file);
+    if (file.isLocalFile()) QFile::remove(target);
     if (QFile::copy(DebugLog::filePath(), target)) emit toast(u"Debug log saved: %1"_s.arg(target));
     else emit toast(u"Could not save the debug log to %1"_s.arg(target));
 }

@@ -10,7 +10,7 @@ Flickable {
     clip: true
     Column {
         id: col
-        x: 24; y: 24
+        x: Theme.pageGap; y: Theme.pageGap
         spacing: 21
         SetupPanel {
             title: "RC INPUT CHANNELS"
@@ -22,7 +22,7 @@ Flickable {
                     required property var modelData
                     spacing: 10
                     height: 18
-                    Text { width: 40; anchors.verticalCenter: parent.verticalCenter; text: "CH" + (parent.index + 1); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold }
+                    Text { width: 40; anchors.verticalCenter: parent.verticalCenter; text: "CH" + (parent.index + 1); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.DemiBold }
                     Rectangle {
                         id: outer
                         width: 380; height: 12
@@ -40,8 +40,8 @@ Flickable {
                             opacity: 0.8
                         }
                     }
-                    Text { width: 40; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight; text: Theme.tr(parent.modelData.value || 0); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 11 }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: SetupCfg.rcCalibrating || parent.modelData.min < parent.modelData.max ? parent.modelData.min + "/" + parent.modelData.max : "--/--"; color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 10 }
+                    Text { width: 40; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight; text: Theme.tr(parent.modelData.value || 0); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: Theme.px(11) }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: SetupCfg.rcCalibrating || parent.modelData.min < parent.modelData.max ? parent.modelData.min + "/" + parent.modelData.max : "--/--"; color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: Theme.px(10) }
                 }
             }
             Row {

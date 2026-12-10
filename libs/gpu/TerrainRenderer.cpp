@@ -667,7 +667,12 @@ void TerrainRenderer::prepare(const TerrainFrame &f, QRhiRenderPassDescriptor *r
     u->updateDynamicBuffer(m_ubuf.get(), 0, sizeof(Ubuf), &ub);
 
     const auto planes = frustumPlanes(f.viewProj);
-    const float lodPixelScale = 2.f * std::tan(f.fovDeg * float(M_PI) / 360.f) / std::max(1.f, f.viewportHeight);
+    // LIGHT: the error target in points (a phone has 2.5-3 device pixels to the point) and doubled
+    const float lodViewport = f.light ? f.viewportHeight / std::max(1.f, f.pixelRatio) : f.viewportHeight;
+    const float lodPixels = f.light ? 2.f * kLodPixels : kLodPixels;
+    const float lodPixelScale = 2.f * std::tan(f.fovDeg * float(M_PI) / 360.f) / std::max(1.f, lodViewport);
+    // LIGHT: patch meshes from 2 up, a vertex per sample at most (meshes 0 and 1 subdivide)
+    const int minPatchMesh = f.light ? 2 : 0;
     m_visible = 0;
     m_triangles = 0;
 
@@ -690,7 +695,7 @@ void TerrainRenderer::prepare(const TerrainFrame &f, QRhiRenderPassDescriptor *r
             const float mpp = std::max(1e-3f, dist) * lodPixelScale;
             // Ground spacing of the samples: 30.9 m for SRTM1, ~93 m for SRTM3
             const float spacing = std::max(kSrtm1SpacingM * 0.9f, float(d.dz));
-            const float ideal = kLodPixels * mpp / spacing;
+            const float ideal = lodPixels * mpp / spacing;
             int step = 1;
             if (ideal > 1) step = std::min(8, 1 << int(std::floor(std::log2(ideal))));
             if ((size - 1) % step) step = 1;
@@ -721,10 +726,11 @@ void TerrainRenderer::prepare(const TerrainFrame &f, QRhiRenderPassDescriptor *r
                     const QVector3D phi(float(d.x0 + (px + 1) * kPatch * d.dx), hi.y(), float(d.z0 + (py + 1) * kPatch * d.dz));
                     if (!boxVisible(planes, plo, phi)) continue;
                     const QVector3D pq(std::clamp(p.x(), plo.x(), phi.x()), std::clamp(p.y(), plo.y(), phi.y()), std::clamp(p.z(), plo.z(), phi.z()));
-                    const float pideal = kLodPixels * std::max(1e-3f, (p - pq).length()) * lodPixelScale / spacing;
+                    const float pideal = lodPixels * std::max(1e-3f, (p - pq).length()) * lodPixelScale / spacing;
                     int mesh = 0;
                     if (pideal >= 0.5f) mesh = 2 + stepIndex(pideal > 1 ? std::min(8, 1 << int(std::floor(std::log2(pideal)))) : 1);
                     else if (pideal >= 0.25f) mesh = 1;
+                    mesh = std::max(mesh, minPatchMesh);
                     add(kChunkMeshes + mesh, kPatchStep[mesh], float(px * kPatch), float(py * kPatch));
                 }
         }

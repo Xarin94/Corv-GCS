@@ -5,13 +5,13 @@ import QtQuick.Controls.Basic
 
 TextField {
     id: f
-    property real fontSize: 11
+    property real fontSize: Theme.px(11)
     property bool numeric: false
     property color frame: Theme.borderInput
     property string committedText: ""
     signal committed(string text)
 
-    implicitHeight: 26
+    implicitHeight: Math.max(Theme.px(26), Theme.touchMin)
     implicitWidth: 96
     leftPadding: 8
     rightPadding: 8

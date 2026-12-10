@@ -15,6 +15,9 @@
 #include <QTimer>
 
 #include <cstdio>
+#ifdef Q_OS_ANDROID
+#include <android/log.h>
+#endif
 #include <deque>
 #include <map>
 
@@ -239,7 +242,12 @@ void DebugLog::write(Level lvl, const QString &src, const QString &msgIn)
     // Console copy, as the Electron main process printed its console
     {
         const QByteArray line = (QString(QLatin1Char(char(lvl))) + ' '_L1 + msgIn).toLocal8Bit();
+#ifdef Q_OS_ANDROID
+        // No console: logcat, tag corv-gcs (adb logcat -s corv-gcs)
+        __android_log_write(lvl == Error ? ANDROID_LOG_ERROR : ANDROID_LOG_INFO, "corv-gcs", line.constData());
+#else
         std::fprintf(stderr, "%s\n", line.constData());
+#endif
     }
     State &s = S();
     const qint64 now = QDateTime::currentMSecsSinceEpoch();

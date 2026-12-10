@@ -1,6 +1,9 @@
 #include "link/SerialTransport.h"
 
 #include <QSerialPortInfo>
+#ifdef Q_OS_ANDROID
+#include "link/AndroidUsbSerial.h"
+#endif
 
 using namespace Qt::StringLiterals;
 
@@ -15,6 +18,19 @@ SerialTransport::~SerialTransport() { close(); }
 
 bool SerialTransport::open(QString *error)
 {
+#ifdef Q_OS_ANDROID
+    m_usb = new AndroidUsbSerial(this);
+    if (!m_usb->open(m_name, m_baud, error)) {
+        delete m_usb;
+        m_usb = nullptr;
+        return false;
+    }
+    connect(m_usb, &AndroidUsbSerial::received, this, &Transport::received);
+    connect(m_usb, &AndroidUsbSerial::closed, this, [this](const QString &reason) {
+        if (!m_closing) emit closed(reason);
+    });
+    return true;
+#endif
     m_port = new QSerialPort(this);
     m_port->setPortName(m_name);
     m_port->setBaudRate(m_baud);
@@ -49,6 +65,15 @@ bool SerialTransport::open(QString *error)
 
 void SerialTransport::close()
 {
+    if (m_usb) {
+#ifdef Q_OS_ANDROID
+        m_closing = true;
+        m_usb->close();
+        m_usb->deleteLater();
+#endif
+        m_usb = nullptr;
+        return;
+    }
     if (!m_port) return;
     m_closing = true;
     if (m_port->isOpen()) {
@@ -63,6 +88,9 @@ void SerialTransport::close()
 
 qint64 SerialTransport::write(const QByteArray &bytes)
 {
+#ifdef Q_OS_ANDROID
+    if (m_usb) return m_usb->write(bytes);
+#endif
     return m_port && m_port->isOpen() ? m_port->write(bytes) : -1;
 }
 
@@ -73,6 +101,9 @@ QString SerialTransport::describe() const
 
 QList<SerialPortInfo> SerialTransport::listPorts()
 {
+#ifdef Q_OS_ANDROID
+    return AndroidUsbSerial::list();
+#endif
     QList<SerialPortInfo> out;
     for (const QSerialPortInfo &p : QSerialPortInfo::availablePorts()) {
         SerialPortInfo i;

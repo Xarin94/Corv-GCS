@@ -81,13 +81,13 @@ Flickable {
                                         anchors.centerIn: parent
                                         text: step.index + 1
                                         color: step.state === "current" || step.state === "done" ? "#000000" : (step.lit ? Theme.textMain : Theme.textDim)
-                                        font.family: Theme.fontUi; font.pixelSize: 9; font.weight: Font.Bold
+                                        font.family: Theme.fontUi; font.pixelSize: Theme.px(9); font.weight: Font.Bold
                                     }
                                 }
                                 Text {
                                     text: Theme.tr(step.modelData.title)
                                     color: step.lit ? Theme.textMain : Theme.textDim
-                                    font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1
+                                    font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Bold; font.letterSpacing: 1
                                 }
                             }
                             Text {
@@ -97,7 +97,7 @@ Flickable {
                                 text: step.modelData.caption + (step.modelData.view === "rear" ? qsTr(" · seen from behind") : "")
                                 color: step.lit ? Theme.textMain : Theme.textDim
                                 opacity: 0.75
-                                font.family: Theme.fontUi; font.pixelSize: 9
+                                font.family: Theme.fontUi; font.pixelSize: Theme.px(9)
                             }
                         }
                     }
@@ -128,7 +128,7 @@ Flickable {
                 text: Theme.tr(Calibration.accelLog)
                 wrapMode: Text.Wrap
                 color: Theme.textDim
-                font.family: Theme.fontData; font.pixelSize: 10
+                font.family: Theme.fontData; font.pixelSize: Theme.px(10)
                 lineHeight: 1.3
             }
         }

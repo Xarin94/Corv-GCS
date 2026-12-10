@@ -16,8 +16,8 @@ Flickable {
     Component.onCompleted: suggest()
     Flow {
         id: flow
-        x: 24; y: 24
-        width: page.width - 48
+        x: Theme.pageGap; y: Theme.pageGap
+        width: page.width - 2 * Theme.pageGap
         spacing: 21
         SetupPanel {
             title: "SITL LAUNCHER (ArduPilot)"

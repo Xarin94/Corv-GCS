@@ -36,13 +36,13 @@ Rectangle {
             id: pageTitle
             text: qsTr("LOG DOWNLOAD")
             color: Theme.textMain
-            font.family: Theme.fontDisplay; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 1.8
+            font.family: Theme.fontDisplay; font.pixelSize: Theme.px(13); font.weight: Font.Bold; font.letterSpacing: 1.8
         }
         Text {
             anchors.baseline: pageTitle.baseline
             text: qsTr("DataFlash logs on the vehicle's SD card · MAVLink LOG_REQUEST_DATA")
             color: Theme.textDim
-            font.family: Theme.fontUi; font.pixelSize: 11
+            font.family: Theme.fontUi; font.pixelSize: Theme.px(11)
         }
     }
     Rectangle { x: 18; y: 42; width: parent.width - 36; height: Theme.hairline; color: Theme.borderSubtle }
@@ -93,7 +93,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("FOLDER")
                     color: Theme.textDim
-                    font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4
+                    font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.4
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
@@ -101,7 +101,7 @@ Rectangle {
                     text: Logs.folder
                     elide: Text.ElideMiddle
                     color: Theme.textMutedBright
-                    font.family: Theme.fontData; font.pixelSize: 11
+                    font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                 }
                 GcsButton { anchors.verticalCenter: parent.verticalCenter; height: 26; text: "CHANGE"; onClicked: folderDialog.open() }
                 GcsButton { anchors.verticalCenter: parent.verticalCenter; height: 26; text: "OPEN"; onClicked: Logs.openFolder() }
@@ -127,14 +127,14 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     text: Theme.tr(Logs.statusText)
                     color: Logs.statusError ? Theme.accentOrange : Logs.downloading || Logs.listing ? Theme.accentBlue : Theme.textMuted
-                    font.family: Theme.fontData; font.pixelSize: 11
+                    font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                 }
             }
             Text {
                 visible: Logs.armed
                 text: qsTr("Vehicle armed: ArduPilot lists and sends logs only when disarmed.")
                 color: Theme.accentOrange
-                font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold
+                font.family: Theme.fontUi; font.pixelSize: Theme.px(12); font.weight: Font.DemiBold
             }
         }
 
@@ -181,7 +181,7 @@ Rectangle {
                             verticalAlignment: Text.AlignVCenter
                             text: Theme.tr(modelData[0])
                             color: Theme.textMuted
-                            font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.3
+                            font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.3
                         }
                     }
                 }
@@ -230,7 +230,7 @@ Rectangle {
                         verticalAlignment: Text.AlignVCenter
                         text: row.logId
                         color: Theme.textMain
-                        font.family: Theme.fontData; font.pixelSize: 11
+                        font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                     }
                     Text {
                         x: frame.tickW + frame.idW; width: frame.dateW; height: parent.height
@@ -238,7 +238,7 @@ Rectangle {
                         verticalAlignment: Text.AlignVCenter
                         text: row.date
                         color: row.date === "no date" ? Theme.textDim : Theme.textMain
-                        font.family: Theme.fontData; font.pixelSize: 11
+                        font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                     }
                     Text {
                         x: frame.tickW + frame.idW + frame.dateW; width: frame.sizeW; height: parent.height
@@ -246,7 +246,7 @@ Rectangle {
                         verticalAlignment: Text.AlignVCenter
                         text: row.sizeText
                         color: Theme.accentBlue
-                        font.family: Theme.fontData; font.pixelSize: 11
+                        font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                     }
                     Row {
                         x: frame.tickW + frame.idW + frame.dateW + frame.sizeW + 8
@@ -265,7 +265,7 @@ Rectangle {
                             text: row.logState === "saved" ? qsTr("SAVED") : row.logState === "failed" ? qsTr("FAILED") : row.logState === "queued" ? qsTr("QUEUED")
                                 : row.logState === "downloading" ? Math.round(row.progress * 100) + " %" : ""
                             color: row.logState === "saved" ? Theme.accentGreen : row.logState === "failed" ? Theme.statusRed : Theme.accentBlue
-                            font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 0.8
+                            font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Bold; font.letterSpacing: 0.8
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
@@ -273,7 +273,7 @@ Rectangle {
                             text: Theme.tr(row.detail)
                             elide: Text.ElideMiddle
                             color: row.logState === "failed" ? Theme.statusRed : Theme.textDim
-                            font.family: Theme.fontData; font.pixelSize: 10
+                            font.family: Theme.fontData; font.pixelSize: Theme.px(10)
                         }
                     }
                     Row {
@@ -304,7 +304,7 @@ Rectangle {
                     text: Theme.tr(Logs.listing ? "Reading the list…"
                         : Logs.linkReady ? "LIST LOGS asks the vehicle for the logs on its SD card.\nArduPilot answers only while disarmed."
                         : "Connect to a vehicle to list its logs.")
-                    color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 12
+                    color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(12)
                 }
             }
         }

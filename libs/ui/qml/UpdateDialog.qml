@@ -35,7 +35,7 @@ Rectangle {
             text: Theme.tr(b.text)
             color: b.primary ? Theme.inkOnAccent : Theme.textMutedBright
             font.family: Theme.fontUi
-            font.pixelSize: 11
+            font.pixelSize: Theme.px(11)
             font.weight: b.primary ? Font.Bold : Font.DemiBold
             font.letterSpacing: 0.8
         }
@@ -65,7 +65,7 @@ Rectangle {
                 text: Theme.tr(Updates.state === "ready" ? "UPDATE DOWNLOADED" : "UPDATE AVAILABLE")
                 color: Theme.textMain
                 font.family: Theme.fontDisplay
-                font.pixelSize: 16
+                font.pixelSize: Theme.px(16)
                 font.weight: Font.Bold
                 font.letterSpacing: 1.8
             }
@@ -76,7 +76,7 @@ Rectangle {
                       + (Updates.packageSize > 0 ? "   ·   " + (Updates.packageSize / 1048576).toFixed(0) + " MB" : "")
                 color: Theme.accentBlue
                 font.family: Theme.fontData
-                font.pixelSize: 12
+                font.pixelSize: Theme.px(12)
             }
 
             Rectangle {
@@ -109,7 +109,7 @@ Rectangle {
                         color: Theme.textMutedBright
                         linkColor: Theme.accentBlue
                         font.family: Theme.fontUi
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.px(12)
                         onLinkActivated: (link) => Qt.openUrlExternally(link)
                     }
                 }
@@ -120,7 +120,7 @@ Rectangle {
                 text: Theme.tr(Updates.installText)
                 color: Theme.textMuted
                 font.family: Theme.fontUi
-                font.pixelSize: 12
+                font.pixelSize: Theme.px(12)
             }
 
             Rectangle {
@@ -143,7 +143,7 @@ Rectangle {
                 text: Updates.message + (Updates.state === "downloading" ? "  " + (Updates.progress * 100).toFixed(0) + " %" : "")
                 color: Updates.state === "error" ? Theme.statusRed : Theme.textMain
                 font.family: Theme.fontData
-                font.pixelSize: 12
+                font.pixelSize: Theme.px(12)
             }
             Item { width: 1; height: 2 }
             Item {

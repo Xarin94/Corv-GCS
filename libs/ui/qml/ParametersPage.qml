@@ -23,7 +23,7 @@ Rectangle {
         x: 18; y: 16
         text: qsTr("PARAMETERS")
         color: Theme.textMain
-        font.family: Theme.fontDisplay; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 1.8
+        font.family: Theme.fontDisplay; font.pixelSize: Theme.px(13); font.weight: Font.Bold; font.letterSpacing: 1.8
     }
     Rectangle { x: 18; y: 42; width: parent.width - 36; height: Theme.hairline; color: Theme.borderSubtle }
 
@@ -50,8 +50,8 @@ Rectangle {
                 spacing: 8
                 Item {
                     width: parent.width; height: 16
-                    Text { text: qsTr("PARAM LIST"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4 }
-                    Text { anchors.right: parent.right; text: Params.catalogCount; color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 10 }
+                    Text { text: qsTr("PARAM LIST"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.4 }
+                    Text { anchors.right: parent.right; text: Params.catalogCount; color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: Theme.px(10) }
                 }
                 CfgInput {
                     id: catSearch
@@ -129,7 +129,7 @@ Rectangle {
                         horizontalAlignment: Text.AlignHCenter
                         text: row.favorite ? "★" : "☆"
                         color: row.favorite ? Theme.accentOrange : Qt.rgba(1, 1, 1, 0.20)
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.px(11)
                         MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: Params.toggleFavorite(row.name) }
                     }
                     Text {
@@ -139,7 +139,7 @@ Rectangle {
                         text: row.name
                         elide: Text.ElideRight
                         color: row.loaded ? Theme.textMain : Theme.textMuted
-                        font.family: Theme.fontData; font.pixelSize: 11
+                        font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                     }
                     Text {
                         anchors.right: stateMark.left; anchors.rightMargin: 4
@@ -149,7 +149,7 @@ Rectangle {
                         text: row.value
                         elide: Text.ElideLeft
                         color: Theme.accentBlue
-                        font.family: Theme.fontData; font.pixelSize: 11
+                        font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                     }
                     Text {
                         id: stateMark
@@ -158,7 +158,7 @@ Rectangle {
                         width: 10
                         text: row.fetchState === "pending" ? "◌" : row.fetchState === "ok" ? "●" : row.fetchState === "fail" ? "✕" : ""
                         color: row.fetchState === "pending" ? Theme.accentBlue : row.fetchState === "ok" ? Theme.accentGreen : Theme.statusRed
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.px(10)
                     }
                 }
                 Text {
@@ -166,7 +166,7 @@ Rectangle {
                     anchors.centerIn: parent
                     horizontalAlignment: Text.AlignHCenter
                     text: qsTr("No matching parameter.\nType a full name to read it anyway.")
-                    color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 11
+                    color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(11)
                 }
             }
 
@@ -187,7 +187,7 @@ Rectangle {
                     visible: text.length > 0
                     elide: Text.ElideRight
                     color: Params.queueBusy ? Theme.accentBlue : Params.queueError ? Theme.accentOrange : Theme.textDim
-                    font.family: Theme.fontData; font.pixelSize: 10
+                    font.family: Theme.fontData; font.pixelSize: Theme.px(10)
                 }
             }
         }
@@ -216,7 +216,7 @@ Rectangle {
                         color: Theme.bgTrack
                         Rectangle { width: parent.width * Params.readFraction; height: parent.height; radius: 2.5; color: Theme.accentBlue }
                     }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: Theme.tr(Params.readText); color: Theme.textMuted; font.family: Theme.fontData; font.pixelSize: 11 }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: Theme.tr(Params.readText); color: Theme.textMuted; font.family: Theme.fontData; font.pixelSize: Theme.px(11) }
                 }
                 CfgInput {
                     id: tableSearch
@@ -266,7 +266,7 @@ Rectangle {
                                 text: Theme.tr(modelData[0])
                                 elide: Text.ElideRight
                                 color: Theme.textMuted
-                                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.3
+                                font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.3
                             }
                         }
                     }
@@ -316,7 +316,7 @@ Rectangle {
                             text: prow.name
                             elide: Text.ElideRight
                             color: Theme.textMain
-                            font.family: Theme.fontData; font.pixelSize: 11
+                            font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                         }
                         CfgSelect {
                             visible: prow.kind === "values" && prow.options.length > 0
@@ -355,7 +355,7 @@ Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             width: 26; height: 24
                             text: "▦"
-                            fontSize: 11.5
+                            fontSize: Theme.px(11.5)
                             tip: "Edit the bits"
                             onClicked: { page.selected = prow.name; bitmask.openFor(prow.name) }
                         }
@@ -368,7 +368,7 @@ Rectangle {
                             text: prow.units
                             elide: Text.ElideRight
                             color: Theme.textMuted
-                            font.family: Theme.fontData; font.pixelSize: 10
+                            font.family: Theme.fontData; font.pixelSize: Theme.px(10)
                         }
                         Text {
                             x: tableFrame.nameW + tableFrame.valueW + tableFrame.unitsW
@@ -380,7 +380,7 @@ Rectangle {
                             elide: Text.ElideRight
                             color: prow.outOfRange ? Theme.statusRed : prow.kind === "number" ? Theme.textDim : Theme.textMutedBright
                             font.family: prow.kind === "number" ? Theme.fontData : Theme.fontUi
-                            font.pixelSize: prow.kind === "number" ? 10 : 11
+                            font.pixelSize: Theme.px(prow.kind === "number" ? 10 : 11)
                         }
                         Row {
                             x: tableFrame.descX
@@ -397,7 +397,7 @@ Rectangle {
                                 visible: text.length > 0
                                 elide: Text.ElideRight
                                 color: Theme.textMain
-                                font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold
+                                font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.DemiBold
                             }
                             Text {
                                 width: parent.width - 12 - (titleText.visible ? titleText.width + 8 : 0)
@@ -406,7 +406,7 @@ Rectangle {
                                 text: prow.desc
                                 elide: Text.ElideRight
                                 color: Theme.textDim
-                                font.family: Theme.fontUi; font.pixelSize: 11
+                                font.family: Theme.fontUi; font.pixelSize: Theme.px(11)
                             }
                         }
                     }
@@ -415,7 +415,7 @@ Rectangle {
                         anchors.centerIn: parent
                         horizontalAlignment: Text.AlignHCenter
                         text: Theme.tr(Params.loadedCount === 0 ? "No parameters loaded.\nREAD ALL, or pick names in the PARAM LIST." : "No parameter matches the filter.")
-                        color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 12
+                        color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(12)
                     }
                 }
             }
@@ -441,14 +441,14 @@ Rectangle {
                     color: Qt.rgba(tint.r, tint.g, tint.b, 0.12)
                     border.color: Qt.rgba(tint.r, tint.g, tint.b, 0.42)
                     border.width: 1
-                    Text { id: badgeText; anchors.centerIn: parent; color: parent.tint; font.family: Theme.fontUi; font.pixelSize: 9; font.weight: Font.Bold; font.letterSpacing: 0.8 }
+                    Text { id: badgeText; anchors.centerIn: parent; color: parent.tint; font.family: Theme.fontUi; font.pixelSize: Theme.px(9); font.weight: Font.Bold; font.letterSpacing: 0.8 }
                 }
 
                 Text {
                     visible: !detail.info
                     anchors.centerIn: parent
                     text: qsTr("Click a parameter, here or in the PARAM LIST, to see what it does, its range and what each value or bit means.")
-                    color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 12
+                    color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(12)
                 }
 
                 Column {
@@ -460,12 +460,12 @@ Rectangle {
                     Row {
                         spacing: 10
                         height: 20
-                        Text { anchors.verticalCenter: parent.verticalCenter; text: detail.info ? detail.info.name : ""; color: Theme.accentBlue; font.family: Theme.fontData; font.pixelSize: 13; font.weight: Font.Bold }
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: detail.info ? detail.info.name : ""; color: Theme.accentBlue; font.family: Theme.fontData; font.pixelSize: Theme.px(13); font.weight: Font.Bold }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: Theme.tr(detail.info && detail.info.title ? detail.info.title : (detail.info && !detail.info.known ? "Not documented for this firmware" : ""))
                             color: detail.info && detail.info.known ? Theme.textMain : Theme.textDim
-                            font.family: Theme.fontUi; font.pixelSize: 13; font.weight: Font.DemiBold
+                            font.family: Theme.fontUi; font.pixelSize: Theme.px(13); font.weight: Font.DemiBold
                         }
                         Badge { visible: !!detail.info && !!detail.info.reboot; text: qsTr("REBOOT REQUIRED") }
                         Badge { visible: !!detail.info && !!detail.info.readOnly; text: qsTr("READ ONLY"); tint: Theme.statusRed }
@@ -480,7 +480,7 @@ Rectangle {
                         maximumLineCount: 3
                         elide: Text.ElideRight
                         color: Theme.textMutedBright
-                        font.family: Theme.fontUi; font.pixelSize: 12
+                        font.family: Theme.fontUi; font.pixelSize: Theme.px(12)
                     }
                     Row {
                         spacing: 18
@@ -497,13 +497,13 @@ Rectangle {
                                 required property var modelData
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 6
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: Theme.tr(parent.modelData[0]); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.1 }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: Theme.tr(parent.modelData[0]); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.1 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: Theme.tr(parent.modelData[1])
                                     width: Math.min(implicitWidth, 420)
                                     elide: Text.ElideRight
-                                    color: Theme.accentBlue; font.family: Theme.fontData; font.pixelSize: 11
+                                    color: Theme.accentBlue; font.family: Theme.fontData; font.pixelSize: Theme.px(11)
                                 }
                             }
                         }
@@ -556,8 +556,8 @@ Rectangle {
                                     x: 8
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 6
-                                    Text { text: chip.bit ? qsTr("bit ") + chip.modelData.bit : chip.modelData.value; color: Theme.accentBlue; font.family: Theme.fontData; font.pixelSize: 10; font.weight: Font.Bold }
-                                    Text { text: chip.modelData.label; color: chip.on ? Theme.textMain : Theme.textMutedBright; font.family: Theme.fontUi; font.pixelSize: 11 }
+                                    Text { text: chip.bit ? qsTr("bit ") + chip.modelData.bit : chip.modelData.value; color: Theme.accentBlue; font.family: Theme.fontData; font.pixelSize: Theme.px(10); font.weight: Font.Bold }
+                                    Text { text: chip.modelData.label; color: chip.on ? Theme.textMain : Theme.textMutedBright; font.family: Theme.fontUi; font.pixelSize: Theme.px(11) }
                                 }
                                 HoverHandler { id: chipHover; cursorShape: chip.canSet ? Qt.PointingHandCursor : Qt.ArrowCursor }
                                 TapHandler {
@@ -579,11 +579,11 @@ Rectangle {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: Theme.tr(Params.metaSource)
-                        color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 10
+                        color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: Theme.px(10)
                     }
                     GcsButton {
                         height: 21
-                        fontSize: 9.5
+                        fontSize: Theme.px(9.5)
                         text: Params.metaBusy ? "DOWNLOADING…" : "UPDATE DESCRIPTIONS"
                         enabled: !Params.metaBusy
                         tip: "Download the latest parameter documentation of this firmware from autotest.ardupilot.org"
@@ -591,7 +591,7 @@ Rectangle {
                     }
                     GcsButton {
                         height: 21
-                        fontSize: 9.5
+                        fontSize: Theme.px(9.5)
                         text: "BUNDLED"
                         visible: Params.metaSource.indexOf("autotest") >= 0
                         tip: "Go back to the documentation shipped with the GCS"

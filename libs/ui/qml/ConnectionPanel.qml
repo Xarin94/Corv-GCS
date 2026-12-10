@@ -28,7 +28,7 @@ SetupPanel {
         width: 324
         height: 30
         itemHeight: 26
-        font.pixelSize: 12
+        font.pixelSize: Theme.px(12)
     }
     component ConnInput: TextField {
         id: ci
@@ -42,7 +42,7 @@ SetupPanel {
         selectedTextColor: Theme.textMain
         selectByMouse: true
         font.family: Theme.fontData
-        font.pixelSize: 12
+        font.pixelSize: Theme.px(12)
         background: Rectangle {
             radius: Theme.radiusSm
             color: Theme.inputBg
@@ -69,7 +69,7 @@ SetupPanel {
             text: Theme.tr(gb.text)
             color: gb.connect ? "#4ADE80" : Theme.textMain
             font.family: Theme.fontUi
-            font.pixelSize: 12
+            font.pixelSize: Theme.px(12)
             font.weight: Font.DemiBold
             font.letterSpacing: 1
         }
@@ -97,7 +97,7 @@ SetupPanel {
                     + qsTr(" baud (pre-selected — change it if your setup differs).")
             color: Theme.textMuted
             font.family: Theme.fontUi
-            font.pixelSize: 11
+            font.pixelSize: Theme.px(11)
             lineHeight: 1.35
             topPadding: 2
         }
@@ -205,7 +205,7 @@ SetupPanel {
                         text: lkRow.modelData.label
                         color: Theme.textMain
                         font.family: Theme.fontData
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.px(11)
                         elide: Text.ElideMiddle
                     }
                     Text {
@@ -215,7 +215,7 @@ SetupPanel {
                         text: Number(lkRow.modelData.kbps || 0).toFixed(1) + " kb/s"
                         color: Theme.textDim
                         font.family: Theme.fontData
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.px(10)
                     }
                     Rectangle {
                         id: closeLkBtn
@@ -233,7 +233,7 @@ SetupPanel {
                             text: "CLOSE"
                             color: closeLkMouse.containsMouse ? Theme.statusRed : Theme.textMuted
                             font.family: Theme.fontUi
-                            font.pixelSize: 9
+                            font.pixelSize: Theme.px(9)
                             font.weight: Font.Bold
                         }
                         MouseArea {
@@ -255,7 +255,7 @@ SetupPanel {
             text: qsTr("Connection failed: ") + Gcs.lastError
             color: Theme.statusRed
             font.family: Theme.fontUi
-            font.pixelSize: 11
+            font.pixelSize: Theme.px(11)
         }
     }
 }

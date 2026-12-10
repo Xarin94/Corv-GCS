@@ -1,6 +1,7 @@
 #include "ui/ParamsController.h"
 
 #include "core/DebugLog.h"
+#include "core/FileUrl.h"
 #include "ui/DialogHub.h"
 #include "vehicle/FlightModes.h"
 #include "vehicle/ParamCatalog.h"
@@ -525,14 +526,14 @@ void ParamsController::saveFile(const QUrl &file)
         return;
     }
     QString err;
-    if (m_store->saveFile(file.toLocalFile(), &err)) DialogHub::toast(u"Saved %1 parameters"_s.arg(m_store->received()));
+    if (m_store->saveFile(filePathOf(file), &err)) DialogHub::toast(u"Saved %1 parameters"_s.arg(m_store->received()));
     else DialogHub::toast(u"Error: "_s + err);
 }
 
 void ParamsController::loadFile(const QUrl &file)
 {
-    const QString path = file.toLocalFile();
-    const QString name = file.fileName();
+    const QString path = filePathOf(file);
+    const QString name = fileNameOf(file);
     m_store->loadFile(path, [name](int written, int, const QString &error) {
         if (!error.isEmpty()) DialogHub::toast(u"Error: "_s + error);
         else DialogHub::toast(u"Loaded %1 parameters from %2"_s.arg(written).arg(name));

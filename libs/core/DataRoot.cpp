@@ -61,6 +61,14 @@ QString DataRoot::root()
         return g_root;
     }
 
+#ifdef Q_OS_ANDROID
+    // The application's private storage (files/ of the package): the folder of the
+    // libraries is read-only, and the settings of 1.x are not there to share
+    g_root = QDir::cleanPath(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + u"/data"_s);
+    g_fallback = false;
+    QDir().mkpath(g_root);
+    return g_root;
+#endif
     const QString candidate = QDir::cleanPath(installDir() + u"/data"_s);
 #if defined(Q_OS_MACOS)
     // Inside an .app the folder next to the executable belongs to the signed
