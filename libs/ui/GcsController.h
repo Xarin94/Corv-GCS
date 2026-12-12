@@ -45,6 +45,7 @@ class PlanController;
 class SysConfig;
 class TargetController;
 class RtlOptions;
+class RemoteIdController;
 class TerrainFeeder;
 class VehicleHub;
 class VehicleModel;
@@ -164,6 +165,7 @@ private:
     SitlController *m_sitl = nullptr;
     TargetController *m_target = nullptr;
     RtlOptions *m_rtl = nullptr;
+    RemoteIdController *m_remoteId = nullptr;
     QThread m_logThread;
     LogReplay *m_replayEngine = nullptr;
     ReplayController *m_replay = nullptr;

@@ -19,6 +19,7 @@ Item {
     readonly property var sections: ({ "CONNECTION": "connection", "CELLULAR LINK": "lte-link", "TELEMETRY FORWARD": "tel-forward", "RTK / GPS INJECT": "rtk-gps",
                                        "ACCELEROMETER": "accel-cal", "COMPASS": "compass-cal", "GYRO / BARO": "sensor-cal", "RADIO CAL": "radio-cal",
                                        "JOYSTICK / RC": "joystick", "FLIGHT MODES": "flight-modes", "FAILSAFE": "failsafe", "SERVO / RELAY": "servo-relay",
+                                       "DRONE ID": "drone-id",
                                        "PID TUNING": "pid-tuning", "EXT TUNING": "ext-tuning", "VIBRATIONS": "vibration", "PARAMETERS": "parameters",
                                        "LOG DOWNLOAD": "log-download", "SIMULATION": "simulation", "LIDAR": "lidar", "ROS": "ros" })
     function reason(name) { return Plan.platformId.length > 0 ? Plan.setupReason(sections[name] || "") : "" }
@@ -38,6 +39,7 @@ Item {
         case "LOG DOWNLOAD": return Logs.downloading
         case "LIDAR": return Lidar.active
         case "ROS": return Ros.active
+        case "DRONE ID": return SetupCfg.paramRev >= 0 && SetupCfg.param("DID_ENABLE") === 1 && (SetupCfg.param("DID_WIFI_MODE") || 0) > 0
         }
         return false
     }
@@ -57,7 +59,8 @@ Item {
         { name: "VEHICLE SETUP", items: [["ACCELEROMETER", "6 positions · Level · Simple"], ["COMPASS", "Onboard mag cal · 3D sphere"],
                                          ["GYRO / BARO", "Gyro offsets · Ground pressure"], ["RADIO CAL", "RC input range"],
                                          ["JOYSTICK / RC", "Gamepad override"], ["FLIGHT MODES", "Mode switch mapping"],
-                                         ["FAILSAFE", "Battery · RC · GCS"], ["SERVO / RELAY", "Output functions"]] },
+                                         ["FAILSAFE", "Battery · RC · GCS"], ["SERVO / RELAY", "Output functions"],
+                                         ["DRONE ID", "Remote ID · Wi-Fi broadcast"]] },
         { name: "TUNING", items: [["PID TUNING", "Rate & attitude gains"], ["EXT TUNING", "Extended tuning"],
                                   ["VIBRATIONS", "IMU vibration & clipping"], ["PARAMETERS", "Full parameter list"]] },
         { name: "TOOLS", items: [["LOG DOWNLOAD", "SD card logs · DataFlash .bin"], ["SIMULATION", "SITL launcher"],
@@ -265,6 +268,7 @@ Item {
         RadioCalPage { visible: page.current === "RADIO CAL"; anchors.fill: parent }
         VibrationPage { visible: page.current === "VIBRATIONS"; anchors.fill: parent }
         ServoRelayPage { visible: page.current === "SERVO / RELAY"; anchors.fill: parent }
+        DroneIdPage { visible: page.current === "DRONE ID"; anchors.fill: parent }
         LidarPage { visible: page.current === "LIDAR"; anchors.fill: parent }
         RosPage { visible: page.current === "ROS"; anchors.fill: parent }
         SimulationPage { visible: page.current === "SIMULATION"; anchors.fill: parent }

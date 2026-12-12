@@ -1,7 +1,7 @@
 ---
 title: Vehicle setup (SETUP)
 nav_order: 9
-description: Every SETUP page field by field — connection, cellular link, telemetry forwarding, RTK, calibrations, joystick, flight modes, failsafes, servos and relays, tuning, parameters, tools
+description: Every SETUP page field by field — connection, cellular link, telemetry forwarding, RTK, calibrations, joystick, flight modes, failsafes, servos and relays, Remote ID, tuning, parameters, tools
 ---
 
 # Vehicle setup (SETUP)
@@ -21,7 +21,7 @@ vehicle.
 | Menu | Pages |
 |------|-------|
 | COMMS | [Connection](#connection) · [Cellular link](#cellular-link) · [Telemetry forward](#telemetry-forward) · [RTK / GPS inject](#rtk--gps-inject) |
-| VEHICLE SETUP | [Accelerometer](#accelerometer) · [Compass](#compass) · [Gyro / Baro](#gyro--baro) · [Radio cal](#radio-cal) · [Joystick / RC](#joystick--rc) · [Flight modes](#flight-modes) · [Failsafe](#failsafe) · [Servo / relay](#servo--relay) |
+| VEHICLE SETUP | [Accelerometer](#accelerometer) · [Compass](#compass) · [Gyro / Baro](#gyro--baro) · [Radio cal](#radio-cal) · [Joystick / RC](#joystick--rc) · [Flight modes](#flight-modes) · [Failsafe](#failsafe) · [Servo / relay](#servo--relay) · [Drone ID](#drone-id) |
 | TUNING | [PID tuning](#pid-tuning) · [Ext tuning](#ext-tuning) · [Vibrations](#vibrations) · [Parameters](#parameters) |
 | TOOLS | [Simulation](#simulation) · [LiDAR](#lidar) · [ROS](#ros) |
 
@@ -249,6 +249,35 @@ in flight.
 ArduPilot: [servo](https://ardupilot.org/copter/docs/common-servo.html),
 [relay](https://ardupilot.org/copter/docs/common-relay.html),
 [auxiliary functions](https://ardupilot.org/copter/docs/common-auxiliary-functions.html).
+
+### Drone ID
+
+Remote ID (OpenDroneID, ASTM F3411 / ASD-STAN EN 4709-002): what the vehicle broadcasts so that
+anyone nearby can identify it, as the rules of the EU and other countries require for many flights.
+ArduPilot sends it through a Remote ID transmitter: a module on a serial port or on CAN, or the Wi-Fi
+of the board on the MINI AHRS boards with the ESP32-S31 port of ArduPilot. The page reads the `DID_`
+parameters when it opens on a vehicle that has not been read yet.
+
+| Panel / field | |
+|---------------|---|
+| **BROADCAST ON THIS BOARD → STATE** | What the parameters read say: OFF, ON with the Wi-Fi broadcast (with or without the Wi-Fi telemetry), or ON with an external transmitter. |
+| **WI-FI USE** | `DID_WIFI_MODE`: *Telemetry only*, *Remote ID only* (the Wi-Fi carries no telemetry: keep another link) or *Telemetry and Remote ID* (the access point moves to channel 6). |
+| **WI-FI NAN / WI-FI BEACON** | `DID_WIFI_TX`: the Wi-Fi transports, both by default. Beacon reaches every phone that scans Wi-Fi, NAN the phones with Wi-Fi Aware. |
+| **TX POWER (dBm)** | `DID_WIFI_PWR`: in the EU 20 dBm EIRP at most, antenna gain included. |
+| **ENABLE / DISABLE BROADCAST** | ENABLE writes `DID_ENABLE` 1 and the Wi-Fi use (Telemetry only becomes Telemetry and Remote ID), DISABLE writes 0 to both; then the reboot the board needs is offered (not while armed). |
+| **IDENTITY** | **UA TYPE**, **ID TYPE** and **UAS ID** (the serial number, 20 characters), **OPERATOR ID** and **SELF ID** (23 characters, optional). **SEND** sends them (`OPEN_DRONE_ID_BASIC_ID`, `_OPERATOR_ID`, `_SELF_ID`) and reads back what the vehicle stored; an empty field is not sent. |
+| **OPERATOR ID** | Type the EU registration number with its 3 secret characters (`ITA…-xxx`): the page checks its check character with them and sends only the 16 public characters. The secret characters never leave the GCS. |
+| **ON THE VEHICLE** + **READ** | The identity the vehicle keeps across reboots, read over MAVLink FTP from `@SYS/persistent.parm`. A vehicle without that store forgets it at each boot: send it again after the boot. A UAS ID locked on the vehicle shows *(locked)*. |
+| **FORGET** | `DID_OPTIONS` bit 3: the vehicle removes the stored UAS ID (unless locked), operator ID and self ID. |
+| **CLASSIFICATION AND OPERATOR** | **EU CATEGORY** (`DID_EU_CAT`) and **EU CLASS** (`DID_EU_CLASS`, undeclared for a privately built aircraft); **OPERATOR LOCATION** (`DID_OPL_TYPE`): *Takeoff point* (the position at arming) or *Sent by the GCS*, which needs a ground station that sends its own position (this one does not); the `DID_OPTIONS` bits: block arming until Remote ID is complete, accept a position without GPS, lock the UAS ID at its first reception. |
+| **EXTERNAL TRANSMITTER** | `DID_ENABLE`, `DID_MAVPORT`, `DID_CANDRIVER` and `DID_BARO_ACC`, for a module on a serial port or on CAN. |
+| **READ / WRITE DRONE ID PARAMS** | All the `DID_` parameters of the page; WRITE sends only the ones the firmware has. |
+
+`DID_WIFI_MODE`, `DID_WIFI_TX`, `DID_WIFI_PWR`, `DID_EU_CAT`, `DID_EU_CLASS`, `DID_OPL_TYPE` and the
+stored identity come from the ESP32-S31 port; an ArduPilot from ardupilot.org has the others, and takes
+the identity from the GCS at every boot.
+
+ArduPilot: [Remote ID](https://ardupilot.org/copter/docs/common-remoteid.html).
 
 ---
 

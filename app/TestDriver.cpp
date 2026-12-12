@@ -7,6 +7,7 @@
 #include "ui/CalibrationController.h"
 #include "ui/DialogHub.h"
 #include "ui/RtlOptions.h"
+#include "ui/RemoteIdController.h"
 #include "ui/TargetController.h"
 #include "ui/EkfController.h"
 #include "ui/FftController.h"
@@ -104,6 +105,7 @@ QObject *TestDriver::viewModel(const QString &name)
     if (name == "Ros"_L1) return RosController::s_instance;
     if (name == "Target"_L1) return TargetController::s_instance;
     if (name == "Rtl"_L1) return RtlOptions::s_instance;
+    if (name == "RemoteId"_L1) return RemoteIdController::s_instance;
     if (name == "Fpv"_L1) return FpvController::s_instance;
     if (name == "Vehicle"_L1) return VehicleModel::s_instance;
     if (name == "DialogHub"_L1) return DialogHub::s_instance;

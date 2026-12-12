@@ -35,6 +35,7 @@
 #include "ui/ParamsController.h"
 #include "ui/PlanController.h"
 #include "ui/RtlOptions.h"
+#include "ui/RemoteIdController.h"
 #include "ui/SysConfig.h"
 #include "ui/TargetController.h"
 #include "ui/VehicleModel.h"
@@ -150,6 +151,8 @@ void GcsController::createViewModels()
     // GCS OPTIONS: the reference point and the RTL parameters (QML singletons Target, Rtl)
     m_target = new TargetController(m_vehicle, this);
     m_rtl = new RtlOptions(m_params, m_hub, this);
+    // SETUP → DRONE ID: the Remote ID identity and broadcast (QML singleton RemoteId)
+    m_remoteId = new RemoteIdController(m_link, m_bus.get(), m_cmd, m_params, m_hub, this);
     // FPV camera: the RTSP stream on the video thread (QML singleton Fpv)
     m_fpv = new FpvController(this);
     // The update check at start and the one-click install (QML singleton Updates)

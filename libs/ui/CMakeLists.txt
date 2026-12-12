@@ -43,6 +43,7 @@ qt_add_qml_module(corv_ui
         Language.h Language.cpp
         TargetController.h TargetController.cpp
         RtlOptions.h RtlOptions.cpp
+        RemoteIdController.h RemoteIdController.cpp
     QML_FILES
         qml/Main.qml
         qml/Theme.qml
@@ -117,6 +118,7 @@ qt_add_qml_module(corv_ui
         qml/RadioCalPage.qml
         qml/VibrationPage.qml
         qml/ServoRelayPage.qml
+        qml/DroneIdPage.qml
         qml/LidarPage.qml
         qml/RosPage.qml
         qml/SensorStrip.qml

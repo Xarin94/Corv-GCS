@@ -21,6 +21,7 @@ add_library(corv_vehicle STATIC
     MagSamples.h MagSamples.cpp
     EkfMonitor.h EkfMonitor.cpp
     SpectrumMonitor.h SpectrumMonitor.cpp
+    RemoteId.h RemoteId.cpp
 )
 target_include_directories(corv_vehicle PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(corv_vehicle PUBLIC corv_link corv_core Qt6::Core Qt6::Gui)
