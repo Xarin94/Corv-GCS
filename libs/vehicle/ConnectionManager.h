@@ -24,7 +24,8 @@ class ConnectionManager : public QObject
 public:
     ConnectionManager(LinkManager *link, VehicleHub *hub, MessageBus *bus, CommandSender *cmd, QObject *parent = nullptr);
 
-    /// type: mavlink-serial (port, baudRate), mavlink-udp (host, port), mavlink-tcp (host, port), mavlink-lte (moduleId, keyHex, host, port, certSha256).
+    /// type: mavlink-serial (port, baudRate), mavlink-udp (host, port), mavlink-tcp (host, port), mavlink-lte (moduleId, keyHex, host, port, certSha256),
+    /// msp-serial, msp-tcp (as MAVLink, and profile), dji-serial (port), dji-tcp (host, port), dji-udp (port).
     Q_INVOKABLE void connectLink(const QString &type, const QVariantMap &options);
     Q_INVOKABLE void disconnectLink();
     Q_INVOKABLE void disconnectLinkId(int linkId);
@@ -38,6 +39,8 @@ private:
     void startHomePolling();
     void stopHomePolling();
     void onHeartbeat(int sysId, int compId, bool armed);
+    /// Asked for anything only when it speaks MAVLink itself (not MSP, not DJI).
+    bool speaksMavlink(int sysId) const;
 
     LinkManager *m_link;
     VehicleHub *m_hub;
@@ -49,6 +52,7 @@ private:
     qint64 m_linkedSince = 0;
     QHash<int, bool> m_prevArmed;
     QHash<int, bool> m_homeKnown;
+    QHash<int, int> m_limitsAsked;   // GIMBAL_MANAGER_INFORMATION, times by vehicle
 };
 
 } // namespace corv

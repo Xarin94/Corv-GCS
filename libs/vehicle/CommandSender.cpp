@@ -226,6 +226,14 @@ void CommandSender::requestHomePositionFor(int sysId, int compId)
     sendMsg(m);
 }
 void CommandSender::requestAutopilotVersion() { requestAutopilotVersionFor(targetSystem(), targetComponent()); }
+void CommandSender::requestGimbalLimitsFor(int sysId, int compId)
+{
+    mavlink_message_t m;
+    mavlink_msg_command_long_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, uint8_t(sysId), uint8_t(compId),
+                                  MAV_CMD_REQUEST_MESSAGE, 0, MAVLINK_MSG_ID_GIMBAL_MANAGER_INFORMATION, 0, 0, 0, 0, 0, 0);
+    sendMsg(m);
+}
+
 void CommandSender::requestAutopilotVersionFor(int sysId, int compId)
 {
     mavlink_message_t m;

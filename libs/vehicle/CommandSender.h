@@ -68,6 +68,7 @@ public:
     /// AUTOPILOT_VERSION, for the firmware version.
     void requestAutopilotVersion();
     void requestAutopilotVersionFor(int sysId, int compId = 1);
+    void requestGimbalLimitsFor(int sysId, int compId = 1);   // GIMBAL_MANAGER_INFORMATION
     Q_INVOKABLE void rebootAutopilot();
     void sendRcChannelsOverride(const std::array<uint16_t, 18> &channels);
     void sendRcChannelsOverrideFor(int sysId, int compId, const std::array<uint16_t, 18> &channels);

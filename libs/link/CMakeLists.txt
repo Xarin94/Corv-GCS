@@ -11,7 +11,13 @@ add_library(corv_link STATIC
     LinkManager.h LinkManager.cpp
     MavFtp.h MavFtp.cpp
     LteLink.h LteLink.cpp
+    LinkTypes.h LinkTypes.cpp
+    ProtocolSession.h
     MspSession.h MspSession.cpp
+    dji/DjiNames.h
+    dji/DjiAircraft.h dji/DjiAircraft.cpp
+    dji/DumlParser.h dji/DumlParser.cpp
+    dji/DjiSession.h dji/DjiSession.cpp
 )
 target_include_directories(corv_link PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(corv_link PUBLIC corv_core corv_mavlink Qt6::Core Qt6::Network Qt6::SerialPort)

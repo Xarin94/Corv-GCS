@@ -100,7 +100,8 @@ Item {
                             width: parent.width
                             options: [{ value: "ardupilot", label: "ArduPilot · Copter / Plane / Rover" },
                                       { value: "inav", label: "INAV · waypoint missions over MSP" },
-                                      { value: "betaflight", label: "Betaflight · acro, no navigation" }]
+                                      { value: "betaflight", label: "Betaflight · acro, no navigation" },
+                                      { value: "dji", label: "DJI · telemetry only" }]
                             value: Plan.platformId
                             onPicked: (v) => Plan.platformId = v
                         }

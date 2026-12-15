@@ -578,16 +578,18 @@ void RtkController::updateDrone()
                         : s->gpsFix >= 3 ? u"#4C9AFF"_s : u"#EF4444"_s;
     const QString sat = s->gpsNumSat ? QString::number(s->gpsNumSat) : u"---"_s;
     const QString hdop = s->gpsHdop < 99 ? QString::number(s->gpsHdop, 'f', 1) : u"---"_s;
+    const QString vdop = s->gpsVdop < 99 ? QString::number(s->gpsVdop, 'f', 1) : u"---"_s;
     const QString baseline = s->rtkBaseline > 0 ? QString::number(s->rtkBaseline / 1000, 'f', 3) + u" m"_s : u"---"_s;
     const QString accuracy = s->rtkAccuracy > 0 ? QString::number(s->rtkAccuracy / 10, 'f', 1) + u" mm"_s : u"---"_s;
     const QString iar = s->rtkIar > 0 ? QString::number(s->rtkIar) : u"---"_s;
-    if (fix == m_droneFix && color == m_droneFixColor && sat == m_droneSat && hdop == m_droneHdop && baseline == m_droneBaseline &&
+    if (fix == m_droneFix && color == m_droneFixColor && sat == m_droneSat && hdop == m_droneHdop && vdop == m_droneVdop && baseline == m_droneBaseline &&
         accuracy == m_droneAccuracy && iar == m_droneIar)
         return;
     m_droneFix = fix;
     m_droneFixColor = color;
     m_droneSat = sat;
     m_droneHdop = hdop;
+    m_droneVdop = vdop;
     m_droneBaseline = baseline;
     m_droneAccuracy = accuracy;
     m_droneIar = iar;

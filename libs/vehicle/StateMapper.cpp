@@ -1,11 +1,15 @@
 #include "vehicle/StateMapper.h"
 
 #include "core/DebugLog.h"
+#include "link/dji/DjiAircraft.h"
+#include "link/dji/DjiNames.h"
+#include "vehicle/Ecosystem.h"
 #include "vehicle/FlightModes.h"
 
 #include <QRegularExpression>
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 
 using namespace Qt::StringLiterals;
 
@@ -15,6 +19,7 @@ namespace {
 constexpr std::int64_t kGlobalPosStaleMs = 2000;
 constexpr std::int64_t kAdsbMaxAgeMs = 60000;
 constexpr std::size_t kVibHistory = 120;
+constexpr double kCellMostV = 5;   // over this a BATTERY_STATUS slot holds a pack, not a cell
 } // namespace
 
 StateMapper::StateMapper()
@@ -44,7 +49,8 @@ void StateMapper::apply(const MavMessage &mm, VehicleState &s)
     case MAVLINK_MSG_ID_SYS_STATUS: sysStatus(m, s, now); break;
     case MAVLINK_MSG_ID_GPS_RAW_INT:
     case MAVLINK_MSG_ID_GPS2_RAW: gpsRaw(mm, s, now); break;
-    case MAVLINK_MSG_ID_BATTERY_STATUS: batteryStatus(m, s); break;
+    case MAVLINK_MSG_ID_BATTERY_STATUS: batteryStatus(m, s, now); break;
+    case MAVLINK_MSG_ID_SMART_BATTERY_INFO: batteryInfo(m, s); break;
     case MAVLINK_MSG_ID_SCALED_IMU:
     case MAVLINK_MSG_ID_RAW_IMU: scaledImu(m, s, true, now); break;
     case MAVLINK_MSG_ID_SCALED_IMU2:
@@ -59,6 +65,7 @@ void StateMapper::apply(const MavMessage &mm, VehicleState &s)
         guidance(m, s, now);
         sensors(m, s, now);
         rotation(m, s, now);
+        camera(m, s, now);
         reports(m, s, now);
     }
 }
@@ -197,7 +204,9 @@ void StateMapper::sensors(const mavlink_message_t &m, VehicleState &s, std::int6
     case MAVLINK_MSG_ID_DISTANCE_SENSOR: {
         mavlink_distance_sensor_t d;
         mavlink_msg_distance_sensor_decode(&m, &d);
-        if (d.orientation == MAV_SENSOR_ROTATION_PITCH_270) s.rangefinderDist = d.current_distance / 100.0;
+        if (d.orientation != MAV_SENSOR_ROTATION_PITCH_270) break;
+        s.rangefinderDist = d.current_distance / 100.0;
+        if (ecosystemOf(s).rangeOverMaxIsNothing && d.current_distance > d.max_distance) s.rangefinderDist.reset();
         break;
     }
     case MAVLINK_MSG_ID_TERRAIN_REPORT: {
@@ -278,6 +287,12 @@ void StateMapper::reports(const mavlink_message_t &m, VehicleState &s, std::int6
         }
         break;
     }
+    case MAVLINK_MSG_ID_DEBUG_VECT: {
+        mavlink_debug_vect_t d;
+        mavlink_msg_debug_vect_decode(&m, &d);
+        if (mav::fieldString(d.name, 10) == QLatin1String(dji::kEkfDiff)) s.ekfDiff = {d.x, d.y, d.z, now};
+        break;
+    }
     case MAVLINK_MSG_ID_STATUSTEXT: {
         mavlink_statustext_t t;
         mavlink_msg_statustext_decode(&m, &t);
@@ -307,6 +322,7 @@ void StateMapper::reports(const mavlink_message_t &m, VehicleState &s, std::int6
         mavlink_autopilot_version_t v;
         mavlink_msg_autopilot_version_decode(&m, &v);
         if (m.compid == 1 && v.flight_sw_version) s.firmwareVersion = modes::firmwareVersion(v.flight_sw_version);
+        if (v.vendor_id == dji::kVendorId && ecosystemOf(s).id == Ecosystem::Id::Dji) s.modelName = dji::aircraftName(v.product_id);
         break;
     }
     case MAVLINK_MSG_ID_MAG_CAL_PROGRESS: s.magCalTime = now; break;
@@ -374,6 +390,7 @@ void StateMapper::gpsRaw(const MavMessage &mm, VehicleState &s, std::int64_t now
     s.gpsDataTime = now;
     s.gpsNumSat = g.sats;
     s.gpsHdop = g.hdop;
+    s.gpsVdop = g.vdop;
 
     // Raw GPS fills position / velocity only while no GLOBAL_POSITION_INT arrived recently
     if (now - m_lastGlobalPosTs <= kGlobalPosStaleMs) return;
@@ -392,20 +409,143 @@ void StateMapper::gpsRaw(const MavMessage &mm, VehicleState &s, std::int64_t now
     if (g.cog != UINT16_MAX) s.track = (g.cog / 100.0) * kDeg;
 }
 
-void StateMapper::batteryStatus(const mavlink_message_t &m, VehicleState &s)
+namespace {
+VehicleState::BatteryPack &packOf(VehicleState &s, int id)
+{
+    auto it = std::find_if(s.batteries.begin(), s.batteries.end(), [id](const auto &b) { return b.id >= id; });
+    if (it == s.batteries.end() || it->id != id) {
+        it = s.batteries.insert(it, VehicleState::BatteryPack());
+        it->id = id;
+    }
+    return *it;
+}
+} // namespace
+
+void StateMapper::batteryStatus(const mavlink_message_t &m, VehicleState &s, std::int64_t now)
 {
     // Cell voltages of the first battery. ArduPilot puts the whole pack in the first
     // slot when it measures no cells, so a single value says nothing about the count
     mavlink_battery_status_t b;
     mavlink_msg_battery_status_decode(&m, &b);
-    if (b.id != 0) return;
-    int n = 0;
+    std::vector<double> volts;
     // By index: GCC and clang bind no reference to the arrays of a packed struct
-    for (std::size_t i = 0; i < std::size(b.voltages); ++i) n += b.voltages[i] != UINT16_MAX && b.voltages[i] > 0;
-    for (std::size_t i = 0; i < std::size(b.voltages_ext); ++i) n += b.voltages_ext[i] > 0;   // extension: 0 = no cell
+    for (std::size_t i = 0; i < std::size(b.voltages); ++i)
+        if (b.voltages[i] != UINT16_MAX && b.voltages[i] > 0) volts.push_back(b.voltages[i] / 1000.0);
+    for (std::size_t i = 0; i < std::size(b.voltages_ext); ++i)
+        if (b.voltages_ext[i] > 0) volts.push_back(b.voltages_ext[i] / 1000.0);   // extension: 0 = no cell
+    // A pack over 65 V takes two slots: those are no cells either
+    const int n = std::any_of(volts.begin(), volts.end(), [](double v) { return v > kCellMostV; }) ? 1 : int(volts.size());
+
+    VehicleState::BatteryPack &pack = packOf(s, b.id);
+    pack.time = now;
+    pack.voltage = std::accumulate(volts.begin(), volts.end(), 0.0);
+    pack.current = b.current_battery >= 0 ? std::optional<double>(b.current_battery / 100.0) : std::nullopt;
+    pack.temperature = b.temperature != INT16_MAX ? std::optional<double>(b.temperature / 100.0) : std::nullopt;
+    pack.consumedMah = b.current_consumed;
+    pack.remaining = b.battery_remaining;
+    pack.secondsLeft = b.time_remaining;
+    pack.cells = n >= 2 ? volts : std::vector<double>();
+    if (n >= 2) pack.cellCount = n;
+
+    if (b.id != 0) return;
     if (n >= 2) {
         m_vehicleCells = n;
         batteryCells(s);
+    }
+}
+
+void StateMapper::batteryInfo(const mavlink_message_t &m, VehicleState &s)
+{
+    mavlink_smart_battery_info_t b;
+    mavlink_msg_smart_battery_info_decode(&m, &b);
+    VehicleState::BatteryPack &pack = packOf(s, b.id);
+    if (b.capacity_full > 0) pack.capacityMah = b.capacity_full;
+    else if (b.capacity_full_specification > 0) pack.capacityMah = b.capacity_full_specification;
+    if (b.cycle_count != UINT16_MAX) pack.cycles = b.cycle_count;
+    if (!b.cells_in_series) return;
+    pack.cellCount = b.cells_in_series;
+    if (b.id != 0) return;
+    m_vehicleCells = b.cells_in_series;
+    batteryCells(s);
+}
+
+/// The gimbal and the camera on it.
+void StateMapper::camera(const mavlink_message_t &m, VehicleState &s, std::int64_t now)
+{
+    const auto wrap = [](double a) { return std::remainder(a, 2 * kPi); };
+    const auto set = [&](double roll, double pitch, double yaw, bool fromNose) {
+        if (!std::isfinite(roll) || !std::isfinite(pitch) || !std::isfinite(yaw)) return;
+        s.gimbal.roll = wrap(roll);
+        s.gimbal.pitch = wrap(pitch);
+        s.gimbal.yaw = wrap(fromNose ? yaw + s.yaw : yaw);
+        s.gimbal.yawBody = wrap(fromNose ? yaw : yaw - s.yaw);
+        s.gimbal.time = now;
+    };
+    const bool newer = m_gimbalDeviceTime && now - m_gimbalDeviceTime < VehicleState::kGimbalStaleMs;
+    switch (m.msgid) {
+    case MAVLINK_MSG_ID_GIMBAL_DEVICE_ATTITUDE_STATUS: {
+        mavlink_gimbal_device_attitude_status_t g;
+        mavlink_msg_gimbal_device_attitude_status_decode(&m, &g);
+        if (g.gimbal_device_id > 1 && g.gimbal_device_id <= 6) break;   // the first one
+        const double w = g.q[0], x = g.q[1], y = g.q[2], z = g.q[3];
+        if (!(w * w + x * x + y * y + z * z > 0.5)) break;              // NaN or zeros: no attitude
+        // The frame flags came later than the message: without them the yaw lock says it
+        const bool earth = (g.flags & GIMBAL_DEVICE_FLAGS_YAW_IN_EARTH_FRAME)
+                           || (!(g.flags & GIMBAL_DEVICE_FLAGS_YAW_IN_VEHICLE_FRAME) && (g.flags & GIMBAL_DEVICE_FLAGS_YAW_LOCK));
+        m_gimbalDeviceTime = now;
+        s.gimbal.pitchAtLimit = (g.failure_flags & GIMBAL_DEVICE_ERROR_FLAGS_AT_PITCH_LIMIT) != 0;
+        s.gimbal.yawAtLimit = (g.failure_flags & GIMBAL_DEVICE_ERROR_FLAGS_AT_YAW_LIMIT) != 0;
+        const double sinPitch = std::clamp(2 * (w * y - z * x), -1.0, 1.0);
+        if (std::abs(sinPitch) > 0.9999) {
+            // Straight down (or up), where a camera often looks: roll and yaw turn about the same
+            // axis and the usual formulas give neither. All of it is yaw
+            set(0, std::copysign(kPi / 2, sinPitch), std::atan2(2 * (w * z - x * y), 1 - 2 * (x * x + z * z)), !earth);
+            break;
+        }
+        set(std::atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)), std::asin(sinPitch),
+            std::atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)), !earth);
+        break;
+    }
+    case MAVLINK_MSG_ID_GIMBAL_MANAGER_INFORMATION: {
+        mavlink_gimbal_manager_information_t g;
+        mavlink_msg_gimbal_manager_information_decode(&m, &g);
+        if (g.gimbal_device_id > 1 && g.gimbal_device_id <= 6) break;
+        s.gimbalLimits = VehicleState::GimbalLimits{g.pitch_min, g.pitch_max, g.yaw_min, g.yaw_max};
+        break;
+    }
+    case MAVLINK_MSG_ID_MOUNT_ORIENTATION: {
+        if (newer) break;
+        mavlink_mount_orientation_t o;
+        mavlink_msg_mount_orientation_decode(&m, &o);
+        // yaw from the nose, NaN where only the one from the north is known
+        const bool fromNose = std::isfinite(o.yaw);
+        set(o.roll * kDeg, o.pitch * kDeg, (fromNose ? o.yaw : o.yaw_absolute) * kDeg, fromNose);
+        break;
+    }
+    case MAVLINK_MSG_ID_MOUNT_STATUS: {
+        if (newer) break;
+        mavlink_mount_status_t o;
+        mavlink_msg_mount_status_decode(&m, &o);
+        set(o.pointing_b / 100.0 * kDeg, o.pointing_a / 100.0 * kDeg, o.pointing_c / 100.0 * kDeg, true);
+        break;
+    }
+    case MAVLINK_MSG_ID_CAMERA_FOV_STATUS: {
+        mavlink_camera_fov_status_t c;
+        mavlink_msg_camera_fov_status_decode(&m, &c);
+        if (!(c.hfov > 0.5f && c.hfov < 175)) break;   // not known, or an ArduPilot without CAM1_HFOV
+        s.cameraHfov = c.hfov;
+        s.cameraVfov = c.vfov > 0.5f && c.vfov < 175 ? c.vfov : 0;
+        s.cameraFovTime = now;
+        s.cameraId = c.camera_device_id;
+        break;
+    }
+    case MAVLINK_MSG_ID_CAMERA_SETTINGS: {
+        mavlink_camera_settings_t c;
+        mavlink_msg_camera_settings_decode(&m, &c);
+        if (ecosystemOf(s).zoomInTimes && c.zoomLevel >= 1 && c.zoomLevel < 200) s.cameraZoom = c.zoomLevel;
+        break;
+    }
+    default: break;
     }
 }
 
@@ -431,6 +571,9 @@ void StateMapper::newVehicle()
 {
     m_gps.reset();
     m_vehicleCells = m_detectedCells = 0;
+    m_gimbalDeviceTime = 0;
+    m_takeoff.reset();
+    m_takeoffGround.reset();
 }
 
 void StateMapper::scaledImu(const mavlink_message_t &m, VehicleState &s, bool primary, std::int64_t now)
@@ -511,6 +654,8 @@ void StateMapper::globalPositionInt(const MavMessage &mm, VehicleState &s, std::
         // A sub reports its depth below the surface it started on
         if (modes::isSubType(s.vehicleType) && s.subSurfaceAlt && !mm.synthetic)
             s.rawAlt = *s.subSurfaceAlt + g.relative_alt / 1000.0;
+        else if (ecosystemOf(s).heightFromTakeoff)
+            s.rawAlt = heightOnElevation(s, g.relative_alt / 1000.0, g.alt / 1000.0);
         else
             s.rawAlt = g.alt / 1000.0;
     }
@@ -524,6 +669,29 @@ void StateMapper::globalPositionInt(const MavMessage &mm, VehicleState &s, std::
     s.gamma = std::atan2(-s.vd, vh);
     s.track = std::atan2(s.ve, s.vn);
     computeAeroAngles(s, now);
+}
+
+double StateMapper::heightOnElevation(VehicleState &s, double relative, double reported)
+{
+    // DJI measures the height above the take-off point well; what it says that point is above the
+    // sea can be tens of metres off, and the drone would fly under the terrain drawn here. So the
+    // point stands on the elevation data: where the drone is with its motors off, else (connected in
+    // flight) its home
+    std::optional<LatLon> at;
+    if (!s.armed && s.lat != 0 && std::abs(relative) < 3) at = LatLon{s.lat, s.lon};
+    else if (!m_takeoff && s.homeLat && s.homeLon) at = LatLon{*s.homeLat, *s.homeLon};
+    if (at && (!m_takeoff || std::abs(at->lat - m_takeoff->lat) > 2e-5 || std::abs(at->lon - m_takeoff->lon) > 2e-5)) {
+        m_takeoff = at;
+        m_takeoffGround.reset();
+    }
+    if (m_takeoff && !m_takeoffGround && m_hooks.surface) {
+        m_takeoffGround = m_hooks.surface(m_takeoff->lat, m_takeoff->lon);
+        if (m_takeoffGround)
+            LOG_I("vehicle") << "take-off point at" << qRound(*m_takeoffGround) << "m on the elevation data";
+    }
+    if (!m_takeoffGround) return reported;
+    s.homeAlt = *m_takeoffGround;
+    return *m_takeoffGround + relative;
 }
 
 void StateMapper::computeAeroAngles(VehicleState &s, std::int64_t now)
@@ -571,7 +739,7 @@ void StateMapper::homePosition(const mavlink_message_t &m, VehicleState &s)
     if (m_relNav.isRelative()) return;                           // home is the zero of the local frame
     s.homeLat = lat;
     s.homeLon = lon;
-    s.homeAlt = h.altitude / 1000.0;
+    s.homeAlt = m_takeoffGround ? *m_takeoffGround : h.altitude / 1000.0;   // heightOnElevation()
     if (m_sharedOrigin) {
         // Shared multi-vehicle scene origin: only move if awaiting first fix or far away (>50 km),
         // preventing terrain chunk rebuilds when two vehicles have homes a few km apart.

@@ -4,6 +4,7 @@ add_library(corv_video STATIC
     RtspClient.h RtspClient.cpp
     VideoDecoder.h VideoDecoder.cpp
     FpvStream.h FpvStream.cpp
+    CameraGeo.h CameraGeo.cpp
 )
 target_include_directories(corv_video PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(corv_video PUBLIC corv_scene corv_core Qt6::Core Qt6::Network)

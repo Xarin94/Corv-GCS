@@ -22,6 +22,7 @@ qt_add_qml_module(corv_ui
         MagCalView.h MagCalView.cpp
         EkfController.h EkfController.cpp
         FftController.h FftController.cpp
+        SensorsController.h SensorsController.cpp
         AnnunciatorController.h AnnunciatorController.cpp
         ReplayController.h ReplayController.cpp
         RotorLoadItem.h RotorLoadItem.cpp
@@ -44,6 +45,8 @@ qt_add_qml_module(corv_ui
         TargetController.h TargetController.cpp
         RtlOptions.h RtlOptions.cpp
         RemoteIdController.h RemoteIdController.cpp
+        FramePreviewController.h FramePreviewController.cpp
+        GimbalItem.h GimbalItem.cpp
     QML_FILES
         qml/Main.qml
         qml/Theme.qml
@@ -54,6 +57,7 @@ qt_add_qml_module(corv_ui
         qml/GcsSidebar.qml
         qml/Icons.qml
         qml/BatteryState.qml
+        qml/BatteryPanel.qml
         qml/SvgIcon.qml
         qml/OutlinedText.qml
         qml/SquareButton.qml
@@ -97,6 +101,7 @@ qt_add_qml_module(corv_ui
         qml/SensorCalPage.qml
         qml/EkfPanel.qml
         qml/FftPanel.qml
+        qml/SensorsPanel.qml
         qml/LeftBar.qml
         qml/AnnunciatorColumn.qml
         qml/ZoneAnnunciators.qml

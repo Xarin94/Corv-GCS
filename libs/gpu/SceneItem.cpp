@@ -11,6 +11,7 @@
 #include "gpu/RosSurfaceRenderer.h"
 #include "gpu/TerrainRenderer.h"
 #include "gpu/VideoRenderer.h"
+#include "scene/CameraFootprint.h"
 #include "scene/CellOverlay.h"
 #include "scene/Mission3D.h"
 #include "scene/PointCloudData.h"
@@ -656,6 +657,21 @@ public:
             const double r = kTrafficNearPx + (kTrafficFarPx - kTrafficNearPx) * k;
             symbol(L, fm.at, squarePx(r), fm.color, 3, 0.5f);
             symbol(L, fm.at, circlePx(2, 8), fm.color, 4, 0.5f);
+        }
+
+        // FRAME PREVIEW: the edge of the camera's picture on the terrain, a metre above it, and
+        // a mark where the camera looks; faint where a ridge hides it
+        if (!relative && !ar) {
+            if (const CameraFootprintPtr f = groundPicture::get()) {
+                const QColor c = light ? QColor(0x00, 0x6B, 0x8F) : QColor(0x00, 0xE5, 0xFF);
+                QVector3D prev;
+                for (const CameraFootprint::Point &pt : f->border) {
+                    const QVector3D q = world(pt.lat, pt.lon, pt.alt + 1, origin);
+                    if (pt.joined) L.push_back(LineSeg::make(prev, q, c, 3, 0.35f, 2.f));
+                    prev = q;
+                }
+                if (f->hasCentre) symbol(L, world(f->centre.lat, f->centre.lon, f->centre.alt + 1, origin), circlePx(4), c, 2.5f);
+            }
         }
 
         // ADS-B traffic: a circle on each aircraft, larger the closer it is, dead-reckoned

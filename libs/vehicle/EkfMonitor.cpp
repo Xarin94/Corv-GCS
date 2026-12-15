@@ -1,5 +1,7 @@
 #include "vehicle/EkfMonitor.h"
 
+#include "link/dji/DjiNames.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -49,6 +51,7 @@ void EkfMonitor::reset()
 {
     m_series.clear();
     m_ap = ArduPilot{};
+    m_dji = Dji{};
     m_gps.reset();
     m_lastSource.clear();
     m_attitude.clear();
@@ -65,6 +68,7 @@ const EkfSeries &EkfMonitor::series(const QString &name) const
 QString EkfMonitor::source(double now) const
 {
     if (now - m_ap.time < kStaleMs) return u"ardupilot"_s;
+    if (now - m_dji.time < kStaleMs) return u"dji"_s;
     return m_lastSource;
 }
 
@@ -72,6 +76,7 @@ bool EkfMonitor::live(double now) const
 {
     const QString s = source(now);
     if (s == "ardupilot"_L1) return now - m_ap.time < kStaleMs;
+    if (s == "dji"_L1) return now - m_dji.time < kStaleMs;
     return false;
 }
 
@@ -108,6 +113,7 @@ void EkfMonitor::ingestMavlink(const mavlink_message_t &msg, double now)
             m_ap.hdop = d.hdop;
             get(u"apHdop"_s).push(now, d.hdop);
         }
+        if (d.vdop < 99) m_ap.vdop = d.vdop;
         // Without a fix the receiver may still quote its last accuracy: not plotted
         if (d.fix < 2) break;
         if (d.hAcc > 0) get(u"apHAcc"_s).push(now, d.hAcc);
@@ -133,6 +139,31 @@ void EkfMonitor::ingestMavlink(const mavlink_message_t &msg, double now)
         resolveAhrs2(now, true);
         m_pendingAhrs2 = Att{now, d.roll * kDeg, d.pitch * kDeg, d.yaw * kDeg};
         resolveAhrs2(now, false);
+        break;
+    }
+    case MAVLINK_MSG_ID_DEBUG_VECT: {
+        mavlink_debug_vect_t d;
+        mavlink_msg_debug_vect_decode(&msg, &d);
+        const QString name = mav::fieldString(d.name, 10);
+        if (name == QLatin1String(dji::kEkfDiff)) {   // the series take no NaN: not known stays a hole
+            get(u"djiVel"_s).push(now, d.x);
+            get(u"djiPos"_s).push(now, d.y);
+            get(u"djiHeight"_s).push(now, d.z);
+        } else if (name == QLatin1String(dji::kEkfGyroBias)) {
+            get(u"djiBiasX"_s).push(now, d.x * kDeg);
+            get(u"djiBiasY"_s).push(now, d.y * kDeg);
+            get(u"djiBiasZ"_s).push(now, d.z * kDeg);
+        } else {
+            break;
+        }
+        m_dji.time = now;
+        m_lastSource = u"dji"_s;
+        break;
+    }
+    case MAVLINK_MSG_ID_NAMED_VALUE_FLOAT: {
+        mavlink_named_value_float_t n;
+        mavlink_msg_named_value_float_decode(&msg, &n);
+        if (mav::fieldString(n.name, 10) == QLatin1String(dji::kEkfGround)) m_dji.ground = n.value > 0;
         break;
     }
     case MAVLINK_MSG_ID_VIBRATION: {

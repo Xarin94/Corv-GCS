@@ -32,6 +32,7 @@ This page goes through it element by element.
 | Top left | Annunciators: red warnings (pulsing), amber cautions (3× onset pulse, then steady) | [Annunciators](#annunciators) |
 | Under the annunciators | Zone flags: NO-FLY, MAX n m, ALT LIMIT, when RESTRICTED ZONES is on | [Restricted zones](#restricted-zones) |
 | Left edge | EKF STATUS tab; open, a bar with three charts of the estimator's last 20 s | [EKF status](#ekf-status) |
+| Left edge, under it | SENSORS tab; open, the readings of the vehicle's own sensors | [Sensors](#sensors) |
 | Left edge, under it | FFT tab; open, the IMU vibration spectrum now and over the last 60 s | [Vibration FFT](#vibration-fft) |
 | Over the mini-map | Autopilot messages | [Messages and banners](#messages-and-banners) |
 | Bottom centre | LIDAR and ROS strips, when those features are on (lifted above the replay bar) | [Strips](#lidar-and-ros-strips) |
@@ -353,12 +354,40 @@ GPS_RAW_INT at 5 Hz (2 Hz otherwise) and puts the default rates back when it clo
 | **GPS ACCURACY** | The receiver's own horizontal and vertical accuracy in metres (and speed accuracy in m/s, when it reports one), from GPS_RAW_INT. Receivers that report no accuracy: HDOP instead. Nothing is drawn without a fix. FIX, SATS and HDOP above. | Flat and small (RTK: centimetres). The receiver does not know about a glitch: compare with POS H above. |
 | **ATTITUDE EKF vs DCM** | Roll, pitch and yaw of the estimator flying the aircraft minus the backup one (AHRS2): the DCM while the EKF is active, the EKF after a fall back to DCM. VIBE (m/s² on x/y/z, amber over 30, red over 60) and CLIP (accelerometer clipping) above. | Within a degree or two. Several degrees in a sustained turn usually means the DCM is the one off; a step when the autopilot says *AHRS: DCM active*. |
 
+A **DJI** aircraft sends no variances and no innovations, so the first and the last chart are others: see
+[DJI](dji.md#ekf-sensors-and-vibration).
+
+## Sensors
+
+The **SENSORS** tab, under EKF STATUS, opens a bar in the same place: one at a time. It has a card per
+kind of sensor, only those the vehicle sends, four times a second, and under each the last minute of one
+figure, drawn between its own lowest and highest value:
+
+| Card | Readings | From |
+|------|----------|------|
+| **INERTIAL UNITS** | Acceleration (m/s²), turn rate (°/s) and temperature of each unit | `RAW_IMU` or `SCALED_IMU`, `SCALED_IMU2`, `SCALED_IMU3`, `HIGHRES_IMU` |
+| **COMPASS** | The field on the three axes and its strength, µT. The Earth's is 25 to 65 µT: a strength that changes as the motors speed up or near the ground is a disturbance | The same messages |
+| **BAROMETER** | Pressure and temperature of each | `SCALED_PRESSURE`, `SCALED_PRESSURE2`, `SCALED_PRESSURE3`, `HIGHRES_IMU` |
+| **AIRSPEED SENSOR** | Airspeed, differential pressure, temperature, calibration ratio | `AIRSPEED`, the pressure messages, `AIRSPEED_AUTOCAL` |
+| **VIBRATION** | The three axes, m/s², and the clipping counts; amber over 30, red over 60 | `VIBRATION` |
+| **SATELLITE RECEIVER** | Fix, satellites, HDOP (amber over 2), VDOP, the receiver's accuracies, jamming and spoofing; both receivers when there are two | `GPS_RAW_INT`, `GPS2_RAW`, `GNSS_INTEGRITY` |
+| **DISTANCE AND FLOW** | Each rangefinder by the way it looks, the nearest obstacle and its direction from the nose, optical flow | `DISTANCE_SENSOR`, `RANGEFINDER`, `OBSTACLE_DISTANCE`, `OPTICAL_FLOW`, `OPTICAL_FLOW_RAD` |
+| **AIR AND WATER** | Wind, humidity, water depth and temperature | `WIND`, `WIND_COV`, `HYGROMETER_SENSOR`, `WATER_DEPTH` |
+| **POWER** | Batteries, board and servo rail voltage, generator | `BATTERY_STATUS`, `POWER_STATUS`, `HWSTATUS`, `GENERATOR_STATUS` |
+| **MOTORS AND ENGINE** | RPM, voltage, current and temperature of each ESC, RPM sensors, fuel engine | `ESC_TELEMETRY_1_TO_4` to `29_TO_32`, `RPM`, `EFI_STATUS` |
+| **FLIGHT COMPUTER** | Processor load, temperature and voltage, free memory, I²C errors | `SYS_STATUS`, `MCU_STATUS`, `MEMINFO`, `HWSTATUS` |
+| **OTHER VALUES** | What scripts and custom firmware send, under their own names | `NAMED_VALUE_FLOAT`, `NAMED_VALUE_INT`, `DEBUG_VECT` |
+
+A reading that has not come for 5 s is taken off. On an ArduPilot link the GCS asks at 2 Hz for the messages
+that are not already coming, once the bar has been open for 4 s, and puts the default rates back when it
+closes.
+
 ## Vibration FFT
 
 ![Vibration spectrum](images/fft.jpg)
 
-The **FFT** tab, under EKF STATUS on the left edge, opens a bar in the same place: opening one
-closes the other. It shows the vibration spectrum of the IMU, the three axes summed; **GYRO** or
+The **FFT** tab, under SENSORS on the left edge, opens a bar in the same place: opening one
+closes the others. It shows the vibration spectrum of the IMU, the three axes summed; **GYRO** or
 **ACC** picks the gyros or the accelerometers for the chart and the waterfall.
 
 - **Top**: the strongest lines of the last 2 s for the gyro and the accelerometer: frequency, level,
@@ -403,7 +432,7 @@ says what levels to worry about.
 
 Two thin strips at the bottom centre (lifted cleanly above the replay bar when a log is loaded), shown only while their feature is on:
 
-- **LIDAR** — state LED, state (ACCUMULATING, LIVE ONLY · reason, DEMO…), point count, **CLEAR MAP**,
+- **LIDAR** — state LED, state (ACCUMULATING, LIVE ONLY · reason, PAUSED while a DJI aircraft turns fast, DEMO…), point count, **CLEAR MAP**,
   **SAVE** (`.ply`). See [LiDAR point cloud](LIDAR.md).
 - **ROS** — state LED, state, cells / coverage, **GRAY / DIST / ROUGH** colour, **VIEW ON / OFF**,
   **CLEAR**. See [ROS surface](ROS.md#3-on-the-flight-screen-the-ros-strip).
@@ -486,6 +515,8 @@ when the vehicle has flaps. It moves along with the map.
 | **ROTOR LOAD** | Shown when the vehicle's outputs are known (**SHOW ROTOR LOAD**). For multirotors: a schematic of the frame with each motor coloured by its output — blue stopped, green, orange, red as the PWM rises past the thresholds. A motor that runs much harder than the others shows a weight imbalance, a failing motor or a bent arm. The motors are the ones the vehicle's outputs are assigned to (`SERVOn_FUNCTION`): a quadplane shows its four lift motors on the ring and the pusher in the middle, a twin its two engines side by side, a plane its throttle, a helicopter its rotor (RSC) output; until those parameters arrive, the vehicle type decides. A motor whose ESC reports its speed (DroneCAN, DShot, BLHeli: `ESC_TELEMETRY_x`) shows its **RPM** in place of its name; when the telemetry stops, the name comes back. |
 | **ROTOR LOAD, helicopter** | The RSC output on the outer arc, and inside it the **rotor RPM** (an RPM sensor, or the ESC on the rotor's output) on an arc with its green band. Beside it the **collective** (COL), put together from the swashplate servos, and under it the **tail rotor** (TAIL), each a slider with its PWM. Source, scales and green bands in [SYS CONFIG → ROTOR LOAD](sys-config.md#rotor-load): green inside the band, amber outside. |
 | **FLAPS** | Beside the rotor load, only when an output carries flaps or flaperons: the wing seen from the side with the flap at its deployment, read back from the outputs — 0 % flush with the wing, 100 % drawn at 30° down, reflex up to −10° — and the percentage underneath, blue retracted, green deployed. On/off with **SHOW ROTOR LOAD** in the side panel or in SYS CONFIG; frame and thresholds in [SYS CONFIG → ROTOR LOAD](sys-config.md#rotor-load). |
+| **Gimbal** | Beside the rotor load, while the vehicle sends its camera gimbal's attitude (GIMBAL_DEVICE_ATTITUDE_STATUS, MOUNT_STATUS, or a [DJI link](dji.md)). The camera seen from the side on its mount, the nose to the right: the cone is what it sees and turns with the tilt, the ticks on the ring are the ends of its travel. **TILT** (from the horizon) and **PAN** (from the nose) in figures underneath. The drawing and the figures turn **red** at an end of the travel: the limits come from the vehicle (GIMBAL_MANAGER_INFORMATION: `MNT1_PITCH_MIN`… on ArduPilot). It only shows: the gimbal is not commanded from here. |
+| **Power** | On a [DJI link](dji.md) while the aircraft does not send the speed of its motors, in their place: the electric power of the whole aircraft, battery voltage by current, on a 400 W scale. Blue under 25 W, green to 200, amber to 300, red above. An Air 3S hovers at about 90 W. |
 | **SAIL · RUDDER** | For a sailboat (a Rover with `SAIL_ENABLE` or a MastRotation output; the GCS reads `SAIL_ENABLE`, `SAIL_ANGLE_MAX` and the `SERVOn_FUNCTION`, `_MIN`, `_TRIM`, `_MAX` it needs by itself when a Rover connects), in place of the rotor schematic: two dials seen from above, bow up, angles clockwise. The green foil, a NACA 0018 section turning about its stock at 30 % of the chord, is set at the angle commanded on the output — `SERVO_OUTPUT_RAW` as a fraction of the way from `SERVOn_TRIM` to `_MIN` / `_MAX`, the way ArduPilot spreads ±100 % over an output, times `SAIL_ANGLE_MAX` for the mast and **RUDDER MAX DEG** for the rudder. The wing's round leading edge points at that angle, into the wind; the rudder's trailing edge swings to the side it steers (+ = to starboard), as on a rudder angle indicator. The blue arc is where the trailing edge sweeps over the full travel (none when the mast turns all the way round). On the wing, the red stroke is the apparent wind coming in from the rim: `AppWndDir` from the wind vane, or `WIND` minus the heading. The measured position of a DroneCAN servo does not reach MAVLink (ArduPilot only logs it, `CSRV`), so the dials show the command. |
 
 ![The RPM of the ESCs on a quad](images/rotor-load-esc.png) ![Rotor RPM, collective and tail rotor of a helicopter](images/rotor-load-heli.png)
@@ -504,8 +535,8 @@ something needs attention or when a mode is actively engaged.
 | **ARMED / DISARMED** | Arming state: a filled white badge when armed, an outline when disarmed (*DEMO* in the demo). Under it the **flight time**, which counts while armed, pauses when disarmed and adds up over the session. |
 | **LINK** | The signal: radio RSSI and the remote end's (`RADIO_STATUS`, SiK-style radios, e.g. `RSSI 180/175`), or the link quality in %, or on a cellular link the LTE signal in dBm; five bars beside it. Then the link type and the data rate received (`TCP 75.8 kbps`, `SERIAL`, `UDP`, `LTE`). *OFFLINE* with no link; red *NO HEARTBEAT* when none has arrived for 3 s; amber at two bars, red at one. Click it to open **SETUP → CONNECTION** (or **CELLULAR LINK** on LTE). |
 | **GNSS** | Fix type, satellites, HDOP. The better of the vehicle's two receivers (`GPS_RAW_INT` and `GPS2_RAW`): *GNSS 2* when it is the second, e.g. a receiver on the second GPS port while the first is set but empty. Red without a 3D fix (nothing from either receiver for 5 s shows *NO GPS*), amber with HDOP above 2.0. Click it to open **SETUP → RTK / GPS INJECT**. |
-| **BATT** | Charge in %, pack voltage and current, and the cells (*BATT 3S*); the tooltip adds the voltage per cell and the thresholds. The percentage comes from the vehicle, or is computed from the cells and the voltage per cell of [SYS CONFIG → BATTERY GAUGE](sys-config.md#battery-gauge) when the vehicle reports none. Amber below the WARNING cell voltage, red below the CRITICAL one. Click it to open **GCS OPTIONS** (battery thresholds). |
-| **EKF** | Health of the navigation filter: the largest variance of `EKF_STATUS_REPORT` (velocity, position, height, compass, terrain) — *OK*, amber *HIGH* above 0.5, red *BAD* above 0.8. Click it to open [EKF STATUS](#ekf-status). |
+| **BATT** | Charge in %, pack voltage and current, and the cells (*BATT 3S*); the tooltip adds the voltage per cell and the thresholds. The percentage comes from the vehicle, or is computed from the cells and the voltage per cell of [SYS CONFIG → BATTERY GAUGE](sys-config.md#battery-gauge) when the vehicle reports none. Amber below the WARNING cell voltage, red below the CRITICAL one. Click it for the [battery menu](#battery-menu). |
+| **EKF** | Health of the navigation filter: the largest variance of `EKF_STATUS_REPORT` (velocity, position, height, compass, terrain) — *OK*, amber *HIGH* above 0.5, red *BAD* above 0.8. On a DJI link, which has no variances, *LIVE* and how far the filter is from the GNSS. Click it to open [EKF STATUS](#ekf-status). |
 | **Flight mode** | The current mode, its dot coloured by kind — yellow manual, blue assisted, green automatic, orange return / land — and the list to change it. Each quick mode button beside it wears a subtle class dot at rest and illuminates when its mode is engaged. See [Flight modes](flight-modes.md). |
 | **TAKEOFF** | Enabled on the ground (dimmed in place once airborne so no adjacent control shifts). Opens the **slide-to-confirm** panel with the height above ground (default 10 m, the last one typed after that); drag the knob to the end of its track and it switches to [GUIDED](https://ardupilot.org/copter/docs/ac2_guidedmode.html), **arms the motors if they are not armed**, and sends `MAV_CMD_NAV_TAKEOFF` to that height, each step once the one before is confirmed by the vehicle. A plane goes to [TAKEOFF](https://ardupilot.org/plane/docs/takeoff-mode.html) instead, with `TKOFF_ALT` set to the height. Refused on a rover, a boat and a sub; a step that fails says which. |
 | **AUTO** / **RESTART** | [AUTO](https://ardupilot.org/copter/docs/auto-mode.html): fly the mission loaded on the vehicle. While the vehicle is in AUTO the same button reads **RESTART**, in the same place and at the same width: it opens the **slide-to-confirm** panel to fly the mission again from an item you choose — typed, stepped with **−** / **+**, or **FIRST** and **CURRENT** (the item being flown) a click away — with what that item is (`WAYPOINT · 2 Area scan`, the segment numbered as its card in FLIGHT PLAN) when the mission on the vehicle is the one this GCS uploaded or read in the session, only its number otherwise. At the end of the slide [`MAV_CMD_DO_SET_MISSION_CURRENT`](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_MISSION_CURRENT) with the reset: the `DO_JUMP` counters rewind and a mission that had finished starts again (ArduPilot 4.4 and later); firmware without the command gets `MISSION_SET_CURRENT`. Not offered over MSP (INAV). |
@@ -528,6 +559,23 @@ waypoint and target distances are in the [NAVIGATION card](#right-column).
 <p align="center"><img src="images/dialog-restart.png" width="380" alt="RESTART in AUTO: the item to fly the mission again from"/></p>
 
 The flight buttons are dimmed and do nothing with no vehicle connected. A mode the vehicle does not have says so instead of being sent.
+
+### Battery menu
+
+A click on **BATT** opens it over the bar, on any tab; another click or the cross closes it. For every
+battery the vehicle reports (BATTERY_STATUS) it shows:
+
+- voltage, number of cells, current and charge;
+- **each cell**: a bar between the empty and full voltages of
+  [SYS CONFIG → BATTERY GAUGE](sys-config.md#battery-gauge) and the voltage to the millivolt, amber and red
+  below the WARNING and CRITICAL ones. The number of the weakest cell turns amber once it is 30 mV under
+  the strongest;
+- the spread between cells, the charge used, and where the battery says so its capacity, temperature, time
+  left and charge cycles.
+
+Single cells need a battery monitor that measures them: a smart battery, or an ESC or board that reports
+them. With only the pack voltage (the usual power module) the menu says so and gives the average.
+**THRESHOLDS** opens the side panel at the voltages.
 
 ## FPV video
 

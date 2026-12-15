@@ -9,6 +9,7 @@ void fill(GpsReading &r, const T &g, std::int64_t now)
     r.fix = g.fix_type;
     r.sats = g.satellites_visible == 255 ? 0 : g.satellites_visible;
     r.hdop = g.eph != UINT16_MAX ? g.eph / 100.0 : 99.9;
+    r.vdop = g.epv && g.epv != UINT16_MAX ? g.epv / 100.0 : 99.9;
     // Extensions: zero when the autopilot does not send them
     r.hAcc = g.h_acc / 1000.0;
     r.vAcc = g.v_acc / 1000.0;

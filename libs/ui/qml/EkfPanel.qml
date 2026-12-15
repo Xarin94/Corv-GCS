@@ -8,6 +8,22 @@ LeftBar {
     title: "EKF STATUS"
     window: "LAST 20 s"
 
+    component Chip: Row {
+        property var chip
+        readonly property string tone: chip.status === "warning" ? "#F59E0B" : chip.status === "critical" ? "#F87171" : ""
+        spacing: 4
+        Text {
+            text: (parent.tone ? "▲ " : "") + parent.chip.k
+            color: parent.tone || Theme.textDim
+            font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.5
+        }
+        Text {
+            text: parent.chip.v
+            color: parent.tone || Theme.textMutedBright
+            font.family: Theme.fontData; font.pixelSize: 10
+        }
+    }
+
     component Flag: Rectangle {
         property string label
         property string level
@@ -85,31 +101,25 @@ LeftBar {
                     }
                     Item { Layout.fillWidth: true }
                     Repeater {
-                        model: cardWrap.info.chips
-                        delegate: Row {
-                            required property var modelData
-                            readonly property string tone: modelData.status === "warning" ? "#F59E0B" : modelData.status === "critical" ? "#F87171" : ""
-                            spacing: 4
-                            Text {
-                                text: (parent.tone ? "▲ " : "") + parent.modelData.k
-                                color: parent.tone || Theme.textDim
-                                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.5
-                            }
-                            Text {
-                                text: parent.modelData.v
-                                color: parent.tone || Theme.textMutedBright
-                                font.family: Theme.fontData; font.pixelSize: 10
-                            }
-                        }
+                        model: cardWrap.info.chips.filter(c => !c.low)
+                        delegate: Chip { required property var modelData; chip: modelData }
                     }
                 }
-                Text {
+                RowLayout {
                     Layout.fillWidth: true
-                    text: cardWrap.info.unit
-                    elide: Text.ElideRight
-                    color: Theme.textDim
-                    font.family: Theme.fontUi
-                    font.pixelSize: 10
+                    spacing: 8
+                    Text {
+                        Layout.fillWidth: true
+                        text: cardWrap.info.unit
+                        elide: Text.ElideRight
+                        color: Theme.textDim
+                        font.family: Theme.fontUi
+                        font.pixelSize: 10
+                    }
+                    Repeater {
+                        model: cardWrap.info.chips.filter(c => c.low)
+                        delegate: Chip { required property var modelData; chip: modelData }
+                    }
                 }
                 EkfChart {
                     card: cardWrap.index

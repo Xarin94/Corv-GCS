@@ -107,6 +107,7 @@ go to the per-user data folder. Custom aircraft models (`.glb` / `.gltf`) go in 
 | **ArduPilot** (Copter / Plane / Rover / Sub) | MAVLink serial, 57 600 baud | Everything available |
 | **INAV** | MSP serial, 115 200 baud | Missions upload as INAV waypoint lists; what INAV cannot fly is greyed out while planning; MAVLink-only setup pages are disabled |
 | **Betaflight** | MSP serial | No navigation: the FLIGHT PLAN tab is disabled; telemetry only |
+| **DJI** | DJI Bluetooth / serial | Telemetry only, the link never transmits: FLIGHT PLAN and the autopilot's setup pages are disabled — see [DJI](dji.md) |
 
 ## Connect a vehicle
 
@@ -119,6 +120,7 @@ go to the per-user data folder. Custom aircraft models (`.glb` / `.gltf`) go in 
 | MAVLink TCP | SITL, also through WSL on Windows | `127.0.0.1:5760` |
 | MSP Serial (INAV / Betaflight) | The flight controller's USB or a telemetry UART | 115 200 baud; *Slow link* polling for long-range radios |
 | MSP TCP (INAV SITL) | INAV's simulator | |
+| DJI Bluetooth / serial, DJI USB (ADB), DJI Wi-Fi (UDP) | A DJI aircraft (checked on an Air 3S), through the bridge app on its controller: [DJI](dji.md) | TCP `127.0.0.1:14650`, UDP port 14651 |
 
 **SCAN** lists the serial ports; **CONNECT** opens the link and requests the data streams. The
 **FIRMWARE INFO** panel shows what answered. A cellular module (LTEtelem) is connected from

@@ -138,6 +138,7 @@ Rectangle {
         property alias placeholder: f.placeholderText
         property string tip: ""
         property real fieldWidth: 82
+        signal edited(string text)
         width: parent ? parent.width : 226
         height: 25
         opacity: enabled ? 1 : 0.4
@@ -158,6 +159,7 @@ Rectangle {
             color: Theme.textMain
             font.family: Theme.fontData
             font.pixelSize: 11
+            onEditingFinished: fld.edited(text)
             background: Rectangle {
                 radius: Theme.radiusSm
                 color: Theme.inputBg
@@ -255,6 +257,29 @@ Rectangle {
                     tip: "UAS geographical zones within 50 km of the vehicle and the mission, on the maps and the 3D terrain, with height warnings (120 m in Europe, 400 ft in the US)"
                     checked: GeoZones.enabled
                     onToggled: (on) => GeoZones.enabled = on
+                }
+                Check {
+                    objectName: "framePreviewCheck"
+                    text: "FRAME PREVIEW"
+                    tip: "The edge of the camera's picture drawn on the ground, in the 3D view and on the mini-map, for a vehicle that sends the attitude of its gimbal"
+                    checked: FramePreview.enabled
+                    onToggled: (on) => FramePreview.enabled = on
+                }
+                Field {
+                    visible: FramePreview.enabled && !FramePreview.reported
+                    k: "CAMERA ZOOM (×)"
+                    text: String(FramePreview.zoom)
+                    tip: "The zoom set on the camera: this vehicle does not report it"
+                    onEdited: (t) => { const z = parseFloat(t.replace(",", ".")); if (!isNaN(z)) FramePreview.zoom = z }
+                }
+                Text {
+                    visible: FramePreview.enabled && FramePreview.status.length > 0
+                    width: parent ? parent.width : 226
+                    wrapMode: Text.Wrap
+                    text: (FramePreview.camera ? FramePreview.camera + " · " : "") + Theme.tr(FramePreview.status) + " · FOV " + Math.round(FramePreview.hfov) + "° × " + Math.round(FramePreview.vfov) + "°"
+                    color: Theme.textDim
+                    font.family: Theme.fontUi
+                    font.pixelSize: 10
                 }
                 SideBtn { text: "CLEAR TRAIL"; onClicked: { side.clearTrail(); Gcs.notify("Trail cleared") } }
             }

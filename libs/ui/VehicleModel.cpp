@@ -3,6 +3,7 @@
 #include "core/Clock.h"
 #include "core/Geo.h"
 #include "link/Mavlink.h"
+#include "vehicle/Ecosystem.h"
 #include "vehicle/FlightModes.h"
 #include "terrain/Hgt.h"
 #include "vehicle/VehicleHub.h"
@@ -124,12 +125,54 @@ double VehicleModel::ekfVariance() const
     return m_s->ekfVariance;   // the largest of the variances (StateMapper)
 }
 
+bool VehicleModel::receiveOnly() const { return m_s->connected && ecosystemOf(*m_s).receiveOnly; }
+QString VehicleModel::refusal() const { return QString::fromLatin1(ecosystemOf(*m_s).refusal); }
+
+double VehicleModel::ekfDistance() const
+{
+    if (!m_s->connected || !m_s->ekfDiff.time || wallMs() - m_s->ekfDiff.time > 5000) return std::numeric_limits<double>::quiet_NaN();
+    return m_s->ekfDiff.horizontal;
+}
+
 QString VehicleModel::gpsFixName() const { return modes::gpsFixName(m_s->gpsFix); }
 
 bool VehicleModel::gpsStale() const
 {
     // A GPS_RAW_INT / GPS2_RAW older than 5 s shows as no GPS: a vehicle without GPS sends none
     return m_s->connected && wallMs() - m_s->gpsDataTime > 5000;
+}
+
+QVariantList VehicleModel::batteryPacks() const
+{
+    const double none = std::numeric_limits<double>::quiet_NaN();
+    QVariantList out;
+    const auto add = [&](const VehicleState::BatteryPack &b) {
+        QVariantList cells;
+        for (const double v : b.cells) cells << v;
+        out << QVariantMap{{u"id"_s, b.id}, {u"voltage"_s, b.voltage}, {u"current"_s, b.current.value_or(none)},
+                           {u"consumed"_s, b.consumedMah}, {u"capacity"_s, b.capacityMah}, {u"cycles"_s, b.cycles},
+                           {u"temperature"_s, b.temperature.value_or(none)}, {u"remaining"_s, b.remaining},
+                           {u"seconds"_s, b.secondsLeft}, {u"cells"_s, cells}, {u"cellCount"_s, b.cellCount}};
+    };
+    const std::int64_t now = wallMs();
+    // In a replay the last one stays on screen while paused
+    for (const auto &b : m_s->batteries)
+        if (b.time && (now - b.time < 15000 || m_s->mode == "REPLAY"_L1)) add(b);
+    if (out.isEmpty() && m_s->batteryVoltage > 0) {
+        // SYS_STATUS alone
+        VehicleState::BatteryPack b;
+        b.voltage = m_s->batteryVoltage;
+        b.current = m_s->batteryCurrent;
+        b.remaining = m_s->batteryRemaining;
+        add(b);
+    }
+    if (!out.isEmpty()) {
+        // What the rest of the program counts the first battery's cells as (SYS CONFIG, or from the voltage)
+        QVariantMap first = out[0].toMap();
+        if (first.value(u"cells"_s).toList().isEmpty() && m_s->batteryCells > 0) first[u"cellCount"_s] = m_s->batteryCells;
+        out[0] = first;
+    }
+    return out;
 }
 
 int VehicleModel::signalBars() const
@@ -186,7 +229,9 @@ QString VehicleModel::autopilotName() const
     switch (m_s->autopilotType) {
     case MAV_AUTOPILOT_ARDUPILOTMEGA: return u"ArduPilot"_s;
     case MAV_AUTOPILOT_PX4: return u"PX4"_s;
-    case MAV_AUTOPILOT_GENERIC: return u"Generic"_s;
+    case MAV_AUTOPILOT_GENERIC:
+        if (ecosystemOf(*m_s).id != Ecosystem::Id::Dji) return u"Generic"_s;
+        return m_s->modelName.isEmpty() ? u"DJI"_s : m_s->modelName;
     default: return u"Autopilot %1"_s.arg(m_s->autopilotType);
     }
 }

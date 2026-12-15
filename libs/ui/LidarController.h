@@ -8,6 +8,9 @@
 // point count, CLEAR MAP / SAVE) that is only shown while the cloud is
 // enabled. Points and origin events go straight to PointCloudData.
 //
+// SOURCE picks the sensor: the Livox on the network, or the obstacle map of a DJI
+// aircraft, which comes with its telemetry (LidarCore, "dji").
+//
 // Settings persist under 'lidar-config'; the ENABLE state does not - a LiDAR
 // link is started deliberately, per flight.
 //
@@ -32,6 +35,7 @@
 #include <QVariantMap>
 #include <array>
 #include <functional>
+#include <optional>
 
 namespace corv {
 
@@ -75,6 +79,8 @@ public:
     Q_INVOKABLE void setEnabled(bool on);
     /// One setting changed: saved, and pushed to the client live (mount, filters,
     /// gate thresholds take effect on the next packet; IP / format on reconnect).
+    /// SYS CONFIG -> FLIGHT STACK changed: the obstacle map with a DJI aircraft, the Livox with the others.
+    void followPlatform(const QString &platform);
     Q_INVOKABLE void setField(const QString &key, const QVariant &value);
     /// A mount preset "roll,pitch,yaw".
     Q_INVOKABLE void applyPreset(const QString &rpy);
@@ -104,6 +110,10 @@ private:
     void stopDemo();
     void demoTick();
     void setActive(bool a);
+    bool isDji() const;
+    void connectCore();
+    void pushAltitudeBase();
+    void clearCloud();
 
     MessageBus *m_bus;
     VehicleHub *m_hub;
@@ -118,6 +128,8 @@ private:
     QString m_stripState = QStringLiteral("search"), m_stripLabel = QStringLiteral("OFF"), m_stripCount = QStringLiteral("0 pts");
     QVariantList m_hostOptions;
     QTimer m_rangeTimer;   // the height ramp while the cloud shows
+    std::optional<double> m_sentBase;
+    int m_vehicle = 0;     // the one the cloud was built with
 
     // Demo scan
     bool m_demoRunning = false;

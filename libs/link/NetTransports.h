@@ -15,7 +15,7 @@ class UdpTransport : public Transport
 {
     Q_OBJECT
 public:
-    UdpTransport(QString host, quint16 port, QObject *parent = nullptr);
+    UdpTransport(QString host, quint16 port, QString protocol = QStringLiteral("MAVLink"), QObject *parent = nullptr);
     ~UdpTransport() override;
 
     bool open(QString *error) override;
@@ -24,8 +24,9 @@ public:
     qint64 writeTo(const QByteArray &bytes, const QString &peer) override;
     QString currentPeer() const override { return m_currentPeer; }
     bool canSend() const override { return !m_peers.isEmpty(); }
-    QString describe() const override { return QStringLiteral("MAVLink UDP listen :%1").arg(m_port); }
-    QString kind() const override { return QStringLiteral("UDP"); }
+    QString describe() const override { return QStringLiteral("%1 UDP listen :%2").arg(m_protocol).arg(m_port); }
+    /// The medium; the protocol instead where it is not MAVLink, as SerialTransport.
+    QString kind() const override { return m_protocol == QLatin1String("MAVLink") ? QStringLiteral("UDP") : m_protocol; }
 
 private:
     struct Peer {
@@ -38,6 +39,7 @@ private:
     QUdpSocket *m_sock = nullptr;
     QString m_host;
     quint16 m_port;
+    QString m_protocol;
     QHash<QString, Peer> m_peers;
     QString m_currentPeer;
 };
@@ -47,14 +49,14 @@ class TcpTransport : public Transport
 {
     Q_OBJECT
 public:
-    TcpTransport(QString host, quint16 port, QString label = QStringLiteral("TCP"), QObject *parent = nullptr);
+    TcpTransport(QString host, quint16 port, QString protocol = QStringLiteral("MAVLink"), QObject *parent = nullptr);
     ~TcpTransport() override;
 
     bool open(QString *error) override;
     void close() override;
     qint64 write(const QByteArray &bytes) override;
-    QString describe() const override { return QStringLiteral("MAVLink TCP %1:%2").arg(m_host).arg(m_port); }
-    QString kind() const override { return m_label; }
+    QString describe() const override { return QStringLiteral("%1 TCP %2:%3").arg(m_protocol, m_host).arg(m_port); }
+    QString kind() const override { return m_protocol == QLatin1String("MAVLink") ? QStringLiteral("TCP") : m_protocol; }
 
     static constexpr int kAttempts = 6;
     static constexpr int kRetryMs = 2000;
@@ -63,7 +65,7 @@ private:
     QTcpSocket *m_sock = nullptr;
     QString m_host;
     quint16 m_port;
-    QString m_label;
+    QString m_protocol;
     bool m_closing = false;
 };
 

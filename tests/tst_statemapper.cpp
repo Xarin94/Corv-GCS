@@ -95,6 +95,86 @@ private slots:
         QCOMPARE(modes::number(QStringLiteral("GUIDED"), 2, QStringLiteral("mavlink-udp")), 4);
     }
 
+    void batteriesAndTheirCells()
+    {
+        StateMapper mapper;
+        VehicleState s;
+        const auto send = [&](int id, std::vector<uint16_t> cells, int temp = INT16_MAX) {
+            uint16_t v[10];
+            std::fill(std::begin(v), std::end(v), uint16_t(UINT16_MAX));
+            uint16_t ext[4] = {};
+            for (std::size_t i = 0; i < cells.size(); ++i) (i < 10 ? v[i] : ext[i - 10]) = cells[i];
+            mavlink_message_t m;
+            mavlink_msg_battery_status_pack(1, 1, &m, uint8_t(id), 0, 0, int16_t(temp), v, 1250, 830, -1, 71, 600, 0, ext, 0, 0);
+            mapper.apply(msgAt(m, 1000), s);
+        };
+        // The second battery first, a pack of twelve, then the first with its whole voltage in one slot
+        send(1, {3900, 3910, 3905, 3890, 3900, 3910, 3905, 3890, 3900, 3910, 3905, 3890}, 3150);
+        send(0, {16200});
+        QCOMPARE(s.batteries.size(), std::size_t(2));
+        QCOMPARE(s.batteries[0].id, 0);
+        QVERIFY(s.batteries[0].cells.empty());
+        QCOMPARE(s.batteries[0].voltage, 16.2);
+        QVERIFY(!s.batteries[0].temperature);
+        QCOMPARE(s.batteries[1].cells.size(), std::size_t(12));
+        QCOMPARE(s.batteries[1].cells[11], 3.89);
+        QCOMPARE(s.batteries[1].temperature.value(), 31.5);
+        QCOMPARE(s.batteries[1].current.value(), 12.5);
+        QCOMPARE(s.batteries[1].secondsLeft, 600);
+        // 100 V: ArduPilot fills a slot and goes on in the next. No cells
+        send(0, {65534, 34466});
+        QVERIFY(s.batteries[0].cells.empty());
+        QCOMPARE(s.batteries[0].voltage, 100.0);
+        QCOMPARE(s.batteries[0].cellCount, 0);
+        send(0, {4100, 4090, 4110, 4100});
+        QCOMPARE(s.batteries[0].cells.size(), std::size_t(4));
+    }
+
+    void gimbalFromItsMessages()
+    {
+        StateMapper mapper;
+        VehicleState s;
+        s.yaw = 90 * kDeg;
+        mavlink_message_t m;
+        // The old one: from the nose
+        mavlink_msg_mount_status_pack(1, 1, &m, 0, 0, -3000, 0, 2000, 0);
+        mapper.apply(msgAt(m, 1000), s);
+        QVERIFY(std::abs(s.gimbal.pitch + 30 * kDeg) < 1e-6);
+        QVERIFY(std::abs(s.gimbal.yaw - 110 * kDeg) < 1e-6);
+        // The new one wins: pitch -60, yaw 40, in the vehicle's frame and then in the earth's
+        const double cy = std::cos(20 * kDeg), sy = std::sin(20 * kDeg), cp = std::cos(-30 * kDeg), sp = std::sin(-30 * kDeg);
+        const float q[4] = {float(cp * cy), float(-sp * sy), float(sp * cy), float(cp * sy)};
+        const auto device = [&](int flags, std::int64_t at) {
+            mavlink_msg_gimbal_device_attitude_status_pack(1, 1, &m, 0, 0, 0, uint16_t(flags), q, 0, 0, 0, 0, 0, 0, 0);
+            mapper.apply(msgAt(m, at), s);
+        };
+        device(GIMBAL_DEVICE_FLAGS_ROLL_LOCK | GIMBAL_DEVICE_FLAGS_PITCH_LOCK | GIMBAL_DEVICE_FLAGS_YAW_IN_VEHICLE_FRAME, 2000);
+        QVERIFY(std::abs(s.gimbal.pitch + 60 * kDeg) < 1e-5);
+        QVERIFY(std::abs(s.gimbal.roll) < 1e-5);
+        QVERIFY(std::abs(s.gimbal.yawBody - 40 * kDeg) < 1e-5);
+        QVERIFY(std::abs(s.gimbal.yaw - 130 * kDeg) < 1e-5);
+        device(GIMBAL_DEVICE_FLAGS_YAW_LOCK, 2100);
+        QVERIFY(std::abs(s.gimbal.yaw - 40 * kDeg) < 1e-5);
+        QVERIFY(std::abs(s.gimbal.yawBody + 50 * kDeg) < 1e-5);
+        mavlink_msg_mount_status_pack(1, 1, &m, 0, 0, -1000, 0, 0, 0);
+        mapper.apply(msgAt(m, 2200), s);
+        QVERIFY(std::abs(s.gimbal.pitch + 60 * kDeg) < 1e-5);
+        QVERIFY(s.hasGimbal(4000) && !s.hasGimbal(9000));
+        // Its ends: near one is at it; a full turn has none, and neither have ends that are not told
+        QVERIFY(!s.gimbalTiltAtLimit() && !s.gimbalPanAtLimit());
+        const auto limits = [&](double pitchMin, double pitchMax, double yawMin, double yawMax) {
+            mavlink_msg_gimbal_manager_information_pack(1, 1, &m, 0, 0, 1, 0, 0, float(pitchMin * kDeg), float(pitchMax * kDeg), float(yawMin * kDeg),
+                                                        float(yawMax * kDeg));
+            mapper.apply(msgAt(m, 2300), s);
+        };
+        limits(-60.5, 20, -180, 180);
+        QVERIFY(s.gimbalTiltAtLimit() && !s.gimbalPanAtLimit());
+        limits(-90, 20, -50.2, 50);
+        QVERIFY(!s.gimbalTiltAtLimit() && s.gimbalPanAtLimit());
+        limits(0, 0, 0, 0);
+        QVERIFY(!s.gimbalTiltAtLimit() && !s.gimbalPanAtLimit());
+    }
+
     void positionPriorityChain()
     {
         StateMapper mapper;

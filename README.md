@@ -108,7 +108,8 @@ from the IMU samples of a `.bin` log while it replays.
 ## Estimator health
 
 The EKF STATUS bar charts the last 20 seconds of the estimator: innovation ratios, GPS accuracy and
-EKF attitude against the backup DCM.
+EKF attitude against the backup DCM. The SENSORS bar beside it has the readings of the inertial units,
+compass, barometer, satellite receiver and flight computer.
 
 ![EKF status beside the flight view](docs/images/ekf-status.jpg)
 
@@ -154,6 +155,7 @@ connection.
 | UDP | MAVLink 2 | MAVProxy, MAVLink router | port 14550 |
 | TCP | MAVLink 2 | SITL | `127.0.0.1:5760` |
 | Serial / TCP | MSP v1 / v2 | INAV or Betaflight; missions on INAV | 115200 baud |
+| Bluetooth / USB / Wi-Fi | DJI DUML, receive-only | [DJI](https://xarin94.github.io/Corv-GCS/dji.html) telemetry through a bridge app on the controller | TCP 14650, UDP 14651 |
 
 ### Coming from 1.x
 

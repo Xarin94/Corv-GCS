@@ -12,6 +12,7 @@
 #include <QColor>
 #include <QString>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -61,7 +62,7 @@ struct VehicleState {
     // Source / mode
     QString mode = QStringLiteral("LIVE");            // LIVE, REPLAY, FREEZE...
     bool connected = false;
-    QString connectionType = QStringLiteral("none");  // none, mavlink-serial, -udp, -tcp, -lte, msp-serial, msp-tcp
+    QString connectionType = QStringLiteral("none");  // none, mavlink-serial, -udp, -tcp, -lte, msp-serial, msp-tcp, dji-serial, -tcp, -udp
     QString linkType;                                 // SERIAL | UDP | TCP | CORV | LTE
     double linkKbps = 0;
     std::int64_t lastLinkStatsTime = 0;
@@ -104,6 +105,7 @@ struct VehicleState {
     std::int64_t heartbeatCount = 0;
     std::int64_t lastHeartbeatTime = 0;
     QString firmwareVersion;   // AUTOPILOT_VERSION: "4.7.0", "4.8.0-dev"
+    QString modelName;         // "DJI Air 3S"; empty for an autopilot, which does not know what it flies
 
     // Pre-arm checks: the last "PreArm: ..." of the vehicle (STATUSTEXT)
     enum class PreArm { Unknown, Passed, Failed };
@@ -116,9 +118,55 @@ struct VehicleState {
     int batteryCells = 0;         // the pack's cells, 0 = not known (StateMapper::batteryCells)
     int batteryCellsSource = 0;   // 0 counted from the voltage, 1 from the vehicle's cells, 2 set in SYS CONFIG
 
+    /// The batteries as BATTERY_STATUS tells them, by id (the BATT menu of the command bar).
+    struct BatteryPack {
+        int id = 0;
+        double voltage = 0;                      // V, 0 not known
+        std::optional<double> current;           // A
+        std::optional<double> temperature;       // deg C
+        int consumedMah = -1, capacityMah = -1;  // -1 not known
+        int remaining = -1;                      // %
+        int secondsLeft = 0;                     // 0 not known
+        int cycles = -1;
+        std::vector<double> cells;               // V, only the cells the vehicle measures
+        int cellCount = 0;                       // 0 not known; may be known without their voltages
+        std::int64_t time = 0;
+    };
+    std::vector<BatteryPack> batteries;
+
+    /// Where the camera gimbal points, rad: roll and pitch from the horizon (pitch + up), yaw from the
+    /// north and from the nose (GIMBAL_DEVICE_ATTITUDE_STATUS, MOUNT_ORIENTATION, MOUNT_STATUS).
+    struct Gimbal {
+        double roll = 0, pitch = 0, yaw = 0, yawBody = 0;
+        bool pitchAtLimit = false, yawAtLimit = false;   // as the gimbal itself says
+        std::int64_t time = 0;
+    };
+    Gimbal gimbal;
+    /// How far it goes, rad, the yaw from the nose (GIMBAL_MANAGER_INFORMATION).
+    struct GimbalLimits {
+        double pitchMin = 0, pitchMax = 0, yawMin = 0, yawMax = 0;
+    };
+    std::optional<GimbalLimits> gimbalLimits;
+    /// Stopped against an end: within a degree of it, or so says the gimbal.
+    bool gimbalTiltAtLimit() const { return gimbal.pitchAtLimit || (gimbalLimits && atEnd(gimbal.pitch, gimbalLimits->pitchMin, gimbalLimits->pitchMax)); }
+    bool gimbalPanAtLimit() const { return gimbal.yawAtLimit || (gimbalLimits && atEnd(gimbal.yawBody, gimbalLimits->yawMin, gimbalLimits->yawMax)); }
+    static bool atEnd(double v, double min, double max)
+    {
+        // Equal ends: not told. A full turn has no ends
+        return max > min && max - min < 2 * kPi - 0.01 && (v <= min + kDeg || v >= max - kDeg);
+    }
+    static constexpr std::int64_t kGimbalStaleMs = 3000;
+    bool hasGimbal(std::int64_t now) const { return gimbal.time && now - gimbal.time < kGimbalStaleMs; }
+
+    /// The camera's angles of view as it reports them, deg (CAMERA_FOV_STATUS): zoom included.
+    double cameraHfov = 0, cameraVfov = 0;       // vfov 0: not given
+    std::int64_t cameraFovTime = 0;
+    int cameraId = 0;                            // which camera those angles are of; with zoomInTimes: 1 wide, 2 tele
+    double cameraZoom = 0;                       // times (Ecosystem::zoomInTimes; the level of others is a percentage); 0: not given
+
     // GPS: the better of the two receivers (GpsReceivers)
     int gpsFix = 0, gpsNumSat = 0;
-    double gpsHdop = 99.9;
+    double gpsHdop = 99.9, gpsVdop = 99.9;          // 99.9: not reported
     std::int64_t gpsDataTime = 0;
     int gpsReceiver = 0;          // 1 GPS_RAW_INT, 2 GPS2_RAW; 0 none yet
 
@@ -136,6 +184,11 @@ struct VehicleState {
     int gnssJamming = 0, gnssSpoofing = 0;
     std::int64_t gnssIntegrityTime = 0;
     std::int64_t magCalTime = 0;
+    /// The navigation filter less the sensors (DJI only, which sends no variances); NaN: not known.
+    struct FilterDiff {
+        double speed = NAN, horizontal = NAN, height = NAN;   // m/s, m, m
+        std::int64_t time = 0;
+    } ekfDiff;
 
     std::optional<double> rangefinderDist;
 

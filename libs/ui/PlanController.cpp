@@ -14,6 +14,7 @@
 #include "terrain/Hgt.h"
 #include "terrain/HgtDownloader.h"
 #include "vehicle/CommandSender.h"
+#include "vehicle/Ecosystem.h"
 #include "vehicle/VehicleHub.h"
 
 #include <QDateTime>
@@ -116,10 +117,14 @@ std::optional<QJsonValue> parseField(const QJsonObject &f, const QVariant &value
 
 QString connectionLabel(const QString &type)
 {
-    static const QHash<QString, QString> labels{
-        {u"mavlink-serial"_s, u"MAVLink Serial"_s}, {u"mavlink-udp"_s, u"MAVLink UDP"_s}, {u"mavlink-tcp"_s, u"MAVLink TCP"_s},
-        {u"msp-serial"_s, u"MSP Serial (INAV / Betaflight)"_s}, {u"msp-tcp"_s, u"MSP TCP (INAV SITL)"_s}};
-    return labels.value(type, type);
+    const linktype::LinkType *t = linktype::find(type);
+    return t ? QString::fromLatin1(t->label) : type;
+}
+
+/// Why no mission goes to or comes from this vehicle, empty when it can.
+QString receiveOnlyReason(const VehicleState &s)
+{
+    return ecosystemOf(s).receiveOnly ? u"The DJI link is receive-only: missions are planned in DJI Fly"_s : QString();
 }
 
 /// A mission file's route; files written before the route editor only carry compiled items.
@@ -504,6 +509,7 @@ QList<Issue> PlanController::platformIssues() const
     if (!s || !s->connected) return {};
     const Platform &plat = platform(activePlatformId());
     const bool msp = s->connectionType.contains(u"MSP"_s, Qt::CaseInsensitive);
+    if (const QString why = receiveOnlyReason(*s); !why.isEmpty()) return {{u"warn"_s, why, {}}};
     if (plat.transport == "msp"_L1 && !msp)
         return {{u"warn"_s, u"%1 missions travel over MSP — the connected link speaks MAVLink"_s.arg(plat.label), {}}};
     if (plat.transport == "mavlink"_L1 && msp)
@@ -1507,6 +1513,7 @@ void PlanController::readDone(const QJsonObject &route, int count)
 
 void PlanController::upload()
 {
+    if (receiveOnlyLink()) return;
     const bool msp = usesMspMissions();
     if (const QString problem = msp ? inavLinkProblem() : vehicleConnected() ? QString() : u"Not connected"_s; !problem.isEmpty()) {
         emit toast(problem);
@@ -1524,6 +1531,7 @@ void PlanController::upload()
 void PlanController::read()
 {
     if (!vehicleConnected()) { emit toast(u"Not connected"_s); return; }
+    if (receiveOnlyLink()) return;
     const bool msp = usesMspMissions();
     if (const QString problem = msp ? inavLinkProblem() : QString(); !problem.isEmpty()) { emit toast(problem); return; }
     confirmReplace(u"Replace the current route with the mission stored on the vehicle?"_s, [this, msp] { msp ? doReadInav() : doRead(); });
@@ -1587,6 +1595,14 @@ void PlanController::doRead()
 // ── Upload / read, INAV (InavTransfer.js) ────────────────────────────────────
 // The waypoint records come from the compiler (RouteCompiler -> INAV); the MSP
 // session on the link thread owns the transfer, one record in flight at a time.
+
+bool PlanController::receiveOnlyLink()
+{
+    const auto s = snapshot();
+    const QString why = s ? receiveOnlyReason(*s) : QString();
+    if (!why.isEmpty()) emit toast(why);
+    return !why.isEmpty();
+}
 
 QString PlanController::inavLinkProblem() const
 {
@@ -1829,6 +1845,7 @@ QString PlanController::platformHint() const { return platform(activePlatformId(
 QString PlanController::platformLink() const
 {
     const Platform &p = platform(activePlatformId());
+    if (!p.connBaud) return connectionLabel(p.connType);   // a virtual port has no rate
     return u"%1 · %2 baud"_s.arg(connectionLabel(p.connType)).arg(p.connBaud);
 }
 

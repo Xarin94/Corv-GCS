@@ -1,5 +1,6 @@
 add_library(corv_vehicle STATIC
     VehicleState.h
+    Ecosystem.h Ecosystem.cpp
     FlightModes.h FlightModes.cpp
     SceneOrigin.h SceneOrigin.cpp
     GpsReceivers.h GpsReceivers.cpp
@@ -20,6 +21,7 @@ add_library(corv_vehicle STATIC
     GeodesicGrid.h GeodesicGrid.cpp
     MagSamples.h MagSamples.cpp
     EkfMonitor.h EkfMonitor.cpp
+    SensorReadings.h SensorReadings.cpp
     SpectrumMonitor.h SpectrumMonitor.cpp
     RemoteId.h RemoteId.cpp
 )

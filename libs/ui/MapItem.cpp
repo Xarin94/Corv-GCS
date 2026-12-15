@@ -1,5 +1,6 @@
 #include "ui/MapItem.h"
 
+#include "scene/CameraFootprint.h"
 #include "scene/CellOverlay.h"
 #include "terrain/TileStore.h"
 #include "ui/GeoZoneController.h"
@@ -226,6 +227,7 @@ void MapItem::paint(QPainter *p)
         p->setBrush(QColor(245, 158, 11, 240));
         p->drawEllipse(t, 5, 5);
     }
+    if (!relative) drawFootprint(p, toScreen);
     if (!relative) drawTraffic(p, *s, toScreen);
     drawVehicle(p, toScreen(s->lat, s->lon), s->yaw);
 
@@ -429,6 +431,26 @@ void MapItem::drawOtherVehicles(QPainter *p, const VehicleState &sel, const std:
         p->setPen(fv.color.lighter(120));
         p->drawText(pill, Qt::AlignCenter, label);
     }
+}
+
+// FRAME PREVIEW: the edge of the camera's picture on the ground, filled when all of it is there
+void MapItem::drawFootprint(QPainter *p, const std::function<QPointF(double, double)> &toScreen)
+{
+    const CameraFootprintPtr f = groundPicture::get();
+    if (!f || f->border.empty()) return;
+    QPainterPath path;
+    for (const CameraFootprint::Point &pt : f->border) {
+        const QPointF at = toScreen(pt.lat, pt.lon);
+        if (pt.joined) path.lineTo(at);
+        else path.moveTo(at);
+    }
+    const QColor c(0, 229, 255);
+    if (f->closed) p->fillPath(path, QColor(c.red(), c.green(), c.blue(), 40));
+    p->setBrush(Qt::NoBrush);
+    p->setPen(QPen(QColor(0, 0, 0, 150), 3.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p->drawPath(path);
+    p->setPen(QPen(c, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p->drawPath(path);
 }
 
 void MapItem::drawVehicle(QPainter *p, QPointF at, double yaw)

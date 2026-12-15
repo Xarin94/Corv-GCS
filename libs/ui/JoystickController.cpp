@@ -208,7 +208,7 @@ void JoystickController::applyParameters()
     const int session = ++m_paramSession;
     m_saved.clear();
     const auto s = m_hub->snapshot();
-    if (!s->connected || s->connectionType.startsWith("msp"_L1)) {
+    if (!s->connected || !s->connectionType.startsWith("mavlink"_L1)) {
         m_sendTimer.start(int(std::lround(1000.0 / m_sendRate)));
         return;
     }

@@ -33,11 +33,12 @@ not obvious from the name.
 
 | Field | |
 |-------|---|
-| **ENVIRONMENT** | *ArduPilot · Copter / Plane / Rover*, *INAV · waypoint missions over MSP*, *Betaflight · acro, no navigation*. Decides the link protocol suggested, which SETUP pages are available and which mission features can be planned. |
+| **ENVIRONMENT** | *ArduPilot · Copter / Plane / Rover*, *INAV · waypoint missions over MSP*, *Betaflight · acro, no navigation*, *DJI · telemetry only*. Decides the link protocol suggested, which SETUP pages are available and which mission features can be planned. |
 | **SUGGESTED LINK** | The connection type and baud rate that go with it (MAVLink serial 57 600, MSP serial 115 200). Choosing a stack pre-sets them on SETUP → CONNECTION; a live link is never touched. |
 
 The note underneath says what changes: the SETUP pages the stack cannot use are greyed out, with the
-reason in their tooltip, and on Betaflight, which has no navigation, the FLIGHT PLAN tab too. Details in
+reason in their tooltip, and on Betaflight, which has no navigation, and DJI, which is only listened
+to, the FLIGHT PLAN tab too. Details in
 [Getting started → choose the flight stack](getting-started.md#choose-the-flight-stack).
 
 ## NAVIGATION

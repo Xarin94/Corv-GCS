@@ -4,6 +4,7 @@
 //   corv-link-cli udp 0.0.0.0 14550         radio / MAVProxy output
 //   corv-link-cli serial COM5 57600
 //   corv-link-cli msp COM5 115200 [--slow]  INAV / Betaflight over MSP (msptcp HOST PORT: INAV SITL)
+//   corv-link-cli djitcp 127.0.0.1 14650    DJI telemetry from the bridge (dji PORT 0, djiudp - 14651)
 //   corv-link-cli lte relay.example 5765 --module ID --key HEX [--cert SHA256]
 //                                           LTEtelem module through the relay
 //   corv-link-cli ports                     list serial ports
@@ -38,7 +39,7 @@ int main(int argc, char **argv)
     QCommandLineParser p;
     p.setApplicationDescription(u"CORV GCS link and vehicle state, no interface"_s);
     p.addHelpOption();
-    p.addPositionalArgument(u"type"_s, u"tcp | udp | serial | msp | msptcp | lte | ports"_s);
+    p.addPositionalArgument(u"type"_s, u"tcp | udp | serial | msp | msptcp | dji | djitcp | djiudp | lte | ports"_s);
     p.addPositionalArgument(u"address"_s, u"host or serial port"_s);
     p.addPositionalArgument(u"port"_s, u"TCP/UDP port or baud rate"_s);
     QCommandLineOption seconds(u"seconds"_s, u"Stop after N seconds"_s, u"N"_s, u"0"_s);
@@ -108,6 +109,14 @@ int main(int argc, char **argv)
             o[u"port"_s] = args[2].toInt();
             conn.connectLink(QLatin1String(LinkManager::kMspTcp), o);
         }
+    } else if (type == "dji"_L1 || type == "djitcp"_L1 || type == "djiudp"_L1) {
+        if (type == "dji"_L1) {
+            o[u"port"_s] = args[1];
+        } else {
+            o[u"host"_s] = args[1];
+            o[u"port"_s] = args[2].toInt();
+        }
+        conn.connectLink(QLatin1String(type == "dji"_L1 ? LinkManager::kDjiSerial : type == "djitcp"_L1 ? LinkManager::kDjiTcp : LinkManager::kDjiUdp), o);
     } else if (type == "lte"_L1) {
         o[u"host"_s] = args[1];
         o[u"port"_s] = args[2].toInt();

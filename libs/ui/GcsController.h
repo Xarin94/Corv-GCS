@@ -31,6 +31,7 @@ class CalibrationController;
 class EkfController;
 class FpvController;
 class FftController;
+class SensorsController;
 class LogReplay;
 class ReplayController;
 class CommandSender;
@@ -90,8 +91,11 @@ public:
     Q_INVOKABLE void disconnectLinkId(int linkId);
     Q_INVOKABLE void selectVehicle(int sysId);
     Q_INVOKABLE void clearTrails();
-    /// SETUP -> CONNECTION: type as the old select values (mavlink-serial, mavlink-udp, mavlink-tcp, msp-serial, msp-tcp).
+    /// SETUP -> CONNECTION: type as the old select values (mavlink-serial, mavlink-udp, mavlink-tcp, msp-serial, msp-tcp,
+    /// dji-serial, dji-tcp, dji-udp).
     Q_INVOKABLE void connectType(const QString &type, const QString &address, int portOrBaud);
+    /// The types the CONNECTION page offers: [{id, label, serial, udp, protocol, host, port, note}] (LinkTypes).
+    Q_INVOKABLE QVariantList linkTypes() const;
     /// Persistent settings (settings.json, the old localStorage)
     Q_INVOKABLE QString setting(const QString &key, const QString &fallback) const;
     Q_INVOKABLE void setSetting(const QString &key, const QString &value);
@@ -128,6 +132,8 @@ signals:
     void hudMessage(const QString &text, const QString &level);
 
 private:
+    bool receiveOnly() const;   // the vehicle takes no commands (Ecosystem): says so
+    void connecting();
     void startLink();
     void createViewModels();
     void wireViewModels();
@@ -150,6 +156,7 @@ private:
     CalibrationController *m_calibration = nullptr;
     EkfController *m_ekf = nullptr;
     FftController *m_fft = nullptr;
+    SensorsController *m_sensors = nullptr;
     FpvController *m_fpv = nullptr;
     AnnunciatorController *m_annun = nullptr;
     GeoZoneController *m_geo = nullptr;

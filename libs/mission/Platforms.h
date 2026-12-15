@@ -2,10 +2,13 @@
 //
 // The route editor was written against ArduPilot: every segment and every
 // action compiles to a MAV_CMD. INAV is a flat list of a few dozen waypoints
-// over MSP; Betaflight has no navigation stack at all. The differences live
-// here as one table: what a platform supports, which link it wants and — for
+// over MSP; Betaflight has no navigation stack at all; a DJI aircraft can only be
+// listened to. The differences live here as one table: what a platform supports, which link it wants and — for
 // everything it cannot do — why. The UI puts that "why" in the tooltip of
 // every control it greys out.
+//
+// This is the stack the operator has picked; what the vehicle on the link is and does is
+// in vehicle/Ecosystem.h.
 //
 // The active platform is a GCS-wide setting (SYS CONFIG → FLIGHT STACK), kept
 // under the old localStorage key "corv.platform".
@@ -25,11 +28,11 @@
 namespace corv::mission {
 
 struct Platform {
-    QString id, label, shortName, blurb, transport;   // transport: mavlink | msp
+    QString id, label, shortName, blurb, transport;   // transport: mavlink | msp | dji
     bool missions = true;
     int itemLimit = 0;
     QString connType;                                 // CONNECTION page pre-set
-    int connBaud = 57600;
+    int connBaud = 57600;                            // 0: the rate means nothing on that port
     QString hint;
     QString noMissionReason;
     QString configurator;

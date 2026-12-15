@@ -34,6 +34,22 @@ QHash<QString, QString> mspSetupLimits(const QString &configurator)
     };
 }
 
+QHash<QString, QString> djiSetupLimits()
+{
+    const QString app = u"Set in DJI Fly — the link only listens to the aircraft"_s;
+    QHash<QString, QString> out;
+    for (const QString &k : {u"accel-cal"_s, u"compass-cal"_s, u"sensor-cal"_s, u"radio-cal"_s, u"flight-modes"_s, u"failsafe"_s,
+                             u"servo-relay"_s, u"pid-tuning"_s, u"ext-tuning"_s, u"parameters"_s})
+        out.insert(k, app);
+    out.insert(u"lte-link"_s, u"The cellular module relays the MAVLink stream of an autopilot"_s);
+    out.insert(u"rtk-gps"_s, u"The aircraft takes no corrections from here"_s);
+    out.insert(u"joystick"_s, u"The aircraft is flown from its own controller"_s);
+    out.insert(u"log-download"_s, u"DJI flight records stay in the controller"_s);
+    out.insert(u"drone-id"_s, u"Remote ID is set in DJI Fly"_s);
+    out.insert(u"simulation"_s, u"The SITL launcher runs ArduPilot binaries"_s);
+    return out;
+}
+
 QHash<QString, Platform> buildPlatforms()
 {
     QHash<QString, Platform> out;
@@ -100,6 +116,22 @@ QHash<QString, Platform> buildPlatforms()
     bf.noMissionReason = u"Betaflight has no navigation stack — it cannot fly a waypoint mission"_s;
     bf.unsupported = {{u"setup"_s, mspSetupLimits(bf.configurator)}};
     out.insert(bf.id, bf);
+
+    Platform dji;
+    dji.id = u"dji"_s;
+    dji.label = u"DJI"_s;
+    dji.shortName = u"DJI"_s;
+    dji.blurb = u"Telemetry only — flown from its own controller"_s;
+    dji.transport = u"dji"_s;
+    dji.missions = false;
+    dji.itemLimit = 0;
+    dji.connType = u"dji-serial"_s;
+    dji.connBaud = 0;   // a Bluetooth or virtual port
+    dji.hint = u"Telemetry of a DJI aircraft through the bridge app on its controller: position, attitude, battery, sensors, "
+               "camera and obstacle map. The link only listens: the aircraft is flown from its controller."_s;
+    dji.noMissionReason = u"The DJI link only listens to the aircraft — missions are planned in DJI Fly"_s;
+    dji.unsupported = {{u"setup"_s, djiSetupLimits()}};
+    out.insert(dji.id, dji);
     return out;
 }
 

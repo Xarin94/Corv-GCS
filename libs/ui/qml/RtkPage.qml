@@ -163,6 +163,7 @@ Flickable {
             CfgRow { label: "GPS FIX"; CfgValue { text: Theme.tr(Rtk.droneFix); color: Rtk.droneFixColor || Theme.textMain; font.weight: Font.Bold } }
             CfgRow { label: "SATELLITES"; CfgValue { text: Rtk.droneSat } }
             CfgRow { label: "HDOP"; CfgValue { text: Rtk.droneHdop } }
+            CfgRow { label: "VDOP"; CfgValue { text: Rtk.droneVdop } }
             CfgRow { label: "BASELINE"; CfgValue { text: Rtk.droneBaseline } }
             CfgRow { label: "ACCURACY"; CfgValue { text: Rtk.droneAccuracy } }
             CfgRow { label: "IAR HYPOTHESES"; CfgValue { text: Rtk.droneIar } }

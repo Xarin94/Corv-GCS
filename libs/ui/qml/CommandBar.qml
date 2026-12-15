@@ -23,10 +23,13 @@ Rectangle {
     signal confirmRequested(string action)
     /// Horizontal centre of the guidance/recovery command cluster, for anchoring ConfirmSlider directly above it
     readonly property real commandCenterX: mainRow.x + cmdGroup.x + cmdGroup.width / 2
+    /// Left edge of the BATT chip, for its menu above the bar (Main)
+    readonly property real battX: mainRow.x + healthRow.x + battChip.x
+    property bool battOpen: false
 
     readonly property bool linked: Vehicle.connected
     readonly property bool hasState: linked || Replay.loaded
-    readonly property bool canCommand: linked && !Replay.loaded
+    readonly property bool canCommand: linked && !Replay.loaded && !Vehicle.receiveOnly
     readonly property bool lte: Vehicle.linkType === "LTE"
     readonly property bool hasGps: hasState && !(lte && Vehicle.gpsReceiver === 0)
     readonly property bool compact: width < 1500     // chip details shortened, field labels hidden
@@ -211,6 +214,7 @@ Rectangle {
 
         // ── 2. SYSTEM HEALTH: link · GNSS · battery · navigation filter ──
         Row {
+            id: healthRow
             Layout.alignment: Qt.AlignVCenter
             spacing: 2
 
@@ -218,12 +222,12 @@ Rectangle {
                 id: linkChip
                 objectName: "chipLink"
                 readonly property bool hb: bar.linked && Vehicle.heartbeatAlive
-                readonly property int bars: bar.linked ? Vehicle.signalBars : -1
+                readonly property int bars: bar.linked && !Vehicle.receiveOnly ? Vehicle.signalBars : -1
                 title: "LINK"
                 value: !bar.linked ? "OFFLINE"
                      : !hb ? "NO HEARTBEAT"
                      : Vehicle.rssi >= 0 ? (bar.lte ? Math.round(Vehicle.rssiDbm) + " dBm" : "RSSI " + Vehicle.rssi + (Vehicle.remRssi >= 0 ? "/" + Vehicle.remRssi : ""))
-                     : Vehicle.linkQuality > 0 ? "LQ " + Math.round(Vehicle.linkQuality) + "%"
+                     : Vehicle.linkQuality > 0 && !Vehicle.receiveOnly ? "LQ " + Math.round(Vehicle.linkQuality) + "%"
                      : Vehicle.linkType
                 detail: hb ? Vehicle.linkType + " " + (Vehicle.linkKbps >= 100 ? Math.round(Vehicle.linkKbps) : Vehicle.linkKbps.toFixed(1)) + " kbps" : ""
                 shortDetail: hb ? Vehicle.linkType : ""
@@ -240,11 +244,13 @@ Rectangle {
                 readonly property bool fresh: bar.hasGps && !Vehicle.gpsStale
                 title: Vehicle.gpsReceiver === 2 ? "GNSS 2" : "GNSS"
                 value: !bar.hasState ? "--" : !fresh ? "NO GPS" : Theme.tr(Vehicle.gpsFixName).toUpperCase()
-                detail: fresh ? Vehicle.gpsNumSat + " sat · HDOP " + (Vehicle.gpsHdop < 99 ? Vehicle.gpsHdop.toFixed(1) : "--") : ""
-                shortDetail: fresh ? Vehicle.gpsNumSat + " sat" : ""
+                // A fix with no satellites: their number is not known (some DJI drones)
+                readonly property string sats: (Vehicle.gpsNumSat > 0 || Vehicle.gpsFix < 2 ? Vehicle.gpsNumSat : "--") + " sat"
+                detail: fresh ? sats + " · HDOP " + (Vehicle.gpsHdop < 99 ? Vehicle.gpsHdop.toFixed(1) : "--") : ""
+                shortDetail: fresh ? sats : ""
                 level: !bar.hasState || (bar.lte && Vehicle.gpsReceiver === 0) ? -1
                      : !fresh || Vehicle.gpsFix < 3 ? 2
-                     : Vehicle.gpsHdop > 2 ? 1 : 0
+                     : Vehicle.gpsHdop > 2 && Vehicle.gpsHdop < 99 ? 1 : 0
                 clickable: true
                 tip: "Satellite positioning: fix type, satellites and HDOP. Click for RTK / GPS settings"
                 onClicked: bar.gnssRequested()
@@ -264,7 +270,7 @@ Rectangle {
                 shortDetail: bar.hasState && BatteryState.pct >= 0 ? volts : ""
                 level: !bar.hasState || !BatteryState.known ? -1 : BatteryState.level
                 clickable: true
-                tip: qsTr("Battery: charge, pack voltage and current%1. WARN %2 · CRIT %3 — click for thresholds")
+                tip: bar.battOpen ? "" : qsTr("Battery: charge, pack voltage and current%1. WARN %2 · CRIT %3 — click for the cells")
                          .arg(BatteryState.vCell > 0 ? " · " + BatteryState.vCell.toFixed(2) + " V/cell" : "")
                          .arg(BatteryState.thresholdText(SysConfig.batWarnV)).arg(BatteryState.thresholdText(SysConfig.batCritV))
                 onClicked: bar.battRequested()
@@ -294,13 +300,17 @@ Rectangle {
                 objectName: "chipEkf"
                 readonly property real v: Vehicle.ekfVariance
                 readonly property bool known: bar.linked && !isNaN(v)
+                // A vehicle that sends no variances (DJI): how far its filter is from the GNSS, with no judgement
+                readonly property real apart: Vehicle.ekfDistance
+                readonly property bool live: bar.linked && !known && !isNaN(apart)
                 title: "EKF"
-                value: !known ? "--" : v > 0.8 ? "BAD" : v > 0.5 ? "HIGH" : "OK"
-                detail: known ? v.toFixed(2) : ""
+                value: live ? "LIVE" : !known ? "--" : v > 0.8 ? "BAD" : v > 0.5 ? "HIGH" : "OK"
+                detail: live ? "Δ " + apart.toFixed(1) + " m" : known ? v.toFixed(2) : ""
                 shortDetail: ""
                 level: !known ? -1 : v > 0.8 ? 2 : v > 0.5 ? 1 : 0
                 clickable: true
-                tip: "Navigation filter: the largest EKF variance (0.5 caution, 0.8 warning). Click for EKF STATUS"
+                tip: live ? "Navigation filter: how far its position is from the GNSS. DJI sends no variances to judge it by. Click for EKF STATUS"
+                          : "Navigation filter: the largest EKF variance (0.5 caution, 0.8 warning). Click for EKF STATUS"
                 onClicked: bar.ekfRequested()
                 SvgIcon { width: 16; height: 16; parts: Annunciators.glyph("ekf"); color: ekfChip.glyphTone }
             }
@@ -320,7 +330,7 @@ Rectangle {
                 width: bar.tight ? 104 : bar.compact ? 116 : 134
                 height: 36
                 enabled: bar.canCommand
-                HoverTip { text: "Flight mode" }
+                HoverTip { text: Vehicle.receiveOnly ? Vehicle.refusal : "Flight mode" }
                 model: bar.canCommand ? Vehicle.availableModes : []
                 displayText: bar.hasState ? Vehicle.flightMode : "--"
                 onActivated: (i) => Gcs.setMode(model[i])

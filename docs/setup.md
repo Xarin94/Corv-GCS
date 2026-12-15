@@ -37,12 +37,13 @@ vehicle.
 
 | Field | |
 |-------|---|
-| **CONNECTION TYPE** | MAVLink Serial, MAVLink UDP, MAVLink TCP, MSP Serial (INAV / Betaflight), MSP TCP (INAV SITL). A hint under it says what each is for. Only the fields of the chosen type are shown. |
+| **CONNECTION TYPE** | MAVLink Serial, MAVLink UDP, MAVLink TCP, MSP Serial (INAV / Betaflight), MSP TCP (INAV SITL), DJI Bluetooth / serial, DJI USB (ADB), DJI Wi-Fi (UDP). A hint under it says what each is for. Only the fields of the chosen type are shown. |
 | **POLL RATE** (MSP) | MSP is request / response, so the poll rate is the telemetry rate: *Normal* for USB or 115 200 baud, *Slow link* for a long-range radio. |
 | **SERIAL PORT** + **SCAN** | SCAN lists the serial ports of the PC (USB telemetry radio, the autopilot's USB). |
 | **BAUD RATE** | 9 600 to 921 600. 57 600 for SiK / RFD radios, 115 200 on the autopilot's USB. |
 | **UDP HOST / UDP PORT** | `127.0.0.1:14550` by default: the GCS listens on that port for MAVProxy, mavlink-router, a companion computer, Herelink. |
 | **TCP HOST / TCP PORT** | `127.0.0.1:5760`: a SITL, also on another PC or in WSL. |
+| **OR PORT PATH** (DJI) | The serial port the bridge script makes on Linux, which SCAN does not list. The DJI links are in [DJI](dji.md). |
 | **CONNECT / DISCONNECT** | Opens the link and requests the data streams; closes it. |
 
 **FIRMWARE INFO** shows what answered: **AUTOPILOT** (ArduPilot, INAV…), **VEHICLE TYPE** and
@@ -107,7 +108,7 @@ Corrections for centimetre positioning, forwarded to the vehicle as `GPS_RTCM_DA
 | **SERIAL BASE STATION → SERIAL PORT** (⟳) / **BAUD RATE** | A base receiver on a USB port of the PC. |
 | **CONNECT / DISCONNECT** | Start / stop the corrections. |
 | **RTK STREAM STATUS** | STATUS, SOURCE, MSG RATE, TOTAL MSGS, BYTES RX, GGA SENT, RECONNECTS, and the **RTCM MESSAGE TYPES** received, by number and name (1005 base position, 1074/1077 GPS, 1084/1087 GLONASS, 1094/1097 Galileo, 1124/1127 BeiDou, 1230 GLONASS biases). |
-| **DRONE RTK STATUS** | What the vehicle's receiver does with them: GPS FIX (RTK float / RTK fixed), SATELLITES, HDOP, BASELINE (distance to the base), ACCURACY, IAR HYPOTHESES (ambiguity resolution candidates — fewer is closer to fixed). |
+| **DRONE RTK STATUS** | What the vehicle's receiver does with them: GPS FIX (RTK float / RTK fixed), SATELLITES, HDOP and VDOP, BASELINE (distance to the base), ACCURACY, IAR HYPOTHESES (ambiguity resolution candidates — fewer is closer to fixed). |
 
 ArduPilot: [RTK correction](https://ardupilot.org/copter/docs/common-rtk-correction.html),
 [GPS for yaw](https://ardupilot.org/copter/docs/common-gps-for-yaw.html).
@@ -310,6 +311,9 @@ Vibration on the three axes (`VIBRATION`, m/s²) as a live chart with its histor
 Z values and the **clipping** counts of the three accelerometers (each clip is a moment the sensor hit
 its limit). Under 30 m/s² is good, 30–60 marginal, over 60 high — the numbers behind the VIBE
 annunciator. ArduPilot: [measuring vibration](https://ardupilot.org/copter/docs/common-measuring-vibration.html).
+
+A DJI aircraft smooths its accelerometer before sending it: the chart has a scale of its own, and 30 and 60
+do not apply.
 
 ### Parameters
 

@@ -20,7 +20,7 @@
 //   v2  '$' 'X' <dir> <flag:u8> <cmd:u16LE> <size:u16LE> <payload> <CRC8 DVB-S2>
 #pragma once
 
-#include "link/Mavlink.h"
+#include "link/ProtocolSession.h"
 
 #include <QByteArray>
 #include <QList>
@@ -40,18 +40,17 @@ struct MspWaypoint {
     int flag = 0;                       // 0xA5 on the last waypoint
 };
 
-class MspSession : public QObject
+class MspSession : public QObject, public ProtocolSession
 {
     Q_OBJECT
 public:
-    using WriteFn = std::function<void(const QByteArray &)>;
-    using MessageFn = std::function<void(const mavlink_message_t &)>;
-
     MspSession(WriteFn write, MessageFn message, const QString &profile, QObject *parent = nullptr);
     ~MspSession() override;
 
     /// Received bytes.
-    void push(const QByteArray &bytes);
+    void push(const QByteArray &bytes) override;
+    QString trouble(const QString &link, qint64 bytes, quint64 decoded) const override;
+    QString diagnostics() const override;
 
     /// Write the waypoints (indexes 1..n), optionally to EEPROM. Result in missionDone("upload", ...).
     void missionUpload(const QList<MspWaypoint> &wps, bool save);

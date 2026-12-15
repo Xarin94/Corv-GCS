@@ -1,6 +1,7 @@
 // CORV GCS - Qt Quick application entry point.
 //
-//   corv-gcs [--connect tcp:HOST:PORT | udp:HOST:PORT | serial:PORT:BAUD]
+//   corv-gcs [--connect tcp:HOST:PORT | udp:HOST:PORT | serial:PORT:BAUD |
+//             dji-tcp:HOST:PORT | dji-udp::PORT | dji-serial:PORT:]
 //
 // --connect opens a link at start (SITL tests), as the CONNECT button would.
 #include "DebugServer.h"
@@ -82,7 +83,7 @@ int main(int argc, char *argv[])
     QCommandLineParser p;
     p.addHelpOption();
     p.addVersionOption();
-    QCommandLineOption connectOpt(u"connect"_s, u"Open a link at start: tcp:HOST:PORT, udp:HOST:PORT, serial:PORT:BAUD"_s, u"link"_s);
+    QCommandLineOption connectOpt(u"connect"_s, u"Open a link at start: tcp:HOST:PORT, udp:HOST:PORT, serial:PORT:BAUD, dji-tcp:HOST:PORT, dji-udp::PORT, dji-serial:PORT:"_s, u"link"_s);
     QCommandLineOption grabOpt(u"grab"_s, u"Save the window as an image after --grab-after ms (tests)"_s, u"file"_s);
     QCommandLineOption grabAfterOpt(u"grab-after"_s, u"Delay before --grab, ms"_s, u"ms"_s, u"10000"_s);
     QCommandLineOption quitAfterOpt(u"quit-after"_s, u"Quit after this many ms (tests)"_s, u"ms"_s);
@@ -174,7 +175,8 @@ int main(int argc, char *argv[])
         if (parts.size() == 3) {
             const QString t = parts[0].toUpper();
             QTimer::singleShot(300, &gcs, [&gcs, t, parts] {
-                gcs.connectLink(t, parts[1], parts[2].toInt());
+                if (t.startsWith("DJI-"_L1)) gcs.connectType(t.toLower(), parts[1], parts[2].toInt());
+                else gcs.connectLink(t, parts[1], parts[2].toInt());
             });
         }
     }

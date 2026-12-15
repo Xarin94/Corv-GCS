@@ -6,22 +6,22 @@ SetupPanel {
     id: panel
     title: "CONNECTION"
 
-    readonly property var types: [
-        ["mavlink-serial", "MAVLink Serial"], ["mavlink-udp", "MAVLink UDP"], ["mavlink-tcp", "MAVLink TCP"],
-        ["msp-serial", "MSP Serial (INAV / Betaflight)"], ["msp-tcp", "MSP TCP (INAV SITL)"]
-    ]
+    /// The kinds of link there are (LinkTypes.cpp)
+    readonly property var types: Gcs.linkTypes()
 
     function suggest() {
         if (Vehicle.connected) return
-        const i = types.findIndex(t => t[0] === Plan.platformConnType)
-        if (i >= 0) { typeBox.currentIndex = i; Gcs.setSetting("conn-type", types[i][0]) }
+        const i = types.findIndex(t => t.id === Plan.platformConnType)
+        if (i >= 0) { typeBox.currentIndex = i; Gcs.setSetting("conn-type", types[i].id) }
         const b = baudBox.model.indexOf(String(Plan.platformBaud))
         if (b >= 0) baudBox.currentIndex = b
     }
     Connections { target: Plan; function onPlatformChanged() { panel.suggest() } }
 
-    readonly property string type: types[typeBox.currentIndex][0]
-    readonly property bool serial: type === "mavlink-serial" || type === "msp-serial"
+    readonly property var kind: types[typeBox.currentIndex]
+    readonly property string type: kind.id
+    readonly property bool dji: kind.protocol === "dji"
+    readonly property bool serial: kind.serial
     property var ports: []
 
     component ConnCombo: DarkCombo {
@@ -81,8 +81,8 @@ SetupPanel {
         CfgLabel { text: qsTr("CONNECTION TYPE") }
         ConnCombo {
             id: typeBox
-            model: panel.types.map(t => t[1])
-            currentIndex: Math.max(0, panel.types.findIndex(t => t[0] === Gcs.setting("conn-type", "mavlink-serial")))
+            model: panel.types.map(t => Theme.tr(t.label))
+            currentIndex: Math.max(0, panel.types.findIndex(t => t.id === Gcs.setting("conn-type", "mavlink-serial")))
             onActivated: {
                 Gcs.setSetting("conn-type", panel.type)
                 if (panel.serial) panel.ports = Gcs.serialPorts()
@@ -93,8 +93,9 @@ SetupPanel {
             wrapMode: Text.Wrap
             text: Vehicle.connected
                   ? qsTr("Link active — you can connect additional links simultaneously (each vehicle must have a unique SYS ID).")
-                  : Plan.platformLabel + ": " + Theme.tr(Plan.platformConnLabel) + qsTr(" at ") + Plan.platformBaud
-                    + qsTr(" baud (pre-selected — change it if your setup differs).")
+                  : Plan.platformLabel + ": " + Theme.tr(Plan.platformConnLabel)
+                    + (Plan.platformBaud > 0 ? qsTr(" at ") + Plan.platformBaud + qsTr(" baud (pre-selected — change it if your setup differs).")
+                                             : qsTr(" (pre-selected — change it if your setup differs)."))
             color: Theme.textMuted
             font.family: Theme.fontUi
             font.pixelSize: 11
@@ -105,7 +106,7 @@ SetupPanel {
 
     Column {
         objectName: "mspProfile"
-        visible: panel.type === "msp-serial" || panel.type === "msp-tcp"
+        visible: panel.kind.protocol === "msp"
         spacing: 5
         CfgLabel { text: qsTr("POLL RATE") }
         ConnCombo {
@@ -128,7 +129,14 @@ SetupPanel {
         ConnBtn { text: "SCAN"; onClicked: panel.ports = Gcs.serialPorts() }
     }
     Column {
-        visible: panel.serial
+        // The PC side of the bridge makes a port the scan does not list (a pseudo-terminal)
+        visible: panel.type === "dji-serial"
+        spacing: 5
+        CfgLabel { text: qsTr("OR PORT PATH") }
+        ConnInput { id: djiPath; objectName: "djiPath"; text: Gcs.setting("dji-path", ""); placeholderText: "/tmp/ttyDUML0" }
+    }
+    Column {
+        visible: panel.serial && panel.kind.port > 0   // else the rate means nothing on that port
         spacing: 5
         CfgLabel { text: qsTr("BAUD RATE") }
         ConnCombo {
@@ -156,6 +164,31 @@ SetupPanel {
     }
 
     Column {
+        visible: panel.type === "dji-tcp"
+        spacing: 5
+        CfgLabel { text: qsTr("TCP HOST") }
+        ConnInput { id: djiHost; text: Gcs.setting("dji-host", "127.0.0.1") }
+        CfgLabel { text: qsTr("TCP PORT"); topPadding: 6 }
+        ConnInput { id: djiTcpPort; text: Gcs.setting("dji-tcp-port", "14650") }
+    }
+    Column {
+        visible: panel.type === "dji-udp"
+        spacing: 5
+        CfgLabel { text: qsTr("UDP PORT") }
+        ConnInput { id: djiUdpPort; text: Gcs.setting("dji-udp-port", "14651") }
+    }
+    Text {
+        visible: panel.kind.note.length > 0
+        width: 324
+        wrapMode: Text.Wrap
+        text: Theme.tr(panel.kind.note)
+        color: Theme.textMuted
+        font.family: Theme.fontUi
+        font.pixelSize: 11
+        lineHeight: 1.35
+    }
+
+    Column {
         topPadding: 4
         spacing: 8
         ConnBtn {
@@ -171,6 +204,17 @@ SetupPanel {
                 } else if (t === "mavlink-tcp" || t === "msp-tcp") {
                     Gcs.setSetting("tcp-host", tcpHost.text); Gcs.setSetting("tcp-port", tcpPort.text)
                     Gcs.connectType(t, tcpHost.text, parseInt(tcpPort.text))
+                } else if (t === "dji-tcp") {
+                    Gcs.setSetting("dji-host", djiHost.text); Gcs.setSetting("dji-tcp-port", djiTcpPort.text)
+                    Gcs.connectType(t, djiHost.text, parseInt(djiTcpPort.text))
+                } else if (t === "dji-udp") {
+                    Gcs.setSetting("dji-udp-port", djiUdpPort.text)
+                    Gcs.connectType(t, "", parseInt(djiUdpPort.text))
+                } else if (t === "dji-serial") {
+                    const path = djiPath.text.trim()
+                    Gcs.setSetting("dji-path", path)
+                    const port = panel.ports[portBox.currentIndex]
+                    Gcs.connectType(t, path.length ? path : port ? port.path : "", 115200)
                 } else {
                     const p = panel.ports[portBox.currentIndex]
                     Gcs.connectType(t, p ? p.path : "", parseInt(baudBox.currentText))

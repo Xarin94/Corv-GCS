@@ -11,6 +11,8 @@
 #include "ui/TargetController.h"
 #include "ui/EkfController.h"
 #include "ui/FftController.h"
+#include "ui/FramePreviewController.h"
+#include "ui/SensorsController.h"
 #include "ui/FpvController.h"
 #include "ui/GcsController.h"
 #include "ui/GeoZoneController.h"
@@ -90,6 +92,7 @@ QObject *TestDriver::viewModel(const QString &name)
     if (name == "Calibration"_L1) return CalibrationController::s_instance;
     if (name == "Ekf"_L1) return EkfController::s_instance;
     if (name == "Fft"_L1) return FftController::s_instance;
+    if (name == "Sensors"_L1) return SensorsController::s_instance;
     if (name == "Replay"_L1) return ReplayController::s_instance;
     if (name == "Annunciators"_L1) return AnnunciatorController::s_instance;
     if (name == "Rtk"_L1) return RtkController::s_instance;
@@ -106,6 +109,7 @@ QObject *TestDriver::viewModel(const QString &name)
     if (name == "Target"_L1) return TargetController::s_instance;
     if (name == "Rtl"_L1) return RtlOptions::s_instance;
     if (name == "RemoteId"_L1) return RemoteIdController::s_instance;
+    if (name == "FramePreview"_L1) return FramePreviewController::s_instance;
     if (name == "Fpv"_L1) return FpvController::s_instance;
     if (name == "Vehicle"_L1) return VehicleModel::s_instance;
     if (name == "DialogHub"_L1) return DialogHub::s_instance;

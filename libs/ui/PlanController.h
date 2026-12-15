@@ -374,6 +374,7 @@ private:
     void doRead();
     // INAV missions over MSP
     QString inavLinkProblem() const;
+    bool receiveOnlyLink();   // says so when it is (Ecosystem::receiveOnly)
     LinkManager *mspTransfer(const QString &op, QString &button, const QString &text, const MspProgress &progress, const MspDone &done);
     void doUploadInav();
     void doReadInav();

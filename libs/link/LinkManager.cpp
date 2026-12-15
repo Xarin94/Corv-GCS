@@ -8,6 +8,7 @@
 #include "link/MessageBus.h"
 #include "link/NetTransports.h"
 #include "link/SerialTransport.h"
+#include "link/dji/DjiSession.h"
 
 #include <QThread>
 #include <cmath>
@@ -97,33 +98,55 @@ void LinkManager::connectMspTcp(const QString &host, int port, const QString &pr
         const QString h = host.trimmed().isEmpty() ? u"127.0.0.1"_s : host.trimmed();
         const quint16 p = quint16(port ? port : 5760);
         LOG_I("msp") << u"connect TCP %1:%2 (%3) requested"_s.arg(h).arg(p).arg(profile);
-        openTransport(new TcpTransport(h, p), QLatin1String(kMspTcp), u"tcp:%1:%2"_s.arg(h.toLower()).arg(p), profile);
+        openTransport(new TcpTransport(h, p, u"MSP"_s), QLatin1String(kMspTcp), u"tcp:%1:%2"_s.arg(h.toLower()).arg(p), profile);
     });
+}
+
+void LinkManager::connectDji(const QString &type, const QString &address, int port)
+{
+    post([=, this] {
+        const linktype::LinkType *t = linktype::find(type);
+        if (!t || t->protocol != linktype::Protocol::Dji) return;
+        const quint16 p = quint16(port ? port : t->port);
+        const QString at = address.trimmed().isEmpty() ? QString::fromLatin1(t->host) : address.trimmed();
+        LOG_I("dji") << u"connect %1 %2 %3 requested"_s.arg(type, at).arg(p);
+        switch (t->medium) {
+        case linktype::Medium::Serial:
+            // A Bluetooth or virtual port: the rate means nothing there
+            openTransport(new SerialTransport(at, 115200, u"DJI"_s), type, u"serial:%1"_s.arg(at.toUpper()));
+            break;
+        case linktype::Medium::Tcp:
+            openTransport(new TcpTransport(at, p, u"DJI"_s), type, u"tcp:%1:%2"_s.arg(at.toLower()).arg(p));
+            break;
+        case linktype::Medium::Udp:
+            openTransport(new UdpTransport(QString(), p, u"DJI"_s), type, u"udp:%1"_s.arg(p));
+            break;
+        case linktype::Medium::Relay: break;
+        }
+    });
+}
+
+MspSession *LinkManager::mspSession() const
+{
+    for (const auto &[id, s] : m_sessions)
+        for (const auto &[sender, p] : s->protocols)
+            if (auto *msp = dynamic_cast<MspSession *>(p.get())) return msp;
+    return nullptr;
 }
 
 void LinkManager::mspMissionUpload(const QList<MspWaypoint> &wps, bool save)
 {
     post([this, wps, save] {
-        for (auto &[id, s] : m_sessions) {
-            if (s->msp) {
-                s->msp->missionUpload(wps, save);
-                return;
-            }
-        }
-        emit mspMissionDone(u"upload"_s, false, u"MSP link not connected"_s, {});
+        if (MspSession *msp = mspSession()) msp->missionUpload(wps, save);
+        else emit mspMissionDone(u"upload"_s, false, u"MSP link not connected"_s, {});
     });
 }
 
 void LinkManager::mspMissionDownload()
 {
     post([this] {
-        for (auto &[id, s] : m_sessions) {
-            if (s->msp) {
-                s->msp->missionDownload();
-                return;
-            }
-        }
-        emit mspMissionDone(u"download"_s, false, u"MSP link not connected"_s, {});
+        if (MspSession *msp = mspSession()) msp->missionDownload();
+        else emit mspMissionDone(u"download"_s, false, u"MSP link not connected"_s, {});
     });
 }
 
@@ -201,6 +224,64 @@ MavlinkParser *LinkManager::parserFor(LinkSession &s, const QString &peerKey)
     return rawPtr;
 }
 
+/// The first system id no vehicle has, for one that has none of its own.
+int LinkManager::freeSystemId() const
+{
+    for (int id = dji::kFirstSystemId; id < dji::kLastSystemId; ++id) {
+        const bool given = std::any_of(m_sessions.cbegin(), m_sessions.cend(), [id](const auto &kv) { return kv.second->givenSystemIds.contains(id); });
+        if (!given && !m_routes.contains(id)) return id;
+    }
+    return dji::kLastSystemId;
+}
+
+std::unique_ptr<ProtocolSession> LinkManager::makeProtocol(LinkSession &s, const QString &sender)
+{
+    const int linkId = s.id;
+    const auto message = [this, linkId, sender](const mavlink_message_t &msg) { deliverDecoded(linkId, sender, msg); };
+    if (linktype::protocolOf(s.type) == linktype::Protocol::Dji) {
+        const int sysId = freeSystemId();
+        s.givenSystemIds << sysId;
+        LOG_I("dji") << "link" << linkId << "vehicle" << (s.givenSystemIds.size()) << "is SYS ID" << sysId;
+        return std::make_unique<DjiSession>(message, uint8_t(sysId));
+    }
+    auto msp = std::make_unique<MspSession>(
+        [this, linkId](const QByteArray &b) {
+            if (LinkSession *l = findSession(linkId); l && l->transport) l->transport->write(b);
+        },
+        message, s.mspProfile);
+    connect(msp.get(), &MspSession::missionProgress, this, &LinkManager::mspMissionProgress);
+    connect(msp.get(), &MspSession::missionDone, this, &LinkManager::mspMissionDone);
+    return msp;
+}
+
+ProtocolSession *LinkManager::protocolFor(LinkSession &s, const QString &sender)
+{
+    auto it = s.protocols.find(sender);
+    if (it == s.protocols.end()) it = s.protocols.emplace(sender, makeProtocol(s, sender)).first;
+    return it->second.get();
+}
+
+/// A message made from another protocol: from here on as one a MAVLink vehicle sent.
+void LinkManager::deliverDecoded(int linkId, const QString &sender, const mavlink_message_t &msg)
+{
+    LinkSession *s = findSession(linkId);
+    if (!s || !s->transport) return;
+    ++s->decodedPackets;
+    const qint64 now = wallMs();
+    if (!registerAndCheckRoute(msg, linkId, {}, u"%1|%2"_s.arg(linkId).arg(sender), s->transport->describe(), now)) return;
+    if (linktype::recorded(s->type)) {
+        const QByteArray raw = MavlinkParser::serialize(msg);
+        if (!m_replay) m_tlog.write(raw, now);
+        emit rawFrame(raw);
+    }
+    MavMessage m;
+    m.msg = msg;
+    m.arrivalMs = now;
+    m.synthetic = true;
+    m.linkId = linkId;
+    deliver(m);
+}
+
 void LinkManager::openTransport(Transport *t, const QString &type, const QString &endpointKey, const QString &mspProfile)
 {
     // Reconnecting the exact same endpoint replaces only that session; distinct endpoints coexist
@@ -229,30 +310,8 @@ void LinkManager::openTransport(Transport *t, const QString &type, const QString
     sess->connectedAt = wallMs();
     sess->lastDiag = sess->connectedAt;
 
-    const bool msp = type.startsWith("msp"_L1);
-    if (msp) {
-        sess->msp = std::make_unique<MspSession>(
-            [this, linkId](const QByteArray &b) {
-                if (LinkSession *s = findSession(linkId); s && s->transport) s->transport->write(b);
-            },
-            [this, linkId](const mavlink_message_t &msg) {
-                LinkSession *s = findSession(linkId);
-                if (!s) return;
-                ++s->decodedPackets;
-                const qint64 now = wallMs();
-                const QString tag = u"%1|"_s.arg(linkId);
-                if (!registerAndCheckRoute(msg, linkId, {}, tag, s->transport->describe(), now)) return;
-                MavMessage m;
-                m.msg = msg;
-                m.arrivalMs = now;
-                m.synthetic = true;
-                m.linkId = linkId;
-                deliver(m);
-            },
-            mspProfile);
-        connect(sess->msp.get(), &MspSession::missionProgress, this, &LinkManager::mspMissionProgress);
-        connect(sess->msp.get(), &MspSession::missionDone, this, &LinkManager::mspMissionDone);
-    } else {
+    const bool mavlink = sess->mavlink();
+    if (mavlink) {
         sess->parser = std::make_unique<MavlinkParser>([this, linkId](const mavlink_message_t &msg, const QByteArray &raw) {
             LinkSession *s = findSession(linkId);
             if (!s) return;
@@ -279,6 +338,8 @@ void LinkManager::openTransport(Transport *t, const QString &type, const QString
     const QString kind = t->kind();
     const QString desc = t->describe();
     m_sessions.emplace(linkId, std::move(sess));
+    // MSP has to ask before anything comes; a DJI session starts with its sender's first bytes
+    if (linktype::protocolOf(type) == linktype::Protocol::Msp) protocolFor(*m_sessions[linkId], {});
 
     connect(t, &Transport::received, this, [this, linkId](const QByteArray &b) { onBytes(linkId, b); });
     connect(t, &Transport::closed, this, [this, linkId](const QString &why) { closeSession(linkId, why, true); });
@@ -296,7 +357,7 @@ void LinkManager::openTransport(Transport *t, const QString &type, const QString
     emit linkOpened(linkId, type, kind, desc);
     emit connected(type);
 
-    if (!msp) {
+    if (mavlink) {
         if (!m_heartbeat) {
             m_heartbeat = new QTimer(this);
             m_heartbeat->setInterval(1000);
@@ -326,13 +387,12 @@ void LinkManager::closeSession(int linkId, const QString &why, bool notify)
         t->close();
         t->deleteLater();
     }
-    sess->msp.reset();
+    sess->protocols.clear();   // a transfer in flight hears that the link closed
     sess->parser.reset();
     sess->peerParsers.clear();
     m_trace.onDisconnect(why);
 
-    const bool hasMavlink = std::any_of(m_sessions.cbegin(), m_sessions.cend(),
-                                        [](const auto &kv) { return !kv.second->msp; });
+    const bool hasMavlink = std::any_of(m_sessions.cbegin(), m_sessions.cend(), [](const auto &kv) { return kv.second->mavlink(); });
     if (!hasMavlink && m_heartbeat) m_heartbeat->stop();
     if (m_sessions.empty() && m_stats) m_stats->stop();
 
@@ -356,12 +416,11 @@ void LinkManager::closeAll(const QString &why, bool notify)
 void LinkManager::updateConnectionState()
 {
     const bool anyNow = !m_sessions.empty();
-    const bool hasMavlink = std::any_of(m_sessions.cbegin(), m_sessions.cend(),
-                                        [](const auto &kv) { return !kv.second->msp; });
+    const bool recorded = std::any_of(m_sessions.cbegin(), m_sessions.cend(), [](const auto &kv) { return linktype::recorded(kv.second->type); });
 
-    if (hasMavlink && !m_tlog.isOpen() && !m_replay) {
+    if (recorded && !m_tlog.isOpen() && !m_replay) {
         if (!m_tlog.start(DataRoot::logsDir()).isEmpty()) m_tlogAuto = true;
-    } else if (!hasMavlink && m_tlogAuto) {
+    } else if (!recorded && m_tlogAuto) {
         m_tlog.stop();
         m_tlogAuto = false;
     }
@@ -400,10 +459,11 @@ void LinkManager::onBytes(int linkId, const QByteArray &b)
     if (!s) return;
     s->bytesRx += b.size();
     m_trace.onBytes(b.size());
-    if (s->msp) {
-        s->msp->push(b);
+    const QString peer = s->transport ? s->transport->currentPeer() : QString();
+    if (!s->mavlink()) {
+        // By address: a sender that starts again comes from another port, and is the same vehicle
+        protocolFor(*s, peer.section(':'_L1, 0, 0))->push(b);
     } else {
-        const QString peer = s->transport ? s->transport->currentPeer() : QString();
         if (MavlinkParser *p = parserFor(*s, peer)) p->push(b);
     }
 }
@@ -514,7 +574,7 @@ void LinkManager::sendNowBroadcast(mavlink_message_t msg)
     bool anyCanSend = false;
     bool anyMavlink = false;
     for (const auto &[id, s] : m_sessions) {
-        if (!s->transport || s->msp) continue;
+        if (!s->transport || !s->mavlink()) continue;
         anyMavlink = true;
         if (s->transport->canSend()) anyCanSend = true;
     }
@@ -531,7 +591,7 @@ void LinkManager::sendNowBroadcast(mavlink_message_t msg)
     const QByteArray bytes = MavlinkParser::serialize(msg);
     if (!m_replay) m_tlog.write(bytes, wallMs());
     for (const auto &[id, s] : m_sessions) {
-        if (!s->transport || s->msp || !s->transport->canSend()) continue;
+        if (!s->transport || !s->mavlink() || !s->transport->canSend()) continue;
         if (msg.msgid == MAVLINK_MSG_ID_HEARTBEAT && !s->heartbeatReady) continue;
         s->transport->write(bytes);
     }
@@ -547,7 +607,8 @@ void LinkManager::sendNowOnLink(int linkId, const QString &peerKey, mavlink_mess
         return;
     }
     LinkSession *s = findSession(linkId);
-    if (!s || !s->transport || s->msp) return;
+    if (!s || !s->transport) return;
+    if (!s->mavlink()) return refuse(*s, msg);
     if (!s->transport->canSend()) {
         const int skipped = DebugLog::throttle(u"udp-no-remote"_s, 10000);
         if (skipped >= 0)
@@ -562,12 +623,31 @@ void LinkManager::sendNowOnLink(int linkId, const QString &peerKey, mavlink_mess
     s->transport->writeTo(bytes, peerKey);
 }
 
+/// A command for a vehicle that can only be listened to: said, or it would look lost on the way.
+void LinkManager::refuse(const LinkSession &s, const mavlink_message_t &msg)
+{
+    if (!linktype::receiveOnly(s.type)) return;
+    switch (msg.msgid) {
+    case MAVLINK_MSG_ID_COMMAND_LONG:
+    case MAVLINK_MSG_ID_COMMAND_INT:
+    case MAVLINK_MSG_ID_SET_MODE:
+    case MAVLINK_MSG_ID_MISSION_COUNT:
+    case MAVLINK_MSG_ID_MISSION_REQUEST_LIST:
+    case MAVLINK_MSG_ID_MISSION_CLEAR_ALL:
+        break;
+    default: return;
+    }
+    if (DebugLog::throttle(u"receive-only-%1"_s.arg(s.id), 3000) < 0) return;
+    LOG_W("link") << mav::messageName(msg.msgid) << "not sent: receive-only link" << s.type;
+    emit linkWarning(u"%1 link is receive-only: command not sent"_s.arg(s.transport->kind()));
+}
+
 void LinkManager::sendRaw(const QByteArray &bytes)
 {
     post([this, bytes] {
         if (m_muted) return;
         for (const auto &[id, s] : m_sessions) {
-            if (s->transport && !s->msp && s->transport->canSend()) s->transport->write(bytes);
+            if (s->transport && s->mavlink() && s->transport->canSend()) s->transport->write(bytes);
         }
     });
 }
@@ -619,19 +699,29 @@ void LinkManager::diagnose(LinkSession &s, qint64 now)
             const QString text = u"No data from %1 in 5 s: check port, cable and that the vehicle is on"_s.arg(what);
             LOG_W("link") << text;
             emit linkWarning(text);
-        } else if (s.bytesRx > 0 && mavOk == 0 && s.decodedPackets == 0 && !s.warnedNoFrames) {
-            s.warnedNoFrames = true;
-            const QString text = u"%1: %2 bytes but no valid MAVLink frame (wrong baud rate or protocol?)"_s
-                                     .arg(what).arg(s.bytesRx);
-            LOG_W("link") << text;
-            emit linkWarning(text);
+        } else if (s.bytesRx > 0 && !s.warnedNoFrames) {
+            QString text;
+            if (s.mavlink()) {
+                if (mavOk == 0) text = u"%1: %2 bytes but no valid MAVLink frame (wrong baud rate or protocol?)"_s.arg(what).arg(s.bytesRx);
+            } else {
+                for (const auto &[sender, p] : s.protocols)
+                    if (text.isEmpty()) text = p->trouble(what, s.bytesRx, s.decodedPackets);
+            }
+            if (!text.isEmpty()) {
+                s.warnedNoFrames = true;
+                LOG_W("link") << text;
+                emit linkWarning(text);
+            }
         }
     }
     if (now - s.lastDiag >= 10000) {
         s.lastDiag = now;
-        LOG_I("link") << u"[link %1] rx %2 bytes: MAVLink %3 ok / %4 bad CRC%5"_s
-                             .arg(s.id).arg(s.bytesRx).arg(mavOk).arg(mavBad)
-                             .arg(s.msp ? u", MSP %1 decoded"_s.arg(s.decodedPackets) : QString());
+        if (s.mavlink()) {
+            LOG_I("link") << u"[link %1] rx %2 bytes: MAVLink %3 ok / %4 bad CRC"_s.arg(s.id).arg(s.bytesRx).arg(mavOk).arg(mavBad);
+            return;
+        }
+        for (const auto &[sender, p] : s.protocols)
+            LOG_I("link") << u"[link %1] rx %2 bytes, %3 messages decoded: "_s.arg(s.id).arg(s.bytesRx).arg(s.decodedPackets) + p->diagnostics();
     }
 }
 

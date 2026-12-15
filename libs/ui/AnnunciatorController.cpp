@@ -124,6 +124,7 @@ constexpr int kEkfGpsGlitching = 1 << 15;
 
 // Thresholds (Mission Planner's HUD rules)
 constexpr double kEkfWarn = 0.8, kEkfCaut = 0.5, kVibeWarn = 60, kVibeCaut = 30, kHdopCaut = 2.0;
+constexpr double kHdopUnknown = 99.9;   // GpsReceivers: the receiver does not report it (DJI)
 constexpr int kBattLowPct = 20, kLinkWeakPct = 50, kRssiWeak = 60;   // RADIO_STATUS rssi is 0-254
 constexpr std::int64_t kStaleMs = 5000, kHeartbeatLostMs = 3000, kClipHoldMs = 10000, kTextHoldMs = 10000;
 constexpr std::int64_t kDemoOnMs = 3200, kDemoOffMs = 1000;
@@ -276,7 +277,7 @@ QSet<QString> AnnunciatorController::evaluate(std::int64_t now)
     if (s.gpsDataTime && now - s.gpsDataTime < kStaleMs) {
         if (s.gpsFix < 2) on.insert(u"gps"_s);
         else if (s.gpsFix == 2) on.insert(u"gps2d"_s);
-        else if (s.gpsHdop > kHdopCaut) on.insert(u"hdop"_s);
+        else if (s.gpsHdop > kHdopCaut && s.gpsHdop < kHdopUnknown) on.insert(u"hdop"_s);
     }
     if (now - s.gnssIntegrityTime < kStaleMs) {
         if (s.gnssJamming >= 2) on.insert(u"gpsJam"_s);   // mitigated or detected

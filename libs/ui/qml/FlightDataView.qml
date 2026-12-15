@@ -2,7 +2,7 @@
 // and the 2D map PiP bottom-left; the right TELEMETRY column groups every live value by
 // function in glass cards over the scene (FLIGHT · NAVIGATION · TRAFFIC · CELLULAR LINK); the rotor
 // load floats right of the mini-map, with no card and no title;
-// vehicle health (battery included) and commands are in the bottom bar (CommandBar). Left edge: the EKF STATUS · FFT · GCS OPTIONS drawers.
+// vehicle health (battery included) and commands are in the bottom bar (CommandBar). Left edge: the EKF STATUS · SENSORS · FFT · GCS OPTIONS drawers.
 import QtQuick
 import QtQuick.Controls.Basic
 import Corv.Ui
@@ -13,6 +13,8 @@ Item {
     property alias scene: scene
     property alias hud: hud
     property bool sidebarOpen: false
+    /// Where the instruments beside the mini-map end (ROTOR LOAD, gimbal), 0 without any: the BATT menu goes past them
+    readonly property real floatRight: rotorFloat.visible ? rotorFloat.x + rotorFloat.width : 0
     property bool loaded: false
     property bool swapped: false
     property bool zoneBlink: false
@@ -26,21 +28,25 @@ Item {
     property real windowHeight: 900
     property real windowTop: 0
 
-    // Mutual exclusion across the 3 left-edge slide-out drawers
-    onSidebarOpenChanged: if (sidebarOpen) { Ekf.enabled = false; Fft.enabled = false }
+    // Mutual exclusion across the 4 left-edge slide-out drawers
+    onSidebarOpenChanged: if (sidebarOpen) { Ekf.enabled = false; Sensors.enabled = false; Fft.enabled = false }
     Connections {
         target: Ekf
         function onEnabledChanged() { if (Ekf.enabled) view.sidebarOpen = false }
+    }
+    Connections {
+        target: Sensors
+        function onEnabledChanged() { if (Sensors.enabled) view.sidebarOpen = false }
     }
     Connections {
         target: Fft
         function onEnabledChanged() { if (Fft.enabled) view.sidebarOpen = false }
     }
 
-    readonly property bool leftBarOpen: Ekf.enabled || Fft.enabled
+    readonly property bool leftBarOpen: Ekf.enabled || Sensors.enabled || Fft.enabled
     readonly property real leftDrawerW: leftBarOpen ? Theme.ekfBarW : (sidebarOpen ? side.width : 0)
-    onVisibleChanged: { Ekf.shown = visible; Fft.shown = visible }
-    Component.onCompleted: { Ekf.shown = visible; Fft.shown = visible }
+    onVisibleChanged: { Ekf.shown = visible; Sensors.shown = visible; Fft.shown = visible }
+    Component.onCompleted: { Ekf.shown = visible; Sensors.shown = visible; Fft.shown = visible }
 
     function hudLookMatrix(yaw, pitch, w, h, fovDeg) {
         if (yaw === 0 && pitch === 0) return Qt.matrix4x4()
@@ -487,11 +493,11 @@ Item {
 
         // ROTOR LOAD (or SAIL · RUDDER) floating at the bottom, right of the mini-map, with no card
         // and no title: the flap indicator beside the motors when an output carries flaps (SHOW
-        // ROTOR LOAD)
+        // ROTOR LOAD), and the camera gimbal when the vehicle has one
         Row {
             id: rotorFloat
             objectName: "rotorFloat"
-            visible: rotor.shown
+            visible: rotor.shown || gimbal.shown
             x: miniFrame.x + miniFrame.width + Theme.gutter + (view.swapped ? mapZoom.btnSize + 10 : 0)
             y: miniFrame.y + miniFrame.height - height
             z: 7
@@ -516,8 +522,18 @@ Item {
                 id: rotor
                 objectName: "rotorLoad"
                 anchors.bottom: parent.bottom
-                width: sail ? 300 : heli ? 250 : 170
+                width: sail ? 300 : heli ? 250 : power ? 130 : 170
                 height: 150
+                visible: shown
+            }
+            // Camera gimbal: its tilt drawn, tilt and pan in figures, red at their ends
+            GimbalItem {
+                id: gimbal
+                objectName: "gimbal"
+                anchors.bottom: parent.bottom
+                width: 172
+                height: 170
+                visible: shown
             }
         }
 
@@ -1064,9 +1080,16 @@ Item {
         }
     }
 
-    // ── All 3 Hidden Lateral Slide-Out Drawers on the Left Edge (EKF STATUS · FFT · GCS OPTIONS) ──
+    // ── All 4 Hidden Lateral Slide-Out Drawers on the Left Edge (EKF STATUS · SENSORS · FFT · GCS OPTIONS) ──
     EkfPanel {
         x: Ekf.enabled ? 0 : -width
+        visible: x > -width
+        height: view.height
+        z: 14
+        Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+    }
+    SensorsPanel {
+        x: Sensors.enabled ? 0 : -width
         visible: x > -width
         height: view.height
         z: 14
@@ -1102,6 +1125,12 @@ Item {
             tip: Ekf.enabled ? "Close EKF STATUS" : "Open EKF STATUS"
             open: Ekf.enabled
             onClicked: Ekf.enabled = !Ekf.enabled
+        }
+        EdgeTab {
+            label: "SENSORS"
+            tip: Sensors.enabled ? "Close SENSORS" : "Open SENSORS"
+            open: Sensors.enabled
+            onClicked: Sensors.enabled = !Sensors.enabled
         }
         EdgeTab {
             label: "FFT"

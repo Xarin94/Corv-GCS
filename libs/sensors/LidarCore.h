@@ -44,6 +44,15 @@
 // seconds. The operator always sees what the sensor sees; only the
 // georeferenced points are kept.
 //
+// Second source ("dji"): the obstacle map of a DJI aircraft, which arrives on the
+// telemetry link as OBSTACLE_DISTANCE and DISTANCE_SENSOR (DjiSession). No sockets:
+// each map becomes a packet of 72 points at the aircraft's height plus the ground
+// below it, and goes through the same queue, map and files. It is already
+// levelled and refers to the aircraft's centre: only the heading turns it, and the
+// mount, the lever arm and MIN RANGE are not applied. The altitude DJI gives its
+// take-off point can be tens of metres off, so the cloud is kept in heights above
+// it and placed with setAltitudeBase(), as the aircraft is.
+//
 // Commands are called on the client's thread (LidarController queues them);
 // the pose messages come from the MessageBus on the same thread.
 #pragma once
@@ -73,6 +82,9 @@ class LidarCore : public QObject
     Q_OBJECT
 public:
     struct Config {
+        QString source = QStringLiteral("livox");   // "livox" or "dji"; read at connect
+        bool djiFrontOnly = false;                 // "dji": only the directions its LiDAR looks at
+        double djiMaxTurn = 10;                    // "dji": deg/s; turning faster nothing is drawn (0 = always draw)
         QString lidarIp = QStringLiteral("192.168.1.12");
         QString hostIp = QStringLiteral("auto");   // IPv4 the LiDAR must send to; 'auto' = interface on the LiDAR's /24
         int dataType = 1;                          // 1 = Cartesian 32-bit (mm), 2 = Cartesian 16-bit (cm) - halves the bandwidth
@@ -117,6 +129,11 @@ public:
     void applyConfig(const QVariantMap &patch);
     QVariantMap status() const;
     void clear();
+    /// Another vehicle from here on: its poses do not follow on from those of the one before. The
+    /// DJI map starts over too, its heights being above a take-off point.
+    void vehicleChanged();
+    /// The take-off point above the sea as the 3D view has it (DJI source only).
+    void setAltitudeBase(double msl);
     QVariantMap saveMap();
     /// The renderer started over while the link was up: the origin and the whole map again.
     /// Every IPv4 interface of this machine: [{name, address}]. Any thread.
@@ -160,6 +177,12 @@ private:
     struct Packet {
         QByteArray buf;
         qint64 t;
+        bool levelled = false;   // the DJI map: turn it by the heading alone
+    };
+    /// What stands between the points of a packet and the aircraft.
+    struct Mounting {
+        std::array<double, 9> m;
+        double x, y, z, minRange;
     };
     struct Ply {
         std::unique_ptr<QFile> file;
@@ -176,8 +199,18 @@ private:
     void mapPush(float e, float n, float u, std::uint8_t intensity);
     void ensureVoxelTable();
     bool claimVoxel(double e, double n, double u);
-    void livePacket(const QByteArray &buf, int dotNum, int dataType, qint64 now);
-    void georeferencePacket(const QByteArray &buf, int dotNum, int dataType, double vehE, double vehN, double vehU, qint64 rxTime);
+    bool isDji() const { return m_cfg.source == QLatin1String("dji"); }
+    double holdMs() const;
+    double originAlt() const { return m_origin->alt + (isDji() ? m_altBase : 0); }
+    Mounting mounting(bool levelled) const;
+    void enqueue(const QByteArray &buf, qint64 rxTime, bool levelled);
+    void onObstacles(const mavlink_message_t &msg, qint64 now);
+    void onGroundBelow(const mavlink_message_t &msg, qint64 now);
+    void onTurnRate(double degPerSec, qint64 now);
+    /// Too fast a turn round that time for the map and the heading to be told together.
+    bool turningAt(qint64 t) const;
+    void livePacket(const Packet &pkt, int dotNum, int dataType, qint64 now);
+    void georeferencePacket(const Packet &pkt, int dotNum, int dataType, double vehE, double vehN, double vehU);
     std::optional<Ply> openPly(const QString &path, bool withTime) const;
     static void plyWrite(Ply &w, float e, float n, float u, std::uint8_t intensity, double tSec);
     static void plyFlush(Ply &w);
@@ -198,6 +231,7 @@ private:
 
     Config m_cfg;
     bool m_connected = false;
+    double m_altBase = 0;
     struct LidarInfo {
         QString ip, sn;
         int devType = 0;
@@ -225,6 +259,9 @@ private:
         qint64 ekfTime = 0;
     } m_nav;
     GpsReceivers m_gps;   // GPS_RAW_INT and GPS2_RAW: the gate looks at the better one
+
+    qint64 m_turnAt = 0;        // DJI: when it last turned faster than djiMaxTurn
+    double m_turnRate = 0;      // deg/s, then
 
     // Cloud origin - set at the first accepted point, cleared with the map. The
     // epoch stamps every origin/points event so the renderer can drop a batch

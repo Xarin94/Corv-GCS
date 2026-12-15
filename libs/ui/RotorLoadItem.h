@@ -29,6 +29,9 @@
 // wing and the rudder drawn as NACA foils at the commanded angle, and the
 // apparent wind.
 //
+// A DJI drone tells nothing of its motors: one gauge with the electric power of
+// the whole aircraft (battery voltage by current) stands in their place.
+//
 // The parameters are read one by one, and only while the schematic is enabled.
 // The settings are SYS CONFIG → ROTOR LOAD ("rotor-load-cfg", same JSON as
 // Electron's localStorage entry). The item repaints on every VehicleModel
@@ -60,6 +63,8 @@ class RotorLoadItem : public QQuickPaintedItem
     Q_PROPERTY(bool sail READ sail NOTIFY layoutChanged)
     /// Rotor RPM, collective and tail rotor beside the gauge
     Q_PROPERTY(bool heli READ heli NOTIFY layoutChanged)
+    /// One gauge with the electric power in place of the motors (DJI)
+    Q_PROPERTY(bool power READ power NOTIFY layoutChanged)
     /// Shown, and an output carries flaps or flaperons
     Q_PROPERTY(bool flapShown READ flapShown NOTIFY layoutChanged)
     /// Flap deployment in percent (negative: reflex), NaN with no PWM
@@ -71,8 +76,9 @@ public:
     bool shown() const { return m_shown; }
     bool sail() const { return m_sailShown; }
     bool heli() const { return m_heliShown; }
+    bool power() const { return m_powerShown; }
     bool flapShown() const { return m_flapShown; }
-    /// What is drawn now (tests): labels of the gauges, rotorRpm, collective, collectivePct, tail, tailPct, and whether each is in its green band.
+    /// What is drawn now (tests): labels of the gauges, rotorRpm, collective, collectivePct, tail, tailPct, powerW, and whether each is in its green band.
     Q_INVOKABLE QVariantMap readings() const;
     qreal flapPercent() const { return m_flapPct; }
 
@@ -166,6 +172,10 @@ private:
     QColor ink(const QColor &c) const;
     void drawRotors(QPainter *p, double w, double h);
     void drawGauge(QPainter *p, double cx, double cy, double r, std::optional<double> pwm, const QString &label);
+    /// A value on the 270 degree scale, 0..1 (none: no data), with a text in the middle.
+    void drawArcGauge(QPainter *p, double cx, double cy, double r, std::optional<double> frac, const QColor &color, const QString &label);
+    void drawPower(QPainter *p, double w, double h);
+    std::optional<double> powerW() const;
     void drawHeli(QPainter *p, double w, double h);
     void drawRpmArc(QPainter *p, double cx, double cy, double r, double rpm);
     QColor rpmColor(double rpm) const;
@@ -187,6 +197,7 @@ private:
     bool m_shown = false;
     bool m_sailShown = false;
     bool m_heliShown = false;
+    bool m_powerShown = false;
     ServoMap::Heli m_heli;
     bool m_flapShown = false;
     qreal m_flapPct;

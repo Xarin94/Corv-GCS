@@ -1,6 +1,6 @@
 ---
 title: Keyboard shortcuts
-nav_order: 14
+nav_order: 15
 description: Every key and mouse action on the flight screen, in the mission planner and in the calibration views
 ---
 

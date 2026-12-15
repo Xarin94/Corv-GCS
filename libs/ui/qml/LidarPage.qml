@@ -13,6 +13,7 @@ Flickable {
     ScrollBar.vertical: ScrollBar { }
 
     readonly property var c: Lidar.cfg
+    readonly property bool dji: c.source === "dji"
 
     // A .cfg-row of the Electron page: the label over its controls
     component Field: Column {
@@ -40,7 +41,16 @@ Flickable {
         spacing: 21
 
         SetupPanel {
-            title: "LIDAR · LIVOX MID-360"
+            title: page.dji ? "LIDAR · DJI OBSTACLE MAP" : "LIDAR · LIVOX MID-360"
+            Field {
+                label: "SOURCE"
+                CfgSelect {
+                    width: 300
+                    options: [{ value: "livox", label: "Livox Mid-360 on the network" }, { value: "dji", label: "DJI aircraft, obstacle map of its telemetry" }]
+                    value: page.c.source
+                    onPicked: (v) => Lidar.setField("source", v)
+                }
+            }
             Field {
                 label: "POINT CLOUD"
                 CfgCheck {
@@ -51,10 +61,27 @@ Flickable {
                 }
             }
             Field {
+                visible: page.dji
+                label: "DIRECTIONS"
+                CfgSelect {
+                    width: 300
+                    options: [{ value: "all", label: "All around (cameras and LiDAR)" }, { value: "front", label: "Field of the LiDAR only (60° ahead)" }]
+                    value: page.c.djiFrontOnly ? "front" : "all"
+                    onPicked: (v) => Lidar.setField("djiFrontOnly", v === "front")
+                }
+            }
+            Field {
+                visible: page.dji
+                label: "DRAW ONLY WHILE TURNING SLOWER THAN (°/s)"
+                Num { key: "djiMaxTurn"; tip: "In a fast turn the map and the heading arrive apart, and the points land in the wrong direction. 0 = always draw" }
+            }
+            Field {
+                visible: !page.dji
                 label: "LIDAR IP"
                 CfgInput { width: 160; text: page.c.lidarIp; placeholderText: "192.168.1.1XX (XX = S/N)"; onCommitted: (t) => Lidar.setField("lidarIp", t) }
             }
             Field {
+                visible: !page.dji
                 label: "HOST IP (POINT DESTINATION)"
                 CfgSelect {
                     width: 300
@@ -64,6 +91,7 @@ Flickable {
                 }
             }
             Field {
+                visible: !page.dji
                 label: "POINT FORMAT"
                 CfgSelect {
                     width: 300
@@ -73,6 +101,7 @@ Flickable {
                 }
             }
             Field {
+                visible: !page.dji
                 label: "TELEMETRY LAG (ms)"
                 Num { key: "lagMs"; tip: "How much later than the point packets the telemetry reaches the GCS" }
             }
@@ -95,6 +124,7 @@ Flickable {
                         Num { key: "maxHdop"; width: 70; tip: "Maximum HDOP" }
                     }
                     CfgCheck {
+                        visible: !page.dji
                         width: 300
                         text: "EKF healthy (position flags + variances)"
                         checked: !!page.c.requireEkf
@@ -135,13 +165,15 @@ Flickable {
             CfgNote {
                 opacity: 0.6
                 font.pixelSize: 11
-                text: qsTr("Livox SDK2 over UDP: the LiDAR must reach this host on ports 56101 / 56201 / 56301 / 56401 through the LAN bridge. Raise SR_POSITION and SR_EXTRA1 to 10 Hz for a sharper map.")
+                text: page.dji ? qsTr("Only in flight, and the height of the aircraft only: 72 directions of 5° around it, ten times a second, plus the ground below. It is the map DJI makes from its cameras and its LiDAR, not the points of the LiDAR. Yaw and climb slowly to fill the cloud.")
+                               : qsTr("Livox SDK2 over UDP: the LiDAR must reach this host on ports 56101 / 56201 / 56301 / 56401 through the LAN bridge. Raise SR_POSITION and SR_EXTRA1 to 10 Hz for a sharper map.")
             }
         }
 
         SetupPanel {
-            title: "MOUNT & FILTERS"
+            title: page.dji ? "FILTERS" : "MOUNT & FILTERS"
             Field {
+                visible: !page.dji
                 label: "MOUNT ATTITUDE VS IMU (ROLL / PITCH / YAW °)"
                 Column {
                     spacing: 6
@@ -162,12 +194,14 @@ Flickable {
                 }
             }
             Field {
+                visible: !page.dji
                 label: "LEVER ARM IMU → LIDAR (X FWD / Y RIGHT / Z DOWN, m)"
                 Num { id: lX; key: "leverX"; tip: "X forward" }
                 Num { id: lY; key: "leverY"; tip: "Y right" }
                 Num { id: lZ; key: "leverZ"; tip: "Z down" }
             }
             Field {
+                visible: !page.dji
                 label: "MOUNT PREVIEW"
                 Rectangle {
                     width: 320; height: 210
@@ -188,6 +222,7 @@ Flickable {
                 }
             }
             Field {
+                visible: !page.dji
                 label: "MIN RANGE — DISCARD CLOSER THAN (m)"
                 Num { key: "minRange"; tip: "Returns closer than this are false echoes from the airframe" }
                 CfgNote { width: 200; anchors.verticalCenter: parent.verticalCenter; text: qsTr("rudder, landing gear, antennas in the field of view") }
@@ -202,6 +237,7 @@ Flickable {
                 Num { key: "maxPoints"; width: 120; tip: "Map capacity" }
             }
             Field {
+                visible: !page.dji
                 label: "NOISE FILTER"
                 CfgCheck {
                     width: 300
@@ -233,6 +269,7 @@ Flickable {
                 }
             }
             CfgNote {
+                visible: !page.dji
                 opacity: 0.6
                 font.pixelSize: 11
                 text: qsTr("Angles are ZYX Euler of the LiDAR body relative to the aircraft body (FRD). The Mid-360 sees 360° × (−7°…+52°): mounted flat under the belly it is blind straight down, tilt it to close the gap.")

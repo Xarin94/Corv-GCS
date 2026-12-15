@@ -295,6 +295,129 @@ private slots:
         QVERIFY(near(pts[0][0], 10, 0.05));
     }
 
+    // The obstacle map of a DJI aircraft: turned by the heading alone, with no mount or lever arm,
+    // no HDOP and no EKF to wait for, on the altitude the aircraft is drawn at
+    void djiObstacleMap()
+    {
+        Rig r;
+        r.core.disconnectLidar();
+        QVariantMap cfg = with(with(with(base(), "source", QStringLiteral("dji")), "mountYaw", 90), "leverX", 3);
+        cfg.insert(QStringLiteral("maxRange"), 70);
+        cfg.insert(QStringLiteral("minRange"), 2.5);
+        r.core.applyConfig(cfg);
+        r.reset(cfg);
+        r.core.setAltitudeBase(40);
+        double originAlt = 0;
+        connect(&r.core, &LidarCore::originChanged, this, [&](const QVariantMap &o) { originAlt = o.value(QStringLiteral("alt")).toDouble(); });
+        const auto pose = [&] {
+            mavlink_message_t m;
+            // Banked 20 degrees, nose to the east, 5 m above the take-off point; what DJI says of the sea is wrong
+            mavlink_msg_attitude_pack(1, 1, &m, 0, float(20 * M_PI / 180), 0, float(M_PI / 2), 0, 0, 0);
+            r.core.onMavlink(m, r.now);
+            mavlink_msg_global_position_int_pack(1, 1, &m, 0, 450000000, 90000000, -88000, 5000, 0, 0, 0, 9000);
+            r.core.onMavlink(m, r.now);
+            mavlink_msg_gps_raw_int_pack(1, 1, &m, 0, 3, 0, 0, 0, UINT16_MAX, UINT16_MAX, 0, 0, 22, 0, 0, 0, 0, 0, 0);
+            r.core.onMavlink(m, r.now);
+        };
+        pose();
+        r.now += 100;
+        pose();
+        mavlink_message_t m;
+        uint16_t cm[72];
+        std::fill(std::begin(cm), std::end(cm), uint16_t(6001));
+        cm[0] = 1000;    // ahead: east
+        cm[18] = 100;    // to the right: south, closer than the Livox's MIN RANGE
+        mavlink_msg_obstacle_distance_pack(1, 1, &m, 0, MAV_DISTANCE_SENSOR_UNKNOWN, cm, 5, 20, 6000, 5, 0, MAV_FRAME_BODY_FRD);
+        r.core.onMavlink(m, r.now);
+        const float q[4] = {};
+        mavlink_msg_distance_sensor_pack(1, 1, &m, 0, 10, 6000, 480, MAV_DISTANCE_SENSOR_UNKNOWN, 0, MAV_SENSOR_ROTATION_PITCH_270, 0, 0, 0, q, 0);
+        r.core.onMavlink(m, r.now);
+        r.now += 100;
+        pose();
+        r.now += 200;
+        r.core.processQueue(r.now);
+        const auto pts = r.points();
+        QCOMPARE(int(pts.size()), 3);
+        QVERIFY(near(pts[0][0], 10, 0.02) && near(pts[0][1], 0, 0.02) && near(pts[0][2], 0, 0.02));
+        QVERIFY(near(pts[1][0], 0, 0.02) && near(pts[1][1], -1, 0.02) && near(pts[1][2], 0, 0.02));
+        QVERIFY(near(pts[2][0], 0, 0.02) && near(pts[2][1], 0, 0.02) && near(pts[2][2], -4.8, 0.02));
+        QCOMPARE(originAlt, 45.0);
+        // The elevation of the take-off point arrives later: the cloud moves with the aircraft and stays whole
+        const int epoch = r.originEpoch;
+        r.core.setAltitudeBase(52);
+        QCOMPARE(originAlt, 57.0);
+        QCOMPARE(r.originEpoch, epoch);
+        QCOMPARE(r.core.mapCount(), 3);
+
+        // The field of its LiDAR only: what is ahead, not what is beside or below
+        r.core.applyConfig({{QStringLiteral("djiFrontOnly"), true}});
+        r.core.resetMap();
+        pose();
+        mavlink_msg_obstacle_distance_pack(1, 1, &m, 0, MAV_DISTANCE_SENSOR_UNKNOWN, cm, 5, 20, 6000, 5, 0, MAV_FRAME_BODY_FRD);
+        r.core.onMavlink(m, r.now);
+        mavlink_msg_distance_sensor_pack(1, 1, &m, 0, 10, 6000, 480, MAV_DISTANCE_SENSOR_UNKNOWN, 0, MAV_SENSOR_ROTATION_PITCH_270, 0, 0, 0, q, 0);
+        r.core.onMavlink(m, r.now);
+        r.now += 100;
+        pose();
+        r.now += 200;
+        r.core.processQueue(r.now);
+        QCOMPARE(int(r.points().size()), 1);
+        QVERIFY(near(r.points()[0][0], 10, 0.02));
+    }
+
+    // In a fast turn the map and the heading come apart: nothing is drawn until a moment after it
+    void djiMapNotWhileTurning()
+    {
+        Rig r;
+        r.core.disconnectLidar();
+        const QVariantMap cfg = with(base(), "source", QStringLiteral("dji"));
+        r.core.applyConfig(cfg);
+        r.reset(cfg);
+        double yaw = 0;
+        int live = 0;
+        connect(&r.core, &LidarCore::live, this, [&](const QString &, double, const QVector<float> &xyz, const QByteArray &) { live += int(xyz.size() / 3); });
+        // `seconds` at `rate` deg/s, with the gyroscope or without: the points put on the map
+        const auto turn = [&](double seconds, double rate, bool gyro) {
+            const std::size_t before = r.points().size();
+            for (int i = 0; i < int(seconds * 10); ++i) {
+                r.now += 100;
+                yaw += rate * 0.1;
+                mavlink_message_t m;
+                mavlink_msg_attitude_pack(1, 1, &m, 0, 0, 0, float(std::remainder(yaw, 360) * M_PI / 180), 0, 0, 0);
+                r.core.onMavlink(m, r.now);
+                mavlink_msg_global_position_int_pack(1, 1, &m, 0, 450000000, 90000000, 0, 5000, 0, 0, 0, 0);
+                r.core.onMavlink(m, r.now);
+                mavlink_msg_gps_raw_int_pack(1, 1, &m, 0, 3, 0, 0, 0, 53, 76, 0, 0, 22, 0, 0, 0, 0, 0, 0);
+                r.core.onMavlink(m, r.now);
+                if (gyro) {   // rolling too: that does not turn the map
+                    mavlink_msg_scaled_imu2_pack(1, 1, &m, 0, 0, 0, -1000, 800, 0, int16_t(std::lround(rate * M_PI / 180 * 1000)), 0, 0, 0, 0);
+                    r.core.onMavlink(m, r.now);
+                }
+                uint16_t cm[72];
+                std::fill(std::begin(cm), std::end(cm), uint16_t(6001));
+                cm[0] = uint16_t(1000 + r.now % 1000);   // another voxel each time, mostly
+                mavlink_msg_obstacle_distance_pack(1, 1, &m, 0, MAV_DISTANCE_SENSOR_UNKNOWN, cm, 5, 20, 6000, 5, 0, MAV_FRAME_BODY_FRD);
+                r.core.onMavlink(m, r.now);
+                r.core.processQueue(r.now);
+            }
+            return int(r.points().size() - before);
+        };
+        for (const bool gyro : {false, true}) {
+            turn(1, 0, gyro);
+            QVERIFY(turn(2, 5, gyro) > 5);
+            turn(0.5, 60, gyro);   // those already waiting
+            live = 0;
+            QCOMPARE(turn(2, 60, gyro), 0);
+            QCOMPARE(live, 0);     // nor round the aircraft
+            QCOMPARE(r.core.evaluateGate(r.now).reason, QStringLiteral("TURNING FASTER THAN 10°/s"));
+            QCOMPARE(turn(0.3, 0, gyro), 0);   // a moment after it
+            QVERIFY(turn(2, 0, gyro) > 5);
+        }
+        r.core.applyConfig({{QStringLiteral("djiMaxTurn"), 0}});   // always draw
+        turn(0.5, 60, true);
+        QVERIFY(turn(2, 60, true) > 5);
+    }
+
     // The cloud the 3D view draws: axes, the epoch guard, the live ring and the height ramp
     void pointCloudData()
     {

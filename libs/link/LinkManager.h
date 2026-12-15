@@ -11,11 +11,18 @@
 // was heard; broadcast messages (1 Hz GCS HEARTBEAT, GPS_RTCM_DATA) go out on
 // every active MAVLink link and peer.
 //
+// A vehicle that speaks another protocol is behind a ProtocolSession (MSP: INAV and
+// Betaflight; DJI), which makes MAVLink of it: from there on it is a vehicle like the
+// others. One that can only be listened to (DJI) is never written to, and a command for it
+// is refused with a warning. DJI aircraft have no system id: each gets the first one free
+// from dji::kFirstSystemId, also when several controllers send to the same UDP port.
+//
 // Every public method is safe to call from any thread: the call is posted to
 // the link thread.
 #pragma once
 
 #include "link/LinkTrace.h"
+#include "link/LinkTypes.h"
 #include "link/MavMessage.h"
 #include "link/MspSession.h"
 #include "link/TlogWriter.h"
@@ -44,13 +51,17 @@ public:
     explicit LinkManager(MessageBus *bus, QObject *parent = nullptr);
     ~LinkManager() override;
 
-    /// Connection types, as ConnectionManager.js named them.
+    /// Connection types, as ConnectionManager.js named them (the table is in LinkTypes.cpp).
     static constexpr const char *kMavlinkSerial = "mavlink-serial";
     static constexpr const char *kMavlinkUdp = "mavlink-udp";
     static constexpr const char *kMavlinkTcp = "mavlink-tcp";
     static constexpr const char *kMavlinkLte = "mavlink-lte";
     static constexpr const char *kMspSerial = "msp-serial";
     static constexpr const char *kMspTcp = "msp-tcp";
+    static constexpr const char *kDjiSerial = "dji-serial";
+    static constexpr const char *kDjiTcp = "dji-tcp";
+    static constexpr const char *kDjiUdp = "dji-udp";
+    static bool speaksMavlink(const QString &type) { return linktype::speaksMavlink(type); }
 
     void connectSerial(const QString &port, int baud);
     void connectUdp(const QString &host, int port);
@@ -60,6 +71,8 @@ public:
     /// MSP (INAV, Betaflight): profile "normal" or "slow" (long-range radio)
     void connectMspSerial(const QString &port, int baud, const QString &profile);
     void connectMspTcp(const QString &host, int port, const QString &profile);
+    /// DJI telemetry from the bridge on the controller: type kDjiSerial (address: the port), kDjiTcp, kDjiUdp.
+    void connectDji(const QString &type, const QString &address, int port);
     /// INAV waypoint missions over the MSP link (results in mspMissionDone)
     void mspMissionUpload(const QList<MspWaypoint> &wps, bool save);
     void mspMissionDownload();
@@ -122,13 +135,17 @@ private:
         Transport *transport = nullptr;
         std::unique_ptr<MavlinkParser> parser;
         std::map<QString, std::unique_ptr<MavlinkParser>> peerParsers;
-        std::unique_ptr<MspSession> msp;
+        /// The vehicles of a link that is not MAVLink, by sender ("" for the only one of a serial or TCP link)
+        std::map<QString, std::unique_ptr<ProtocolSession>> protocols;
+        QList<int> givenSystemIds;   // to vehicles without one of their own
         qint64 bytesRx = 0, bytesAtTick = 0;
         double kbps = 0;
         qint64 connectedAt = 0, lastDiag = 0;
         quint64 decodedPackets = 0;
         bool warnedNoData = false, warnedNoFrames = false;
         bool heartbeatReady = true;
+
+        bool mavlink() const { return linktype::speaksMavlink(type); }
     };
 
     struct SysRoute {
@@ -145,6 +162,12 @@ private:
     LinkSession *findSession(int linkId);
     const LinkSession *findSession(int linkId) const;
     MavlinkParser *parserFor(LinkSession &s, const QString &peerKey);
+    ProtocolSession *protocolFor(LinkSession &s, const QString &sender);
+    std::unique_ptr<ProtocolSession> makeProtocol(LinkSession &s, const QString &sender);
+    int freeSystemId() const;
+    MspSession *mspSession() const;
+    void deliverDecoded(int linkId, const QString &sender, const mavlink_message_t &msg);
+    void refuse(const LinkSession &s, const mavlink_message_t &msg);
     void onBytes(int linkId, const QByteArray &b);
     bool registerAndCheckRoute(const mavlink_message_t &msg, int linkId, const QString &peerKey,
                                const QString &endpointTag, const QString &describe, qint64 now);

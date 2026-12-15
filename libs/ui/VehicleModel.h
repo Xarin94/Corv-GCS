@@ -31,6 +31,9 @@ class VehicleModel : public QObject
     Q_PROPERTY(bool connected READ connected NOTIFY updated)
     Q_PROPERTY(QString connectionType READ connectionType NOTIFY updated)
     Q_PROPERTY(QString linkType READ linkType NOTIFY updated)
+    /// A link that only listens (DJI): no command reaches the vehicle
+    Q_PROPERTY(bool receiveOnly READ receiveOnly NOTIFY updated)
+    Q_PROPERTY(QString refusal READ refusal NOTIFY updated)
     Q_PROPERTY(double linkKbps READ linkKbps NOTIFY updated)
     Q_PROPERTY(bool heartbeatAlive READ heartbeatAlive NOTIFY updated)
     Q_PROPERTY(bool demo READ demo NOTIFY updated)
@@ -123,6 +126,8 @@ class VehicleModel : public QObject
     Q_PROPERTY(double homeBearing READ homeBearing NOTIFY updated)
     /// Largest EKF variance (velocity, position, height, compass, terrain); NaN when older than 5 s
     Q_PROPERTY(double ekfVariance READ ekfVariance NOTIFY updated)
+    /// A vehicle that sends no variances (DJI): its filter less the GNSS, m; NaN not known
+    Q_PROPERTY(double ekfDistance READ ekfDistance NOTIFY updated)
 
 public:
     explicit VehicleModel(VehicleHub *hub, QObject *parent = nullptr);
@@ -133,6 +138,12 @@ public:
     bool connected() const { return m_s->connected; }
     QString connectionType() const { return m_s->connectionType; }
     QString linkType() const { return m_s->linkType; }
+    /// The batteries with their cells, for the BATT menu: [{id, voltage, current, consumed, capacity, cycles,
+    /// temperature, remaining, seconds, cells: [V], cellCount}]; NaN or -1 for what is not known
+    Q_INVOKABLE QVariantList batteryPacks() const;
+    bool receiveOnly() const;
+    /// What to answer to a command for a vehicle that takes none (Ecosystem)
+    QString refusal() const;
     double linkKbps() const { return m_s->linkKbps; }
     bool heartbeatAlive() const;
     bool demo() const { return m_s->isDemo(); }
@@ -210,6 +221,7 @@ public:
     double xtrackError() const { return m_s->xtrackError; }
     double homeBearing() const;
     double ekfVariance() const;
+    double ekfDistance() const;
 
     std::shared_ptr<const VehicleState> state() const { return m_s; }
 

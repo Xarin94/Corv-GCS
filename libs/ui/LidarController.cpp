@@ -9,6 +9,7 @@
 #include "scene/PointCloudData.h"
 #include "sensors/LidarCore.h"
 #include "terrain/Hgt.h"
+#include "vehicle/Ecosystem.h"
 #include "vehicle/VehicleHub.h"
 
 #include <QJsonDocument>
@@ -16,6 +17,7 @@
 #include <QLocale>
 #include <QRandomGenerator>
 #include <cmath>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -27,7 +29,10 @@ const QString kStorageKey = u"lidar-config"_s;
 // Every setting with its default (the values of the Electron page)
 const QVariantMap &defaults()
 {
-    static const QVariantMap d{{u"lidarIp"_s, u"192.168.1.12"_s},
+    static const QVariantMap d{{u"source"_s, u"livox"_s},
+                               {u"djiFrontOnly"_s, false},
+                               {u"djiMaxTurn"_s, 10.0},
+                               {u"lidarIp"_s, u"192.168.1.12"_s},
                                {u"hostIp"_s, u"auto"_s},
                                {u"dataType"_s, 1},
                                {u"mountRoll"_s, 0.0},
@@ -123,15 +128,31 @@ LidarController::LidarController(MessageBus *bus, VehicleHub *hub, QObject *pare
     // The pose messages of the selected vehicle link (not of a replay), on the client's thread
     if (m_bus)
         for (uint32_t id : {MAVLINK_MSG_ID_GPS_RAW_INT, MAVLINK_MSG_ID_GPS2_RAW, MAVLINK_MSG_ID_ATTITUDE, MAVLINK_MSG_ID_GLOBAL_POSITION_INT,
-                            MAVLINK_MSG_ID_EKF_STATUS_REPORT})
+                            MAVLINK_MSG_ID_EKF_STATUS_REPORT, MAVLINK_MSG_ID_OBSTACLE_DISTANCE, MAVLINK_MSG_ID_DISTANCE_SENSOR,
+                            MAVLINK_MSG_ID_SCALED_IMU2})
             m_bus->subscribe(id, m_core, [core = m_core, hub = m_hub](const MavMessage &m) {
                 if (m.replay) return;
                 if (hub) {
                     const int sel = hub->selectedSystemId();
                     if (sel > 0 && int(m.msg.sysid) != sel) return;
+                    // The obstacles of an autopilot are not the map this source draws
+                    const bool obstacles = m.id() == MAVLINK_MSG_ID_OBSTACLE_DISTANCE || m.id() == MAVLINK_MSG_ID_DISTANCE_SENSOR;
+                    if (obstacles && !ecosystemOf(*hub->snapshot()).heightFromTakeoff) return;
                 }
                 core->onMavlink(m.msg, m.arrivalMs);
             });
+
+    if (m_hub)
+        connect(m_hub, &VehicleHub::selectedVehicleChanged, this, [this](int sysId) {
+            // The same one back after a lost link goes on with its map
+            if (sysId == std::exchange(m_vehicle, sysId)) return;
+            if (isDji() && m_enabled && !m_demoRunning) clearCloud();
+            m_sentBase.reset();
+            call([](LidarCore *core) {
+                core->vehicleChanged();
+                return QVariantMap{};
+            });
+        }, Qt::QueuedConnection);
 
     // A vehicle link ends the demo flight, and with it the synthetic scan
     if (m_hub)
@@ -146,7 +167,10 @@ LidarController::LidarController(MessageBus *bus, VehicleHub *hub, QObject *pare
         });
 
     m_rangeTimer.setInterval(250);
-    connect(&m_rangeTimer, &QTimer::timeout, this, [] { PointCloudData::instance().updateRange(monoMs()); });
+    connect(&m_rangeTimer, &QTimer::timeout, this, [this] {
+        pushAltitudeBase();
+        PointCloudData::instance().updateRange(monoMs());
+    });
     m_demoTimer.setInterval(16);
     m_demoTimer.setTimerType(Qt::PreciseTimer);
     connect(&m_demoTimer, &QTimer::timeout, this, &LidarController::demoTick);
@@ -214,6 +238,19 @@ void LidarController::setField(const QString &key, const QVariant &value)
     saveConfig();
     applyDisplayConfig();
     emit cfgChanged();
+    if (key == "source"_L1) {
+        // Another sensor, another map: their points do not stand on the same altitude
+        call([](LidarCore *core) {
+            core->disconnectLidar();
+            core->clear();
+            return QVariantMap{};
+        });
+        if (!m_demoRunning) {
+            clearCloud();
+            if (m_enabled) connectCore();
+        }
+        return;
+    }
     if (!kLocal.contains(key)) {
         const QVariantMap c = coreConfig();
         call([c](LidarCore *core) {
@@ -268,24 +305,7 @@ void LidarController::setEnabled(bool on)
         applyDisplayConfig();
         m_enabled = true;   // the checkbox stays on while the client starts
         emit enabledChanged();
-        const QVariantMap c = coreConfig();
-        const QString ip = m_cfg.value(u"lidarIp"_s).toString();
-        call([c](LidarCore *core) { return core->connectLidar(c); },
-             [this, ip](const QVariantMap &res) {
-                 if (!res.value(u"success"_s).toBool()) {
-                     const QString err = res.value(u"error"_s).toString();
-                     m_enabled = false;
-                     emit enabledChanged();
-                     emit hudMessage(u"LIDAR: %1"_s.arg(err.isEmpty() ? u"connection failed"_s : err), u"error"_s);
-                     renderStatus({{u"connected"_s, false}, {u"link"_s, u"OFF"_s}, {u"error"_s, err}});
-                     return;
-                 }
-                 m_lastGateOk = -1;
-                 PointCloudData::instance().visible = true;
-                 m_rangeTimer.start();
-                 setStrip(u"search"_s, u"SEARCHING"_s);
-                 emit hudMessage(u"LIDAR: connecting to %1"_s.arg(ip), u"info"_s);
-             });
+        connectCore();
     } else {
         m_enabled = false;
         emit enabledChanged();
@@ -296,6 +316,61 @@ void LidarController::setEnabled(bool on)
         m_rangeTimer.stop();
         setActive(false);
     }
+}
+
+void LidarController::clearCloud()
+{
+    PointCloudData::instance().clear();
+    PointCloudData::instance().clearLive();
+    updateCount();
+}
+
+void LidarController::followPlatform(const QString &platform)
+{
+    const QString source = platform == "dji"_L1 ? u"dji"_s : u"livox"_s;
+    if (m_cfg.value(u"source"_s).toString() != source) setField(u"source"_s, source);
+}
+
+bool LidarController::isDji() const { return m_cfg.value(u"source"_s).toString() == "dji"_L1; }
+
+void LidarController::connectCore()
+{
+    const QVariantMap c = coreConfig();
+    const QString from = isDji() ? u"waiting for the obstacle map of the DJI link (in flight)"_s
+                                 : u"connecting to %1"_s.arg(m_cfg.value(u"lidarIp"_s).toString());
+    m_sentBase.reset();
+    pushAltitudeBase();
+    call([c](LidarCore *core) { return core->connectLidar(c); },
+         [this, from](const QVariantMap &res) {
+             if (!res.value(u"success"_s).toBool()) {
+                 const QString err = res.value(u"error"_s).toString();
+                 m_enabled = false;
+                 emit enabledChanged();
+                 emit hudMessage(u"LIDAR: %1"_s.arg(err.isEmpty() ? u"connection failed"_s : err), u"error"_s);
+                 renderStatus({{u"connected"_s, false}, {u"link"_s, u"OFF"_s}, {u"error"_s, err}});
+                 return;
+             }
+             m_lastGateOk = -1;
+             PointCloudData::instance().visible = true;
+             m_rangeTimer.start();
+             setStrip(u"search"_s, u"SEARCHING"_s);
+             emit hudMessage(u"LIDAR: "_s + from, u"info"_s);
+         });
+}
+
+// Where the aircraft's height zero stands above the sea in the 3D view (StateMapper::heightOnElevation):
+// it moves when the elevation data of the take-off point arrives, and the cloud with it
+void LidarController::pushAltitudeBase()
+{
+    if (!isDji() || !m_hub) return;
+    const auto s = m_hub->snapshot();
+    if (!ecosystemOf(*s).heightFromTakeoff) return;
+    if (!s->homeAlt || (m_sentBase && std::abs(*m_sentBase - *s->homeAlt) < 0.05)) return;
+    m_sentBase = *s->homeAlt;
+    call([base = *m_sentBase](LidarCore *core) {
+        core->setAltitudeBase(base);
+        return QVariantMap{};
+    });
 }
 
 void LidarController::clearMap()
@@ -348,11 +423,16 @@ void LidarController::renderStatus(const QVariantMap &st)
         const QString model = st.value(u"model"_s).toString(), sn = st.value(u"sn"_s).toString();
         lines << u"%1 %2 %3"_s.arg(span(streaming ? u"ok"_s : u"warn"_s, st.value(u"link"_s).toString()), esc(model),
                                                sn.isEmpty() ? QString() : u"S/N "_s + esc(sn)).trimmed();
+        const bool dji = st.value(u"source"_s).toString() == "dji"_L1;
         const QString host = st.value(u"hostIp"_s).toString();
-        lines << u"LiDAR %1 → host %2"_s.arg(esc(st.value(u"lidarIp"_s).toString()), esc(host.isEmpty() ? u"?"_s : host));
+        if (!dji) lines << u"LiDAR %1 → host %2"_s.arg(esc(st.value(u"lidarIp"_s).toString()), esc(host.isEmpty() ? u"?"_s : host));
         lines << u"%1 pkt/s · %2 pts/s · %3 kbit/s"_s.arg(n("pps"), n("pointsPs"), n("kbps"));
         const bool gateOk = st.value(u"gateOk"_s).toBool();
-        lines << u"%1 · fix %2 · %3 sats · HDOP %4 · EKF var %5"_s
+        if (dji)
+            lines << u"%1 · fix %2 · %3 sats · HDOP %4"_s.arg(span(gateOk ? u"ok"_s : u"warn"_s, esc(st.value(u"gateReason"_s).toString())))
+                         .arg(st.value(u"navFix"_s).toInt()).arg(st.value(u"navSats"_s).toInt())
+                         .arg(st.value(u"navHdop"_s).toDouble() < 99 ? QString::number(st.value(u"navHdop"_s).toDouble(), 'f', 1) : u"—"_s);
+        else lines << u"%1 · fix %2 · %3 sats · HDOP %4 · EKF var %5"_s
                      .arg(span(gateOk ? u"ok"_s : u"warn"_s, esc(st.value(u"gateReason"_s).toString())))
                      .arg(st.value(u"navFix"_s).toInt())
                      .arg(st.value(u"navSats"_s).toInt())
@@ -406,7 +486,8 @@ void LidarController::updateStrip(const QVariantMap &st)
             label = u"MAP FULL"_s;
         } else {
             state = u"hold"_s;
-            label = u"LIVE ONLY · "_s + reason;
+            // Turning too fast not even the live points are drawn (LidarCore::turningAt)
+            label = (reason.startsWith("TURNING"_L1) ? u"PAUSED · "_s : u"LIVE ONLY · "_s) + reason;
         }
     }
     setStrip(state, label);

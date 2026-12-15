@@ -13,8 +13,8 @@ namespace {
 constexpr qint64 kUdpPeerTtlMs = 60000;
 } // namespace
 
-UdpTransport::UdpTransport(QString host, quint16 port, QObject *parent)
-    : Transport(parent), m_host(std::move(host)), m_port(port ? port : 14550)
+UdpTransport::UdpTransport(QString host, quint16 port, QString protocol, QObject *parent)
+    : Transport(parent), m_host(std::move(host)), m_port(port ? port : 14550), m_protocol(std::move(protocol))
 {
 }
 
@@ -97,9 +97,9 @@ qint64 UdpTransport::writeTo(const QByteArray &bytes, const QString &peer)
     return write(bytes);
 }
 
-TcpTransport::TcpTransport(QString host, quint16 port, QString label, QObject *parent)
+TcpTransport::TcpTransport(QString host, quint16 port, QString protocol, QObject *parent)
     : Transport(parent), m_host(host.isEmpty() ? u"127.0.0.1"_s : std::move(host)),
-      m_port(port ? port : 5760), m_label(std::move(label))
+      m_port(port ? port : 5760), m_protocol(std::move(protocol))
 {
 }
 

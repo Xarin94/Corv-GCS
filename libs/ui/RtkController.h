@@ -64,6 +64,7 @@ class RtkController : public QObject
     Q_PROPERTY(QString droneFixColor READ droneFixColor NOTIFY droneChanged)
     Q_PROPERTY(QString droneSat READ droneSat NOTIFY droneChanged)
     Q_PROPERTY(QString droneHdop READ droneHdop NOTIFY droneChanged)
+    Q_PROPERTY(QString droneVdop READ droneVdop NOTIFY droneChanged)
     Q_PROPERTY(QString droneBaseline READ droneBaseline NOTIFY droneChanged)
     Q_PROPERTY(QString droneAccuracy READ droneAccuracy NOTIFY droneChanged)
     Q_PROPERTY(QString droneIar READ droneIar NOTIFY droneChanged)
@@ -106,6 +107,7 @@ public:
     QString droneFixColor() const { return m_droneFixColor; }
     QString droneSat() const { return m_droneSat; }
     QString droneHdop() const { return m_droneHdop; }
+    QString droneVdop() const { return m_droneVdop; }
     QString droneBaseline() const { return m_droneBaseline; }
     QString droneAccuracy() const { return m_droneAccuracy; }
     QString droneIar() const { return m_droneIar; }
@@ -189,7 +191,7 @@ private:
     // Vehicle RTK state
     QTimer m_droneTimer;
     QString m_droneFix = QStringLiteral("---"), m_droneFixColor, m_droneSat = QStringLiteral("---"),
-            m_droneHdop = QStringLiteral("---"), m_droneBaseline = QStringLiteral("---"),
+            m_droneHdop = QStringLiteral("---"), m_droneVdop = QStringLiteral("---"), m_droneBaseline = QStringLiteral("---"),
             m_droneAccuracy = QStringLiteral("---"), m_droneIar = QStringLiteral("---");
 };
 

@@ -159,6 +159,13 @@ MspSession::~MspSession()
     for (auto &f : orphans) f(u"MSP link closed during the transfer"_s);
 }
 
+QString MspSession::trouble(const QString &link, qint64 bytes, quint64 decoded) const
+{
+    return decoded ? QString() : u"%1: %2 bytes but no valid MSP frame (wrong baud rate or protocol?)"_s.arg(link).arg(bytes);
+}
+
+QString MspSession::diagnostics() const { return u"MSP %1 %2"_s.arg(m_fcVariant.isEmpty() ? u"board not identified"_s : m_fcVariant, m_fcVersion).trimmed(); }
+
 void MspSession::push(const QByteArray &bytes)
 {
     m_rx.append(bytes);

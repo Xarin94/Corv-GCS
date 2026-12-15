@@ -20,6 +20,7 @@ struct GpsReading {
     int fix = 0;                 // GPS_FIX_TYPE
     int sats = 0;                // 0 when not reported
     double hdop = 99.9;          // eph / 100; 99.9 when not reported
+    double vdop = 99.9;          // epv / 100
     double hAcc = 0, vAcc = 0;   // m; 0 = not reported
     double velAcc = 0;           // m/s; 0 = not reported
     std::int32_t lat = 0, lon = 0, altMm = 0;

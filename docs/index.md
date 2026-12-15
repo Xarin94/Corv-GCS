@@ -110,6 +110,7 @@ The mini-map swaps with the 3D view, and the EKF STATUS bar opens beside it:
 | [Simulator](simulator.md) | ArduPilot SITL with one click, the survey boat and the ROV on Lake Garda, connecting to your own simulator |
 | [LiDAR point cloud](LIDAR.md) | Livox Mid-360 mapping: network, mounting, telemetry lag, saving `.ply` |
 | [ROS surface](ROS.md) | LiDAR, echo sounder and sonar from ROS (rosbridge): how to set it up step by step, every setting, the strip, troubleshooting, worked examples (aerial LiDAR, SLAM map, echo sounder, survey sonar, ROV in a cave) |
+| [DJI](dji.md) | Live telemetry of a DJI aircraft through the bridge app on its controller: connecting over Bluetooth, USB or Wi-Fi, what each value is worth, the aircraft known, the DUML fields and their sources |
 | [Keyboard shortcuts](shortcuts.md) | All keys and mouse actions, on the flight screen and in the planner |
 
 ## Where to start
@@ -117,6 +118,7 @@ The mini-map swaps with the 3D view, and the EKF STATUS bar opens beside it:
 | I want to… | Read |
 |------------|------|
 | connect a drone for the first time | [Getting started → connect a vehicle](getting-started.md#connect-a-vehicle), then [Flight screen → command bar](flight-screen.md#command-bar) |
+| see a DJI aircraft in the GCS | [DJI](dji.md) |
 | try the GCS without a vehicle | [Simulator](simulator.md) |
 | plan and fly a survey | [Mission planning](mission-planning.md), [camera surveys](mission-planning.md#camera-surveys) |
 | map the sea bed or terrain from a ROS sensor | [ROS surface → quick start](ROS.md#quick-start) |

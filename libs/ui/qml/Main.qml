@@ -76,6 +76,24 @@ Window {
         }
     }
 
+    // The BATT menu, over the chip that opens it
+    BatteryPanel {
+        id: batteryPanel
+        objectName: "batteryPanel"
+        z: 21
+        readonly property real atChip: Math.max(8, Math.min(parent.width - width - 8, commandBar.battX - 12))
+        readonly property real beside: flightView.floatRight + 14
+        // Over its chip, unless it would hide the rotor and gimbal schematics and there is room past them
+        x: header.currentTab === 0 && beside > atChip && beside + width < parent.width - 310 ? beside : atChip
+        y: commandBar.y - height - 8
+        onCloseRequested: open = false
+        onThresholdsRequested: {
+            open = false
+            header.currentTab = 0
+            flightView.sidebarOpen = true
+        }
+    }
+
     // Solid full-width bottom bar: flight state, system health, commands, safety
     CommandBar {
         id: commandBar
@@ -93,10 +111,8 @@ Window {
             setupPage.current = "RTK / GPS INJECT"
             header.currentTab = 2
         }
-        onBattRequested: {
-            flightView.sidebarOpen = !(header.currentTab === 0 && flightView.sidebarOpen)
-            header.currentTab = 0
-        }
+        battOpen: batteryPanel.open
+        onBattRequested: batteryPanel.open = !batteryPanel.open
         onEkfRequested: {
             Ekf.enabled = !(header.currentTab === 0 && Ekf.enabled)
             header.currentTab = 0

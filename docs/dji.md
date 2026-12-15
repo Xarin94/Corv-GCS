@@ -1,0 +1,305 @@
+---
+title: DJI
+nav_order: 12
+description: DJI aircraft in CORV GCS through the bridge app on their controller - connecting, what each value is worth, the aircraft known and the DUML fields
+---
+
+# DJI
+
+DJI is one of the flight stacks of CORV GCS, beside ArduPilot, INAV and Betaflight. It shows the live
+telemetry of the aircraft: position and attitude on the HUD and in the 3D
+view, speed, battery, home point, flight mode, wind and the aircraft's own warnings. It is recorded
+as a `.tlog` like any other flight, replays in LOG REPLAY, and can be mirrored to another program
+from **SETUP → TELEMETRY FORWARD**.
+
+**The link only listens.** The GCS has no code that makes a DJI frame and never writes to this link:
+no arming, modes, missions or parameters. The aircraft is flown from its own controller, and the
+command bar is greyed out.
+
+{: .warning }
+> Checked against the recording of one real flight of an Air 3S with an RC Pro 2 (December 2026), not
+> yet used live over many. The layouts not confirmed there come from public sources that tested other
+> DJI models ([below](#fields)). Compare with DJI Fly before relying on any number.
+
+## What you need
+
+- A DJI aircraft, checked on an Air 3S with an **RC Pro 2**, and DJI Fly running: no aircraft data without it.
+- The bridge app (*DJI MAVLink Bridge*, repository Dji-mavlink) on the controller, with **passive
+  capture** switched on.
+
+## Connect
+
+In **SYS CONFIG → FLIGHT STACK**, *DJI · telemetry only* pre-selects the link, greys out the
+pages that need an autopilot and sets the LIDAR page on the aircraft's obstacle map. Then **SETUP → COMMS → CONNECTION**:
+
+| CONNECTION TYPE | On the controller | On the PC |
+|-----------------|-------------------|-----------|
+| **DJI Bluetooth / serial** | Pair the PC, switch on the Bluetooth serial port in the app | **Windows**: add an *outgoing* COM port towards "DUML Serial" in the Bluetooth settings, then SCAN. **Linux**: run the bridge script below and write its port in **OR PORT PATH** |
+| **DJI USB (ADB)** | USB debugging on, cable connected | `adb forward tcp:14650 tcp:14650`, then CONNECT |
+| **DJI Wi-Fi (UDP)** | Write the PC's address in the app, `192.168.x.x:14651` | CONNECT; the firewall has to let UDP 14651 in |
+
+```bash
+# Linux, Bluetooth: makes the serial port /tmp/ttyDUML0
+python3 pc-bridge/usb_mavlink_serial_bridge.py --bluetooth AA:BB:CC:DD:EE:FF --create-linux-pty /tmp/ttyDUML0
+```
+
+The Bluetooth link is a classic serial port (SPP), not Bluetooth Low Energy. It transmits on 2.4 GHz:
+set the DJI video link to 5.8 GHz where that is allowed.
+
+## Beside other vehicles
+
+A DJI link can stay open together with ArduPilot and INAV ones, and is picked in the **SYS ID** selector
+like the others. DJI aircraft have no MAVLink system id: the GCS gives each the first one free **from 101**.
+Several controllers can send to the same UDP port: each address is an aircraft of its own.
+
+## Aircraft
+
+The GCS tells the model from the telemetry and writes it beside AUTOPILOT on the SETUP page. The protocol is the same over
+the generation, the aircraft differ in gimbal and cameras: what the telemetry does not say is in one table,
+`libs/link/dji/DjiAircraft.cpp`, a row each. For now only the **Air 3S** has its figures: the ends of the
+gimbal's travel and the focal length of its long camera. The other models in it (Mavic 3, Air 3, Mini 4 Pro, Mavic 4
+Pro…) are known by name only: their gimbal has no ends drawn, and nothing of them was tried.
+
+## What to know when reading it
+
+- **Altitude** is the height above take-off, which DJI measures well, added to the elevation data at the
+  take-off point: the altitude DJI gives that point can be tens of metres off, and is used only where
+  there is no elevation data. **SYS CONFIG → ALTITUDE OFFSET** corrects what is left.
+- The **gimbal** shows beside the rotor load: red at the ends of its travel, for an Air 3S −90° and +60° of
+  tilt and 27° of pan each way (DJI's data sheet; the pan only follows the aircraft, the pilot does not
+  command it).
+- **FRAME PREVIEW** (GCS OPTIONS) draws the edge of the picture on the ground. The camera in
+  use and its zoom come from the aircraft: the line under the switch says which (*WIDE · 1.8×*, *TELE · 3.0×*,
+  counted as DJI Fly does) and the picture on the ground follows, 4:3 in photo mode and 16:9 in video. Where they do not come, the zoom is typed
+  in there, 1 to 9.
+- **ROTOR LOAD** shows the four motors, from the flight log the aircraft sends along with its telemetry:
+  the arc is the share of full voltage each motor gets (about 30–37% in hover on an Air 3S), the number
+  its RPM. While the log does not come, a gauge of the electric power takes their place.
+- **LIDAR** can draw the aircraft's obstacle map: [below](#obstacle-map).
+- The **LiDAR** cell is the distance of the ground below, up to about 10 m.
+- **Airspeed** repeats the ground speed: the aircraft has no airspeed sensor.
+- **Satellites**, HDOP, VDOP and the accuracies come with the flight log: until it comes, or on a drone that
+  does not send it, satellites and HDOP show `--`.
+- **ARMED** means the motors are turning.
+- The **mode** is the flight controller's own: *GPS* is DJI Fly's N, *SPORT* its S.
+
+| Message | Meaning |
+|---------|---------|
+| No data from DJI … in 5 s | Port open, nothing arriving: passive capture or the Bluetooth serial port is off in the app |
+| DJI controller connected, no aircraft data | Frames arrive, but not the flight controller's: start DJI Fly, switch the aircraft on |
+| DJI telemetry in a layout this version does not know | The aircraft's frames do not match the tables below: nothing is shown rather than wrong values |
+
+In the last case the debug log has, every 10 s, the commands heard with their count and length
+(`03:43 x98 85B, …`), and the bridge app keeps a capture (`capture_*.ndjson`). Those are what it takes
+to add the layout. A capture holds your position and serial numbers: do not publish it.
+
+## EKF, sensors and vibration
+
+The aircraft's flight log also has what its navigation filter and its sensors read. They are on the left
+edge of the flight view, **EKF STATUS** and **SENSORS**.
+
+**DJI sends no variances and no innovations**, so there is no OK / HIGH / BAD here. The EKF STATUS charts are:
+
+| Chart | What it shows | On the flight it was checked on |
+|-------|---------------|------------------|
+| **EKF − SENSORS** | The filter less its sensors, worked out by the GCS: speed and horizontal position against the GNSS, height against the barometer. The filter counts from a zero of its own, so the horizontal distance is the one built up since the link came up | Speed under 0.15 m/s nearly always, position within 1 to 2 m, height 1 to 2 m |
+| **GPS ACCURACY** | The receiver's accuracies; FIX, SATS, HDOP and VDOP above | 0.5 m and 0.3 m in the air, HDOP 0.5, VDOP 0.8 |
+| **GYROSCOPE BIAS** | What the filter takes off the gyroscopes; VIBE above | Under 0.1 °/s |
+
+*GROUND SENSOR* in the header: the filter is using the distance of the ground below. It goes off above some
+15 m and comes back under 11: no fault.
+
+- The **vibration** is computed from the accelerometer as ArduPilot does, but the aircraft smooths it and sends
+  15 samples a second: some hundredths of m/s² in hover, up to 1 in a brisk manoeuvre. Compare one flight with
+  another; 30 and 60 m/s² are for ArduPilot.
+- The **pressure** is not sent: it is worked back from the barometric altitude.
+- The **compass** is raw and its scale approximate, told from the strength of the Earth's field.
+- **INTERFERENCE** is the receiver's own indicator, 0 to 255, and **SIGNAL** the mean of the satellites in use.
+
+## Obstacle map
+
+In flight an Air 3S sends, ten times a second, the distance of the nearest obstacle in 72 directions
+around it. **SETUP → TOOLS → LIDAR → SOURCE → DJI aircraft** turns it into a point cloud, with the same
+map, colours, **CLEAR MAP** and **SAVE MAP .PLY** as a Livox.
+
+- It is the map DJI makes from its cameras and its LiDAR, at the height of the aircraft: not the points of
+  the LiDAR. One turn gives one slice; change height to add others. The ground below the aircraft is added
+  as it flies over it.
+- **DIRECTIONS → Field of the LiDAR only** keeps the 60° ahead that the LiDAR looks at, and drops the rest and
+  the ground. The aircraft does not say which sensor saw what: ahead too its cameras take part, though in the
+  dark, when it reports its cameras as unavailable, what is left there is mostly the LiDAR's.
+- **DRAW ONLY WHILE TURNING SLOWER THAN**, 10 °/s: the map and the heading reach the GCS up to some tenths of a
+  second apart, and in a turn at 60 °/s a tenth is 6°. Above that, and for 0.4 s after, nothing is drawn and the
+  strip says so. Turn slowly, or in steps, to map all around. 0 draws always.
+- Directions are 5° apart: about 0.9 m at 10 m. The farthest obstacle seen so far was at 23 m.
+- Over a lit scene it is better: in the dark the aircraft itself says its sensing is reduced.
+- The mount, the lever arm and MIN RANGE are of the Livox and are not applied. The EKF is not
+  asked for, as DJI does not say its state, and HDOP only while the aircraft sends it.
+
+{: .warning }
+> A picture of what was seen, not a warning system: an empty direction means that nothing was detected
+> there, not that nothing is there.
+
+## Try it without the drone
+
+`tools/dji-sim.py` in the source stands in for the bridge, with a simulated Air 3S or a capture:
+
+```bash
+tools/dji-sim.py --pty /tmp/ttyDUML0                        # then DJI Bluetooth / serial
+tools/dji-sim.py --tcp 14650 --replay capture_2026….ndjson  # then DJI USB
+```
+
+## Looking for a value
+
+DJI Fly shows things whose place in the stream is not known. `tools/dji-find.py`
+looks for them in a capture of the bridge app:
+
+```bash
+tools/dji-find.py capture.ndjson              # the commands heard, their length and rate
+tools/dji-find.py capture.ndjson --find zoom  # the fields that follow the zoom
+```
+
+For the second, on the ground and with the propellers off, set the zoom to 1, 2, 3 and 5 and at each step
+press the marker of the app with the text `zoom 1`, `zoom 2`…, about five seconds each. It lists the fields
+that are always the same multiple of the number, or of its inverse as a focal length or an angle would be.
+
+## In the code
+
+DJI is a family of vehicles like the others, in four tables and one class:
+
+| What | Where |
+|------|-------|
+| The protocol, made into MAVLink: `DumlParser`, `DjiSession` behind the `ProtocolSession` interface it shares with `MspSession` (INAV, Betaflight) | `libs/link/dji/` |
+| The kinds of link: name, medium, port proposed | `libs/link/LinkTypes.cpp` |
+| The aircraft | `libs/link/dji/DjiAircraft.cpp` |
+| What the vehicle does and tells: takes no commands, smooths its accelerometer, its height counts from the take-off point | `libs/vehicle/Ecosystem.cpp` |
+| The flight stack of SYS CONFIG: which pages and mission features, and why not | `libs/mission/Platforms.cpp` |
+
+The interface asks these tables and not who made the vehicle. In a recording a DJI aircraft is told by the mode
+number (`0x444A0000` added) and its model by AUTOPILOT_VERSION (vendor `0x2CA3`, product = aircraft type).
+
+## Fields
+
+DJI does not publish this protocol (DUML). The layouts below are facts gathered from public research;
+the code was written from them, without taking any of theirs. Values are little endian; offsets are
+bytes of the payload.
+
+How far each is confirmed:
+
+- **A** — seen on an Air 3S with an RC Pro 2.
+- **B** — checked by others on a drone of the same generation, or on many flight logs.
+- **C** — documented, not confirmed on recent drones.
+
+### `03:43` flight state, about 10 Hz
+
+| Offset | Type | Field | MAVLink | |
+|-------:|------|-------|---------|---|
+| 0, 8 | f64 | Longitude, latitude, radians; zeros without a fix | GLOBAL_POSITION_INT, GPS_RAW_INT | B |
+| 16 | i16 | Height above take-off, 0.1 m | GLOBAL_POSITION_INT | B |
+| 18, 20, 22 | i16 | Speed north, east, down, 0.1 m/s | GLOBAL_POSITION_INT, VFR_HUD | B |
+| 24, 26, 28 | i16 | Pitch, roll, yaw, 0.1° | ATTITUDE | B |
+| 30 | u8 | Bits 0–6 flight mode, bit 7 controller signal lost | HEARTBEAT | B |
+| 32 | u32 | State: `0x04` in the air, `0x08` motors on, `0x200` battery: return, `0x400` battery: land, `0x8000` GNSS in use, `0x10000` compass error, `0x08000000` motor blocked, `0x10000000` not enough thrust | HEARTBEAT, SYS_STATUS, STATUSTEXT | B |
+| 36 | u8 | Satellites (frames up to 55 bytes), or a signal level 0–5 (85 bytes) | GPS_RAW_INT | B |
+| 37 | u8 | Why it takes off, returns or lands by itself | STATUSTEXT | B |
+| 38 | u8 | Why the motors do not start | SYS_STATUS (pre-arm), STATUSTEXT | B |
+| 48 | u8 | Aircraft type, 105 = Air 3S | AUTOPILOT_VERSION, STATUSTEXT | B |
+| 63, 64 | u8 | Wind, 0.1 m/s, and the eighth it comes from, 1 = north | WIND | B |
+| 69 | u8 | Satellites (73-byte frames) | GPS_RAW_INT | B |
+
+Byte 40, the battery charge on drones up to 2019, is a counter on recent ones and is not read.
+The other bits of the state word are left out: the sources disagree on their order.
+
+### `03:44` home point, about 2 Hz
+
+| Offset | Type | Field | MAVLink | |
+|-------:|------|-------|---------|---|
+| 0, 8 | f64 | Longitude, latitude, radians | HOME_POSITION | B |
+| 16 | f32 | Altitude above sea level, 0.1 m | HOME_POSITION | B |
+| 20 | u16 | Bit 0: home point recorded | | A |
+| 22 | u16 | Return height, m | STATUSTEXT | B |
+
+### `0D:02` battery, about 1 Hz
+
+A reply, unlike a push, has a status byte first: every offset moves by one.
+
+| Offset | Type | Field | MAVLink | |
+|-------:|------|-------|---------|---|
+| 1 | i32 | Voltage, mV | SYS_STATUS, BATTERY_STATUS | B |
+| 5 | i32 | Current, mA | SYS_STATUS, BATTERY_STATUS | B |
+| 9, 13 | u32 | Capacity when full, capacity left, mAh | BATTERY_STATUS | B |
+| 17 | i16 | Temperature, 0.1 °C | BATTERY_STATUS | B |
+| 19 | u8 | Cells | BATTERY_STATUS | B |
+| 20 | u8 | Charge, % | SYS_STATUS, BATTERY_STATUS | B |
+
+### Others
+
+| Command | Content | MAVLink | |
+|---------|---------|---------|---|
+| `0D:03` | Index, number of cells, then a u16 in mV per cell | BATTERY_STATUS | B |
+| `03:51` | Flight time left (0, u16 s), voltage (24, u16 mV), charge (26, %): the last two only while `0D:02` is missing | BATTERY_STATUS | C |
+| `0D:01` | Design capacity (1, u32 mAh), charge cycles (5, u16); a status byte first in a reply | SMART_BATTERY_INFO | B |
+| `04:05` | Gimbal pitch, roll from the horizon, yaw from the north (0, 2, 4, i16 0.1°). In the 49-byte frame that yaw is the gimbal's own and stands 2 to 9° off the aircraft's, differently at every flight: the pan is taken from its joint (8, i16 0.1°, A) and added to the aircraft's heading; byte 10 the axes at their end: `0x01` pitch, `0x02` roll, `0x04` yaw | GIMBAL_DEVICE_ATTITUDE_STATUS | C |
+| `02:87` | 35 mm equivalent of the camera in use, tenths of mm: widest, longest, now (23, 25, 27, u16): 240–696 the wide camera, 720–2160 the tele, which is of 70 mm. Checked against the size of sensor in `02:8A` | CAMERA_FOV_STATUS, CAMERA_SETTINGS | A |
+| `02:8A` | Width and height of the sensor in use (0, 4, u32 µm): the shape of the picture, 4:3 in photo mode and 16:9 in video. Without it 16:9 | CAMERA_FOV_STATUS | A |
+| `02:81` | Optical and digital zoom (87, 89, u16, hundredths), only in frames of 91 bytes: the one layout published, from older cameras | CAMERA_FOV_STATUS | C |
+
+### `24:08` obstacle map, 10 Hz, in flight
+
+| Offset | Type | Field | MAVLink | |
+|-------:|------|-------|---------|---|
+| 4 | u16 | Distance of the ground below, mm; 60000 = out of range | DISTANCE_SENSOR | A |
+| 6 | u16 | Number of directions, 360 | | A |
+| 8 | u16 × 360 | Distance per degree, mm, clockwise from the nose; 60000 = nothing seen. Equal over 5° round each multiple of 5 | OBSTACLE_DISTANCE | A |
+
+Checked on the recording: over a full turn the obstacles keep their place on the ground, a flat wall stays
+flat and at the same bearing from four headings, and moving back 0.6 m lengthens the distance ahead and
+shortens the one behind.
+
+### `03:D7`, `03:8F` flight log
+
+Three bytes, then records one after the other: `0x55`, length (u16), CRC-8 of those three bytes, type (u16),
+clock (u32), data XORed with the low byte of the clock, CRC-16 of the whole record. The CRCs are those of
+DUML. Type `0x276A` has the four motors, about 15 times a second, 43 bytes each, in the order front right,
+front left, rear left, rear right:
+
+| Offset | Type | Field | MAVLink | |
+|-------:|------|-------|---------|---|
+| 7 | i16 | Speed, RPM | ESC_TELEMETRY_1_TO_4 | A |
+| 9 | u16 | Voltage, 0.01 V | ESC_TELEMETRY_1_TO_4 | A |
+| 11 | u16 | Temperature, 0.1 °C | ESC_TELEMETRY_1_TO_4 | A |
+| 15 | i16 | Output, 32767 = full voltage | SERVO_OUTPUT_RAW, 1000–2000 | C |
+
+The other types read. The names are those that public tools give to the records of older drones; the fields were
+checked on the recording, against each other and against the telemetry.
+
+| Type | Content | MAVLink | |
+|------|---------|---------|---|
+| `0x0800`, `0x0801` | The two inertial units, 5 and 15 Hz: barometric altitude (16, f32 m), acceleration (20, 3 × f32 g), turn rate (32, 3 × f32 rad/s), compass (100, 3 × i16, reversed, about 33 per µT), temperature of the unit and of the barometer (106 and 110, i16, 0.01 °C) | SCALED_IMU, SCALED_IMU2, SCALED_PRESSURE, VIBRATION | A |
+| `0x0811` | Flags of the filter (52, u16): `0x00C0` the distance of the ground is in use | NAMED_VALUE_FLOAT `EKF_GROUND` | A |
+| `0x0830` | GNSS receiver, 5 Hz: longitude, latitude (8, 12, i32 1e-7°), speed (20, 3 × f32 cm/s), HDOP and PDOP (32, 36, f32, hundredths), fix (40, f32), accuracies (44, 48, f32 mm; 52, f32 cm/s), satellites (64, u16). VDOP from the other two | GPS_RAW_INT | A |
+| `0x083C` | Interference indicator (16, u8) | NAMED_VALUE_FLOAT `GNSS_JAM` | C |
+| `0x0840` | A byte per satellite: signal in dB-Hz, bit 7 in use | NAMED_VALUE_FLOAT `GNSS_CN0`, the mean | A |
+| `0x08A3` | The filter, 1 Hz: position and speed north, east, down (0 and 12, 3 × f32), gyroscope bias (40, 3 × f32 rad/s), accelerometer bias (52, 3 × f32 g, C) | DEBUG_VECT `EKF_DIFF`, `EKF_GBIAS`, `EKF_ABIAS` | A |
+| `0xCE30` | Processor load (0, u32, 0.01 %), every 5 s | SYS_STATUS | C |
+
+`00:10` is a text with the temperatures; the highest of `e3`, the main processor, goes in MCU_STATUS.
+
+The order of the motors was told from which of them speed up when the aircraft rolls, pitches and yaws.
+
+The mode number goes in the heartbeat's `custom_mode` with `0x444A0000` added, so a recorded flight
+keeps DJI's mode names.
+
+### Sources
+
+- [o-gs/dji-firmware-tools](https://github.com/o-gs/dji-firmware-tools): the frame format and the
+  Wireshark dissectors, from the Phantom 3 to the Mavic.
+- [lvauvillier/dji-log-parser](https://github.com/lvauvillier/dji-log-parser): the same records in the
+  flight logs, up to the drones of 2025, with the Air 3S among the known types.
+- [YStreamer, pull request 9](https://github.com/YLabs-FPV/YStreamer/pull/9): flight state, home point
+  and battery checked live on an Avata 2 (73 bytes) and a Neo 2 (85 bytes).
+- [danusha2345/dji-mavic4-battery-tester](https://github.com/danusha2345/dji-mavic4-battery-tester):
+  the battery messages, read from a Mavic 4 battery.
+- [danusha2345/SkylabFCCfree](https://github.com/danusha2345/SkylabFCCfree), change log only: that
+  port 40009 of the RC Pro 2 carries the telemetry of an Air 3S, `03:44` included.
+- [sworrl/GlassFalcon](https://github.com/sworrl/GlassFalcon): the flight state on a Mavic 2.

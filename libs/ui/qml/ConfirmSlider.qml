@@ -23,7 +23,7 @@ Rectangle {
     property int current: 0
     property var labels: []
     readonly property string seqLabel: seq >= 0 && seq < labels.length ? labels[seq] : ""
-    readonly property bool canCommand: Vehicle.connected && !Replay.loaded
+    readonly property bool canCommand: Vehicle.connected && !Replay.loaded && !Vehicle.receiveOnly
 
     visible: action.length > 0
     width: 440
