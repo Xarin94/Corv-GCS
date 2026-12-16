@@ -140,6 +140,8 @@ recording.
 On the flight screen the **LIDAR** strip shows a state LED, the state (**ACCUMULATING**, **LIVE ONLY ·
 reason**, **DEMO · SYNTHETIC SCAN**), the number of points, **CLEAR MAP** and **SAVE**.
 
+The obstacle map of a DJI aircraft can also be drawn as a [3D mesh averaged from the points](dji.md#as-a-3d-mesh).
+
 ## 2. What the GCS does with a packet
 
 Every UDP packet carries 96 points in the LiDAR frame (mm) and is processed on

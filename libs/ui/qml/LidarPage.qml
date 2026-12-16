@@ -14,6 +14,7 @@ Flickable {
 
     readonly property var c: Lidar.cfg
     readonly property bool dji: c.source === "dji"
+    readonly property bool meshed: dji && c.drawAs !== "points"
 
     // A .cfg-row of the Electron page: the label over its controls
     component Field: Column {
@@ -244,6 +245,41 @@ Flickable {
                     text: "Drop points the LiDAR tags as noise"
                     checked: !!page.c.dropNoise
                     onToggled: (on) => Lidar.setField("dropNoise", on)
+                }
+            }
+            Field {
+                visible: page.dji
+                label: "DRAW AS"
+                CfgSelect {
+                    width: 300
+                    tip: "The mesh is the weighted average of the returns, as the sonar surfaces of the ROS page: each voxel keeps the mean distance from the surface of those near it"
+                    options: [{ value: "points", label: "Points" }, { value: "mesh", label: "3D mesh, averaged from the points" },
+                              { value: "both", label: "Points and 3D mesh" }]
+                    value: page.c.drawAs
+                    onPicked: (v) => Lidar.setField("drawAs", v)
+                }
+            }
+            Field {
+                visible: page.meshed
+                label: "MESH CELL (m) / MIN SAMPLES"
+                Num { key: "meshCell"; width: 70; tip: "Size of the voxels the points are averaged in. Another one makes the mesh again from the points kept" }
+                Num { key: "meshSamples"; width: 70; tip: "Averaged samples a voxel needs to be drawn: more leaves out what was seen only in passing" }
+            }
+            Field {
+                visible: page.meshed
+                label: "MESH FROM THE FIELD AHEAD (°)"
+                Num { key: "djiMeshField"; width: 70; tip: "Only these directions, half on each side of the nose, make the mesh: the LiDAR of the aircraft sees 60°, the rest comes from the cameras" }
+                CfgNote { width: 224; anchors.verticalCenter: parent.verticalCenter; text: qsTr("0.5 to 25 m, and never while turning faster than 10°/s") }
+            }
+            Field {
+                visible: page.meshed
+                label: "MESH COLOR"
+                CfgSelect {
+                    width: 300
+                    options: [{ value: "height", label: "Height" }, { value: "distance", label: "Distance from the vehicle" },
+                              { value: "rough", label: "Roughness" }, { value: "gray", label: "Grey lines" }]
+                    value: page.c.meshColor
+                    onPicked: (v) => Lidar.setField("meshColor", v)
                 }
             }
             Field {

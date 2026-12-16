@@ -59,6 +59,7 @@ PointCloudRenderer::~PointCloudRenderer() = default;
 void PointCloudRenderer::sync(const PointCloudData &d, const QMatrix4x4 &mapModel, const QMatrix4x4 &liveModel, float dpr)
 {
     m_visible = d.visible;
+    m_mapShown = d.mapShown;
     m_mapModel = mapModel;
     m_liveModel = liveModel;
     m_size = float(std::max(1.0, d.pointSize) * dpr);
@@ -211,7 +212,7 @@ void PointCloudRenderer::draw(QRhiCommandBuffer *cb, const QSize &out)
     cb->setGraphicsPipeline(m_overTerrain ? m_mapOver.get() : m_mapDepth.get());
     cb->setShaderResources(m_map.srb.get());
     for (const GpuBlock &b : m_blocks) {
-        if (!b.buf || b.uploaded <= 0) continue;
+        if (!m_mapShown || !b.buf || b.uploaded <= 0) continue;
         const QRhiCommandBuffer::VertexInput in[] = {{m_corners.get(), 0}, {b.buf.get(), 0}};
         cb->setVertexInput(0, 2, in);
         cb->draw(4, quint32(b.uploaded));

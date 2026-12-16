@@ -433,7 +433,7 @@ says what levels to worry about.
 
 Two thin strips at the bottom centre (lifted cleanly above the replay bar when a log is loaded), shown only while their feature is on:
 
-- **LIDAR** — state LED, state (ACCUMULATING, LIVE ONLY · reason, PAUSED while a DJI aircraft turns fast, DEMO…), point count, **CLEAR MAP**,
+- **LIDAR** — state LED, state (ACCUMULATING, LIVE ONLY · reason, PAUSED while a DJI aircraft turns fast, DEMO…), point count, and the triangles of the mesh on a DJI link, **CLEAR MAP**,
   **SAVE** (`.ply`). See [LiDAR point cloud](LIDAR.md).
 - **ROS** — state LED, state, cells / coverage, **GRAY / DIST / ROUGH** colour, **VIEW ON / OFF**,
   **CLEAR**. See [ROS surface](ROS.md#3-on-the-flight-screen-the-ros-strip).

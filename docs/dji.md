@@ -139,6 +139,30 @@ map, colours, **CLEAR MAP** and **SAVE MAP .PLY** as a Livox.
 - The mount, the lever arm and MIN RANGE are of the Livox and are not applied. The EKF is not
   asked for, as DJI does not say its state, and HDOP only while the aircraft sends it.
 
+### As a 3D mesh
+
+**DRAW AS**, in the same page, or the last button of the LIDAR strip on the flight screen: *Points*, *3D mesh*,
+or both. The mesh is the weighted average of the returns, as the sonar surfaces of the [ROS page](ROS.md): every
+tenth of a second each cell takes the mean of its returns, the more there are the more it counts, and each
+voxel keeps a running mean of its distance from the surface. What is seen once in passing does not show.
+
+![The same flight along a wall: the points of the obstacle map, and the mesh made from them](images/dji-mesh.jpg)
+
+- Only what the aircraft's LiDAR can have measured makes it: a field of 50° ahead, 25° on each side of the nose
+  (the LiDAR sees 60°), from 0.5 to 25 m. The sides, the back and the ground come from other sensors. The
+  points still show everything DIRECTIONS lets through. **MESH FROM THE FIELD AHEAD** changes the
+  angle, from then on.
+- Nothing measured while it yaws faster than 10 °/s, nor for 0.4 s after, whatever limit is set for the points.
+- So fly **sideways, nose to the object**, and go over it again higher or lower: one pass makes a strip about a
+  metre high, and passes less than that apart join. Where nothing was measured the mesh stays open.
+- **MESH CELL**, 0.3 m, is the size of the voxels, and **MIN SAMPLES**, 1, how much a voxel must have been seen to
+  be drawn. Changing them, or switching to the mesh in flight, makes it again from the returns kept since
+  CLEAR MAP.
+- **MESH COLOR**: height, on the scale of the points, distance from the vehicle, roughness, or grey lines.
+- It keeps the 2 048 chunks of 16³ voxels nearest the aircraft. SAVE MAP .PLY saves the points, not the mesh.
+
+On a recorded flight in front of a wall 3.5 m away the points were spread 10 cm (rms) about it, the mesh 3 cm.
+
 {: .warning }
 > A picture of what was seen, not a warning system: an empty direction means that nothing was detected
 > there, not that nothing is there.

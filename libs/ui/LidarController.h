@@ -9,7 +9,9 @@
 // enabled. Points and origin events go straight to PointCloudData.
 //
 // SOURCE picks the sensor: the Livox on the network, or the obstacle map of a DJI
-// aircraft, which comes with its telemetry (LidarCore, "dji").
+// aircraft, which comes with its telemetry (LidarCore, "dji"). That one can be drawn (DRAW AS) as
+// points, as a 3D mesh averaged from them (CloudMesher, on the client's thread; shown from
+// RosSurfaceData::lidar()) or both.
 //
 // Settings persist under 'lidar-config'; the ENABLE state does not - a LiDAR
 // link is started deliberately, per flight.
@@ -56,6 +58,7 @@ class LidarController : public QObject
     Q_PROPERTY(QString stripState READ stripState NOTIFY stripChanged)   // search | hold | accum | full | error
     Q_PROPERTY(QString stripLabel READ stripLabel NOTIFY stripChanged)
     Q_PROPERTY(QString stripCount READ stripCount NOTIFY stripChanged)
+    Q_PROPERTY(QString drawLabel READ drawLabel NOTIFY cfgChanged)   // the strip's button: POINTS | 3D MESH | POINTS + MESH
     Q_PROPERTY(QVariantList hostOptions READ hostOptions NOTIFY hostOptionsChanged)
 
 public:
@@ -75,6 +78,9 @@ public:
     QString stripCount() const { return m_stripCount; }
     QVariantList hostOptions() const { return m_hostOptions; }
 
+    QString drawLabel() const;
+    /// The next of points, mesh, both.
+    Q_INVOKABLE void cycleDraw();
     /// The POINT CLOUD checkbox.
     Q_INVOKABLE void setEnabled(bool on);
     /// One setting changed: saved, and pushed to the client live (mount, filters,
@@ -114,6 +120,9 @@ private:
     void connectCore();
     void pushAltitudeBase();
     void clearCloud();
+    bool drawsMesh() const;
+    void updateMeshScales();
+    void setVisible(bool on);
 
     MessageBus *m_bus;
     VehicleHub *m_hub;

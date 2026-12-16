@@ -3,6 +3,7 @@
 add_library(corv_sensors STATIC
     LivoxProtocol.h LivoxProtocol.cpp
     LidarCore.h LidarCore.cpp
+    CloudMesher.h CloudMesher.cpp
     RosPoints.h RosPoints.cpp
     RosClient.h RosClient.cpp
 )

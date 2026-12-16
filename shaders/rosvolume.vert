@@ -9,6 +9,7 @@ layout(location = 0) out vec3 vBary;
 layout(location = 1) out float vDist;
 layout(location = 2) out float vRough;
 layout(location = 3) out vec3 vWorld;
+layout(location = 4) out float vHeight;
 
 layout(std140, binding = 0) uniform Buf {
     mat4 viewProj;
@@ -18,6 +19,7 @@ layout(std140, binding = 0) uniform Buf {
     vec4 params;    // x mode, y near, z far
     vec4 spread;    // x mean, y full
     vec4 cam;       // xyz camera world
+    vec4 height;    // x low, y high (metres from the anchor), z 1: the depth-reset pass
 };
 
 void main()
@@ -27,5 +29,7 @@ void main()
     vec4 world = model * vec4(position, 1.0);
     vWorld = world.xyz;
     vDist = distance(world.xyz, vehicle.xyz);
+    vHeight = clamp((position.z - height.x) / max(height.y - height.x, 0.5), 0.0, 1.0);
     gl_Position = viewProj * world;
+    if (height.z > 0.5) gl_Position.z = gl_Position.w * 0.999999;   // the far plane: clears the depth under the mesh
 }

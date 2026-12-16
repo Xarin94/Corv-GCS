@@ -33,6 +33,17 @@ RosSurfaceData &RosSurfaceData::instance()
     return d;
 }
 
+RosSurfaceData &RosSurfaceData::lidar()
+{
+    static RosSurfaceData d;
+    return d;
+}
+
+void RosSurfaceData::moveVolume(int epoch, double alt)
+{
+    if (volAnchor && volAnchor->epoch == epoch) volAnchor->alt = alt;
+}
+
 void RosSurfaceData::clear()
 {
     blocks.clear();
@@ -297,7 +308,7 @@ void RosSurfaceData::applyVolume(bool reset, const std::optional<RosAnchor> &a, 
         if (m.pos.empty()) continue;
         auto ch = std::make_shared<VolChunk>();
         ch->pos = m.pos;
-        ch->rough = normalSpread(m.pos);
+        ch->rough = m.rough.size() == m.pos.size() / 3 ? m.rough : normalSpread(m.pos);
         static int revision = 0;
         ch->revision = ++revision;
         // Bounding sphere: the centre of the bounds and the farthest vertex

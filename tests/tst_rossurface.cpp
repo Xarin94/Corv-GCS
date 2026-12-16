@@ -464,6 +464,50 @@ private slots:
         QVERIFY2(sorted[sorted.size() / 2] < 0.05f, qPrintable(QString::number(sorted[sorted.size() / 2])));
     }
 
+    // Weighted returns: a voxel between two of them is their mean, one seen twice as well counts twice,
+    // and the edge between two things is left open
+    void volumeWeights()
+    {
+        const double o[3] = {0, 0, 0};
+        const auto plane = [](const SurfaceVolume::Changes &ch) {
+            double sum = 0;
+            std::size_t n = 0;
+            for (const VolumeMesh &m : ch.meshes)
+                for (std::size_t k = 0; k + 2 < m.pos.size(); k += 3) {
+                    sum += m.pos[k];
+                    ++n;
+                }
+            return n ? sum / double(n) : 0.0;
+        };
+        SurfaceVolume v;
+        v.configure(0.3, 20, 1024);
+        const double nearer[3] = {5, 0, 0}, farther[3] = {5.3, 0, 0};
+        for (int i = 0; i < 4; ++i) {
+            v.fuse(o, nearer, 0.75, 0.9);
+            v.fuse(o, farther, 0.25, 0.9);
+        }
+        const double at = plane(v.takeChanges());
+        QVERIFY2(std::abs(at - 5.075) < 0.04, qPrintable(QString::number(at)));
+        // Seen too little to be drawn
+        v.reset();
+        v.setMeshing(1, 1);
+        v.fuse(o, nearer, 0.3, 0.9);
+        QCOMPARE(plane(v.takeChanges()), 0.0);
+        // The longest waiting are meshed first, none is lost
+        v.reset();
+        for (int i = 0; i < 12; ++i) {
+            const double p[3] = {5, i * 5.0, 0};
+            for (int k = 0; k < 4; ++k) v.fuse(o, p, 1, 0.9);
+        }
+        std::set<std::int64_t> keys;
+        while (v.waiting()) {
+            const auto ch = v.takeChanges(3);
+            QVERIFY(int(ch.meshes.size()) <= 3);
+            for (const VolumeMesh &m : ch.meshes) QVERIFY(keys.insert(m.key).second);
+        }
+        QVERIFY(int(keys.size()) >= v.size());
+    }
+
     // The blocks of the 3D view: a tile goes into its block and into the apron of the block west of it
     void surfaceBlocks()
     {

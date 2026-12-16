@@ -10,6 +10,8 @@
 #include <QTest>
 #include <QtEndian>
 #include <cmath>
+#include <map>
+#include <tuple>
 
 using namespace corv;
 
@@ -453,6 +455,136 @@ private slots:
         d.updateRange(1e9);
         QCOMPARE(d.heightRange[0], 1.f);
         QCOMPARE(d.heightRange[1], 97.f);
+    }
+
+    // Drawn as a mesh: a wall seen by a noisy scanner becomes one smooth surface where it stands, and
+    // another cell size, or the mesh switched on later, makes it again from the map
+    void meshOfAWall()
+    {
+        Rig r;
+        std::optional<RosAnchor> anchor;
+        bool reset = false;
+        std::map<std::int64_t, VolumeMesh> chunks;
+        connect(&r.core, &LidarCore::meshChanged, this, [&](const RosVolumeMsg &m) {
+            if (m.reset) chunks.clear();
+            reset = reset || m.reset;
+            anchor = m.anchor;
+            for (const std::int64_t key : m.removed) chunks.erase(key);
+            for (const VolumeMesh &c : m.meshes) chunks[c.key] = c;
+        });
+        // How far its vertices are from the wall, 10 m north of the sensor; their number
+        const auto measure = [&] {
+            double sq = 0, worst = 0;
+            std::size_t n = 0;
+            for (const auto &[key, c] : chunks)
+                for (std::size_t k = 0; k + 2 < c.pos.size(); k += 3) {
+                    if (std::abs(c.pos[k]) > 3 || std::abs(c.pos[k + 2]) > 2) continue;
+                    const double d = std::abs(c.pos[k + 1] - 10.0);
+                    sq += d * d;
+                    worst = std::max(worst, d);
+                    ++n;
+                }
+            return std::tuple(n, n ? std::sqrt(sq / double(n)) : 1e9, worst);
+        };
+        const auto scan = [&](int packets) {
+            quint32 seed = 1;
+            const auto rnd = [&] { seed = seed * 1664525 + 1013904223; return (seed >> 8) / double(1 << 24) - 0.5; };
+            for (int p = 0; p < packets; ++p) {
+                r.now += 20;
+                r.feedPose(P{});
+                std::vector<std::array<int, 3>> pts;
+                for (int k = 0; k < 96; ++k) pts.push_back({int(10000 + rnd() * 300), int(rnd() * 8000), int(rnd() * 6000)});   // +-15 cm
+                r.core.onPointPacket(makePacket(pts), r.now);
+                r.core.processQueue(r.now);
+            }
+            for (int k = 0; k < 40; ++k) {
+                r.now += 20;
+                r.feedPose(P{});
+                r.core.processQueue(r.now);
+            }
+        };
+        const QVariantMap cfg = with(with(base(), "mesh", true), "meshCell", 0.3);
+        r.reset(cfg);
+        scan(150);
+        QVERIFY(reset && anchor && anchor->epoch == r.originEpoch);
+        auto [n, rms, worst] = measure();
+        QVERIFY2(n > 1000 && rms < 0.06 && worst < 0.25, qPrintable(QStringLiteral("%1 %2 %3").arg(n).arg(rms).arg(worst)));
+        for (const auto &[key, c] : chunks) QCOMPARE(c.rough.size(), c.pos.size() / 3);
+
+        // Bigger voxels: from the map, with no new point
+        r.core.applyConfig({{QStringLiteral("meshCell"), 0.5}});
+        scan(0);
+        std::tie(n, rms, worst) = measure();
+        QVERIFY2(n > 300 && rms < 0.12, qPrintable(QStringLiteral("%1 %2").arg(n).arg(rms)));
+        // Off, the mesh goes; on again, it is back
+        r.core.applyConfig({{QStringLiteral("mesh"), false}});
+        scan(0);
+        QVERIFY(chunks.empty());
+        r.core.applyConfig({{QStringLiteral("mesh"), true}});
+        scan(0);
+        QVERIFY(std::get<0>(measure()) > 300);
+        // CLEAR MAP clears it too
+        r.core.resetMap();
+        scan(0);
+        QVERIFY(chunks.empty() && !anchor);
+    }
+
+    // The mesh of a DJI aircraft: from the returns its LiDAR can have made, 50 degrees ahead and 0.5 to
+    // 25 m, whatever the points show, and never while the map and the heading are out of step
+    void djiMeshFromTheFront()
+    {
+        Rig r;
+        r.core.disconnectLidar();
+        const QVariantMap cfg = with(with(with(base(), "source", QStringLiteral("dji")), "mesh", true), "djiMaxTurn", 0);
+        r.core.applyConfig(cfg);
+        r.reset(cfg);
+        double yaw = 0, east = 0;
+        // `seconds` at `rate` deg/s, sliding east at `speed` m/s before a wall 5 m to the north
+        const auto fly = [&](double seconds, double rate, double speed, int every = 1) {
+            const int before = r.core.djiMeshReturns();
+            for (int i = 0; i < int(seconds * 10); ++i) {
+                r.now += 100;
+                yaw += rate * 0.1;
+                east += speed * 0.1;
+                mavlink_message_t m;
+                mavlink_msg_attitude_pack(1, 1, &m, 0, 0, 0, float(std::remainder(yaw, 360) * M_PI / 180), 0, 0, 0);
+                r.core.onMavlink(m, r.now);
+                mavlink_msg_global_position_int_pack(1, 1, &m, 0, 450000000, 90000000 + qint32(std::lround(east / 78847 * 1e7)), 0, 5000 + i * 20, 0, 0, 0, 0);
+                r.core.onMavlink(m, r.now);
+                mavlink_msg_gps_raw_int_pack(1, 1, &m, 0, 3, 0, 0, 0, 53, 76, 0, 0, 22, 0, 0, 0, 0, 0, 0);
+                r.core.onMavlink(m, r.now);
+                uint16_t cm[72];
+                for (int k = 0; k < 72; ++k) {
+                    const double a = std::cos(k * 5 * M_PI / 180);
+                    cm[k] = a > 0.05 ? uint16_t(std::lround(500 / a)) : 300;   // the wall; what is beside and behind
+                }
+                if (every > 1) cm[0] = 2600;   // out of the LiDAR's range
+                mavlink_msg_obstacle_distance_pack(1, 1, &m, 0, MAV_DISTANCE_SENSOR_UNKNOWN, cm, 5, 20, 6000, 5, 0, MAV_FRAME_BODY_FRD);
+                r.core.onMavlink(m, r.now);
+                const float q[4] = {};
+                mavlink_msg_distance_sensor_pack(1, 1, &m, 0, 10, 6000, 500, MAV_DISTANCE_SENSOR_UNKNOWN, 0, MAV_SENSOR_ROTATION_PITCH_270, 0, 0, 0, q, 0);
+                r.core.onMavlink(m, r.now);
+                r.core.processQueue(r.now);
+            }
+            return r.core.djiMeshReturns() - before;
+        };
+        fly(1, 0, 1);
+        // 0, 5 ... 25 degrees on each side: 11 of the 72 directions, and not the ground below
+        QCOMPARE(fly(4, 0, 1), 40 * 11);
+        QVERIFY(r.core.mapCount() > 0);
+        QVERIFY(r.core.mesher().volume().size() > 0);
+        QCOMPARE(fly(1, 0, 1, 2), 10 * 10 + 2);   // without the one at 26 m (two maps of before were waiting)
+        // Turning at 30 deg/s the points go on (no limit set for them), the mesh does not
+        fly(0.5, 30, 0);
+        const int points = r.core.mapCount();
+        QCOMPARE(fly(2, 30, 0), 0);
+        QVERIFY(r.core.mapCount() > points);
+        QCOMPARE(fly(0.3, 0, 0), 0);
+        QVERIFY(fly(2, 0, 0) > 0);
+        // A wider field, if asked for
+        r.core.applyConfig({{QStringLiteral("djiMeshField"), 90}});
+        fly(1, 0, 0);
+        QCOMPARE(fly(1, 0, 0), 10 * 19);
     }
 };
 

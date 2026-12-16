@@ -67,6 +67,7 @@ public:
     int maxPoints = 3000000;
     // Display
     bool visible = false;
+    bool mapShown = true;           // off: the map is drawn as a mesh alone (the live scan stays)
     bool intensityColors = false;   // false: height
     double pointSize = 2;
     bool overTerrain = false;

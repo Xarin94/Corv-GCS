@@ -53,11 +53,24 @@
 // take-off point can be tens of metres off, so the cloud is kept in heights above
 // it and placed with setAltitudeBase(), as the aircraft is.
 //
+// Drawn as a 3D mesh (MESH), every return that passes the filters also goes, before the
+// voxel grid, into a volume that averages them (CloudMesher), and the chunks of the mesh that
+// changed leave four times a second. Each point of the map keeps where it was measured from:
+// switching to the mesh in flight, or to another cell size, makes it again from the map, a
+// slice at a time, and nothing has to be flown twice. Of the DJI map only what the aircraft's
+// LiDAR looks at makes the mesh: a field ahead a little narrower than its 60 degrees, at the
+// ranges it measures, 0.5 to 25 m (the sides come from the cameras, the ground from another
+// sensor), and nothing measured while it yaws over 10 deg/s, whatever
+// the limit set for the points: map and heading are not in step then. Those returns are few and
+// are kept as they are, not from the voxel grid, where one of another direction may have come first.
+//
 // Commands are called on the client's thread (LidarController queues them);
 // the pose messages come from the MessageBus on the same thread.
 #pragma once
 
 #include "link/MavMessage.h"
+#include "scene/RosSurfaceData.h"
+#include "sensors/CloudMesher.h"
 #include "vehicle/GpsReceivers.h"
 
 #include <QByteArray>
@@ -105,6 +118,10 @@ public:
         bool requireEkf = true;    // EKF_STATUS_REPORT flags + variances (ArduPilot)
         double liveSeconds = 3;    // non-georeferenced points stay on screen this long
         bool recordRaw = false;    // stream every accepted point (pre-voxel) to a .ply
+        bool mesh = false;         // average the returns into a 3D mesh too
+        double meshCell = 0.3;     // m - its voxels
+        double meshSamples = 1;    // a voxel is drawn from this many averaged samples on
+        double djiMeshField = 50;  // "dji": deg ahead, half on each side of the nose, that make the mesh
     };
     struct Gate {
         bool ok = false;
@@ -113,6 +130,7 @@ public:
     struct MapChunk {
         std::vector<float> xyz;           // ENU metres from the origin
         std::vector<std::uint8_t> i;
+        std::vector<std::uint32_t> from;  // where each was measured from (m_sensorAt)
         int n = 0;
     };
     struct Origin {
@@ -151,6 +169,8 @@ public:
     void resetMap();
     const std::vector<MapChunk> &mapChunks() const { return m_mapChunks; }
     int mapCount() const { return m_mapCount; }
+    const CloudMesher &mesher() const { return m_mesher; }
+    int djiMeshReturns() const { return int(m_djiReturns.size()); }
     std::optional<Origin> origin() const { return m_origin; }
     const Config &config() const { return m_cfg; }
 
@@ -162,6 +182,8 @@ signals:
     /// The cloud's origin {lat, lon, alt, mPerLat, mPerLon, epoch}, empty when cleared.
     void originChanged(const QVariantMap &origin);
     void statusChanged(const QVariantMap &status);
+    /// Changed chunks of the mesh.
+    void meshChanged(const corv::RosVolumeMsg &m);
 
 private:
     struct PoseRing {
@@ -197,6 +219,11 @@ private:
     void flushBatch();
     void batchPush(float e, float n, float u, std::uint8_t intensity);
     void mapPush(float e, float n, float u, std::uint8_t intensity);
+    /// Where the points that follow are measured from, ENU metres from the origin.
+    void sensorAt(double e, double n, double u);
+    void configureMesh(bool wasOn);
+    void restartMesh();
+    void meshTick();
     void ensureVoxelTable();
     bool claimVoxel(double e, double n, double u);
     bool isDji() const { return m_cfg.source == QLatin1String("dji"); }
@@ -209,6 +236,10 @@ private:
     void onTurnRate(double degPerSec, qint64 now);
     /// Too fast a turn round that time for the map and the heading to be told together.
     bool turningAt(qint64 t) const;
+    /// Is this return of the DJI map one the mesh is made from?
+    bool forMesh(const Packet &pkt, double x, double y, double z) const;
+    void restoreMesh();
+    int meshSource() const { return isDji() ? int(m_djiReturns.size()) : m_mapCount; }
     void livePacket(const Packet &pkt, int dotNum, int dataType, qint64 now);
     void georeferencePacket(const Packet &pkt, int dotNum, int dataType, double vehE, double vehN, double vehU);
     std::optional<Ply> openPly(const QString &path, bool withTime) const;
@@ -262,6 +293,7 @@ private:
 
     qint64 m_turnAt = 0;        // DJI: when it last turned faster than djiMaxTurn
     double m_turnRate = 0;      // deg/s, then
+    qint64 m_meshTurnAt = 0;    // ... and than what the mesh allows
 
     // Cloud origin - set at the first accepted point, cleared with the map. The
     // epoch stamps every origin/points event so the renderer can drop a batch
@@ -278,6 +310,19 @@ private:
     // grow without copying; this is what SAVE MAP writes out.
     std::vector<MapChunk> m_mapChunks;
     int m_mapCount = 0;
+
+    // The mesh of the cloud, and what is left to put back into it of the map
+    CloudMesher m_mesher;
+    std::vector<std::array<float, 3>> m_sensorAt;
+    double m_sensor[3] = {0, 0, 0};
+    int m_restoreAt = 0, m_restoreEnd = 0;
+    struct DjiReturn {
+        std::array<float, 3> p;
+        std::uint32_t from;
+    };
+    std::vector<DjiReturn> m_djiReturns;
+    bool m_meshReset = true;
+    qint64 m_meshFused = 0, m_meshPosted = 0;
 
     // Batch towards the renderer
     std::vector<float> m_batchXyz;

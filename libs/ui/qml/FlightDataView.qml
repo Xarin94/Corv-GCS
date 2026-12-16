@@ -836,8 +836,12 @@ Item {
             state: Lidar.stripState
             label: Lidar.stripLabel
             count: Lidar.stripCount
-            buttons: [{ text: "CLEAR MAP", tip: "Clear the accumulated map" }, { text: "SAVE", tip: "Save the map as .ply" }]
-            onClicked: (i) => i === 0 ? Lidar.clearMap() : Lidar.saveMap()
+            // The mesh is of the obstacle map of a DJI aircraft only
+            readonly property bool dji: Lidar.cfg.source === "dji" && !Lidar.demo
+            buttons: [{ text: "CLEAR MAP", tip: "Clear the accumulated map" }, { text: "SAVE", tip: "Save the points of the map as .ply" }]
+                     .concat(dji ? [{ text: Lidar.drawLabel, minWidth: 62, on: Lidar.cfg.drawAs !== "points",
+                                      tip: "Draw the map as points, as a 3D mesh averaged from them, or both" }] : [])
+            onClicked: (i) => i === 0 ? Lidar.clearMap() : i === 1 ? Lidar.saveMap() : Lidar.cycleDraw()
         }
         SensorStrip {
             z: 8

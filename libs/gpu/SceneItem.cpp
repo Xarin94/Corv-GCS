@@ -406,6 +406,7 @@ public:
             m_outline = std::make_unique<OutlineRenderer>(rhi());
             m_points = std::make_unique<PointCloudRenderer>(rhi());
             m_ros = std::make_unique<RosSurfaceRenderer>(rhi());
+            m_lidarMesh = std::make_unique<RosSurfaceRenderer>(rhi());
             m_video = std::make_unique<VideoRenderer>(rhi());
             m_api = QString::fromLatin1(rhi()->backendName());
             LOG_I("gpu") << "3D view on" << m_api << rhi()->driverInfo().deviceName;
@@ -537,6 +538,7 @@ public:
             m_points->sync(pc, mapModel, liveModel, m_dpr);
         }
         // ── ROS surface (RosMesh3D.js, RosVolume3D.js): levels of detail for this camera ──
+        // and the mesh of the LiDAR cloud
         if (m_ros) {
             RosSurfaceRenderer::Camera rc;
             const double h = std::max(1.0, it->height() * m_dpr);
@@ -545,7 +547,9 @@ public:
             rc.viewProj = proj * m_view;
             rc.pos = cam;
             rc.focalPx = float(h / (2 * std::tan(m_frame.fovDeg * kDeg / 2)));
-            m_ros->sync(RosSurfaceData::instance(), origin, s->offsetAlt, QVector3D(float(gm.x), float(pose.alt + s->offsetAlt), float(gm.z)), rc);
+            const QVector3D vehicle(float(gm.x), float(pose.alt + s->offsetAlt), float(gm.z));
+            m_ros->sync(RosSurfaceData::instance(), origin, s->offsetAlt, vehicle, rc);
+            m_lidarMesh->sync(RosSurfaceData::lidar(), origin, s->offsetAlt, vehicle, rc);
         }
 
         // ── Satellite imagery at full resolution around the aircraft ──
@@ -900,7 +904,7 @@ public:
             m_terrain->prepare(m_frame, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
         }
         m_overlay->prepare(m_overlayFrame, m_frame.viewProj, out, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
-        m_ros->prepare(m_frame.viewProj, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
+        for (const auto *r : {&m_ros, &m_lidarMesh}) (*r)->prepare(m_frame.viewProj, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
         m_points->prepare(m_frame.viewProj, out, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
 
         if (outlines) {
@@ -914,10 +918,12 @@ public:
             if (!m_relative) m_terrain->draw(cb, out);
         }
         if (!m_relative) m_triSum += m_terrain->triangles();
-        // The solid ROS surface before the vehicle, so the vehicle stays in front of the bed it floats over
+        // The solid surfaces before the vehicle, so the vehicle stays in front of the bed it floats over
         m_ros->drawOpaque(cb, out);
+        m_lidarMesh->drawOpaque(cb, out);
         m_overlay->drawOpaque(cb, out);
         m_ros->drawTranslucent(cb, out);
+        m_lidarMesh->drawTranslucent(cb, out);
         m_points->draw(cb, out);
         m_overlay->drawTranslucent(cb, out);
         if (m_videoMode == 2) m_video->draw(cb, out);   // AR: the camera shows through the black
@@ -1364,7 +1370,7 @@ private:
     std::unique_ptr<OverlayRenderer> m_overlay;
     std::unique_ptr<OutlineRenderer> m_outline;
     std::unique_ptr<PointCloudRenderer> m_points;
-    std::unique_ptr<RosSurfaceRenderer> m_ros;
+    std::unique_ptr<RosSurfaceRenderer> m_ros, m_lidarMesh;
     std::unique_ptr<VideoRenderer> m_video;
     int m_videoMode = 0;
     bool m_relative = false;

@@ -18,11 +18,15 @@
 // coloured by distance from the vehicle or by roughness (the scales are kept
 // here). Written by RosController on the GUI thread; the 3D view reads it in
 // synchronize() while the GUI thread is blocked.
+//
+// A second one, lidar(), holds the mesh of the LiDAR cloud (CloudMesher): a volume only, written
+// by LidarController; it can be coloured by height, on the scale of the cloud's points.
 #pragma once
 
 #include "scene/SurfaceTiles.h"
 #include "scene/SurfaceVolume.h"
 
+#include <QMetaType>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -41,13 +45,23 @@ struct RosAnchor {
     int epoch = 0;
 };
 
+/// Changed chunk meshes of a 3D surface (triangles, metres from the anchor): of the ROS client in a
+/// cave, or of the LiDAR cloud drawn as a mesh.
+struct RosVolumeMsg {
+    bool reset = false;
+    std::optional<RosAnchor> anchor;
+    double cell = 0.3;
+    std::vector<VolumeMesh> meshes;
+    std::vector<std::int64_t> removed;
+};
+
 class RosSurfaceData
 {
 public:
     static constexpr int kBlockTiles = 8;
     static constexpr int kBlock = kBlockTiles * SurfaceTiles::kTile;   // 240 cells
     static constexpr int kTex = kBlock + 1;                             // + the next blocks' first row / column
-    enum Mode { Gray = 0, Distance = 1, Rough = 2 };
+    enum Mode { Gray = 0, Distance = 1, Rough = 2, Height = 3 };   // Height: of a volume only
 
     struct TileRec {
         int tx = 0, ty = 0;
@@ -85,6 +99,8 @@ public:
         float nearM = 0, farM = 20;
         float roughMean = 0, roughFull = 0.05f;      // m RMS about the local plane
         float spreadMean = 0, spreadFull = 0.02f;    // 1 - |mean normal|
+        float heightLow = 0, heightHigh = 1;         // m from the anchor
+        bool solidOverTerrain = false;               // a solid volume through the terrain too (a cave's is not)
     };
     struct Stats {
         int tiles = 0, blocks = 0, triangles = 0;
@@ -92,6 +108,8 @@ public:
     };
 
     static RosSurfaceData &instance();
+    /// The mesh of the LiDAR cloud.
+    static RosSurfaceData &lidar();
 
     /// Changed tiles from the client: reset starts over (also a new anchor epoch or cell size).
     void applyTiles(bool reset, const std::optional<RosAnchor> &anchor, double cell, const std::vector<TileUpdate> &tiles,
@@ -99,6 +117,8 @@ public:
     /// Changed chunk meshes of the 3D surface.
     void applyVolume(bool reset, const std::optional<RosAnchor> &anchor, double cell, const std::vector<VolumeMesh> &meshes,
                      const std::vector<std::int64_t> &removed);
+    /// The same anchor at another altitude (nothing when it is not the one the chunks stand on).
+    void moveVolume(int epoch, double alt);
     void clear();
 
     /// Rasterize the dirty blocks (and, in the roughness mode, their roughness). GUI thread.
@@ -141,3 +161,5 @@ private:
 };
 
 } // namespace corv
+
+Q_DECLARE_METATYPE(corv::RosVolumeMsg)
