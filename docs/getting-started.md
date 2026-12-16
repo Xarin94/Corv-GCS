@@ -149,7 +149,7 @@ port): each remote address is kept apart.
 that shows up on another link with a SYS ID already in use is ignored, and the HUD says which link
 already has it:
 
-![A second vehicle with SYS ID 1 is refused](images/multi-vehicle/11-sys-id-duplicato.jpg)
+![A second vehicle with SYS ID 1 is refused](images/multi-vehicle/miltimavFPV.jpg)
 
 **The primary vehicle** is the one the screens are about: HUD, data cells, side panel, command
 bar. The **SYS ID selector** in the header, next to FPS, shows its colour, its ID and how many
