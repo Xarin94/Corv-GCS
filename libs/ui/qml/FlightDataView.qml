@@ -844,6 +844,7 @@ Item {
             onClicked: (i) => i === 0 ? Lidar.clearMap() : i === 1 ? Lidar.saveMap() : Lidar.cycleDraw()
         }
         SensorStrip {
+            id: rosStrip
             z: 8
             visible: Ros.enabled
             anchors.horizontalCenter: parent.horizontalCenter
@@ -858,6 +859,21 @@ Item {
                       { text: Ros.shown ? "VIEW ON" : "VIEW OFF", off: !Ros.shown, tip: "Show or hide the surface (it keeps accumulating)" },
                       { text: "CLEAR", tip: "Clear the averaged surface" }]
             onClicked: (i) => i === 0 ? Ros.cycleColor() : i === 1 ? Ros.toggleView() : Ros.clearSurface()
+        }
+
+        SensorStrip {
+            objectName: "sarStrip"
+            z: 8
+            visible: Sar.enabled
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 14 + (lidarStrip.visible ? 40 : 0) + (rosStrip.visible ? 40 : 0) + flight.stripLift
+            title: "SAR"
+            state: Sar.stripState
+            label: Sar.stripLabel
+            count: Sar.stripCount
+            buttons: [{ text: "RESET MAP", tip: "Forget the ground checked so far and start the search again" }]
+            onClicked: Sar.resetMap()
         }
 
         // RELOADING MAP indicator pill

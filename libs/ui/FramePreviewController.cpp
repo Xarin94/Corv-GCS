@@ -134,6 +134,40 @@ void FramePreviewController::show(const View &view, const QString &status)
     emit viewChanged();
 }
 
+std::optional<FramePreviewController::Shot> FramePreviewController::shotOf(const VehicleState &s, std::int64_t now, QString *why) const
+{
+    const auto none = [why](const QString &text) {
+        *why = text;
+        return std::nullopt;
+    };
+    if (s.relativeMode) return none(u"Needs a GPS position"_s);
+    if (s.lat == 0 && s.lon == 0) return none(u"No position yet"_s);
+    Shot shot;
+    // Between two positions the vehicle goes on at its own speed, as the 3D view has it
+    const double dt = s.mode == "LIVE"_L1 && s.posTime ? std::clamp((now - s.posTime) / 1000.0, 0.0, 0.5) : 0;
+    shot.pose.lat = s.lat + s.vn * dt / kMetersPerDegLat;
+    shot.pose.lon = s.lon + s.ve * dt / (kMetersPerDegLat * std::cos(s.lat * kDeg));
+    shot.pose.alt = s.rawAlt + s.offsetAlt - s.vd * dt;
+    // In a replay the last attitude stays good while it is paused
+    shot.gimbal = s.hasGimbal(s.mode == "REPLAY"_L1 ? s.gimbal.time : now);
+    // One that has a gimbal is never taken for a fixed camera, however long the gimbal is silent
+    if (!shot.gimbal && s.gimbal.time) return none(u"The gimbal's attitude is not arriving"_s);
+    if (shot.gimbal) {
+        shot.pose.roll = s.gimbal.roll;
+        shot.pose.pitch = s.gimbal.pitch;
+        shot.pose.yaw = s.gimbal.yaw;
+    } else {
+        shot.camera = CameraGeoController::config().camera;
+        shot.pose.roll = s.roll;
+        shot.pose.pitch = s.pitch;
+        shot.pose.yaw = s.yaw;
+    }
+    const View view = viewOf(s);
+    shot.camera.hfovDeg = view.hfov;
+    shot.aspect = std::tan(view.hfov / 2 * kDeg) / std::tan(view.vfov / 2 * kDeg);
+    return shot;
+}
+
 void FramePreviewController::tick()
 {
     const auto s = m_hub ? m_hub->snapshot() : nullptr;
@@ -144,35 +178,11 @@ void FramePreviewController::tick()
     if (!s) return none({}, {});
     const View view = viewOf(*s);
     if (!view.reported) askForFov(*s);
-    if (s->relativeMode) return none(view, u"Needs a GPS position"_s);
-    if (s->lat == 0 && s->lon == 0) return none(view, u"No position yet"_s);
-
-    // Between two positions the vehicle goes on at its own speed, as the 3D view has it
-    const std::int64_t now = wallMs();
-    const double dt = s->mode == "LIVE"_L1 && s->posTime ? std::clamp((now - s->posTime) / 1000.0, 0.0, 0.5) : 0;
-    camgeo::CameraPose pose;
-    pose.lat = s->lat + s->vn * dt / kMetersPerDegLat;
-    pose.lon = s->lon + s->ve * dt / (kMetersPerDegLat * std::cos(s->lat * kDeg));
-    pose.alt = s->rawAlt + s->offsetAlt - s->vd * dt;
-    camgeo::CameraModel cam;
-    // In a replay the last attitude stays good while it is paused
-    const bool gimbal = s->hasGimbal(s->mode == "REPLAY"_L1 ? s->gimbal.time : now);
-    // One that has a gimbal is never taken for a fixed camera, however long the gimbal is silent
-    if (!gimbal && s->gimbal.time) return none(view, u"The gimbal's attitude is not arriving"_s);
-    if (gimbal) {
-        pose.roll = s->gimbal.roll;
-        pose.pitch = s->gimbal.pitch;
-        pose.yaw = s->gimbal.yaw;
-    } else {
-        cam = CameraGeoController::config().camera;
-        pose.roll = s->roll;
-        pose.pitch = s->pitch;
-        pose.yaw = s->yaw;
-    }
-    cam.hfovDeg = view.hfov;
-    const double aspect = std::tan(view.hfov / 2 * kDeg) / std::tan(view.vfov / 2 * kDeg);
+    QString why;
+    const auto shot = shotOf(*s, wallMs(), &why);
+    if (!shot) return none(view, why);
     const camgeo::FrameOutline o = camgeo::frameOutline(
-        cam, pose, aspect, [](double lat, double lon) { return HgtStore::instance().elevation(lat, lon); }, kMaxRangeM);
+        shot->camera, shot->pose, shot->aspect, [](double lat, double lon) { return HgtStore::instance().elevation(lat, lon); }, kMaxRangeM);
     if (o.points.empty()) return none(view, o.miss == camgeo::Miss::NoData ? u"No elevation data here"_s : u"The camera looks over the horizon"_s);
 
     auto f = std::make_shared<CameraFootprint>();
@@ -184,7 +194,7 @@ void FramePreviewController::tick()
         f->centre = {o.centre->lat, o.centre->lon, o.centre->alt, false};
     }
     groundPicture::set(std::move(f));
-    show(view, gimbal ? u"Gimbal"_s : u"Fixed camera (SYS CONFIG → CAMERA GEOLOCATION)"_s);
+    show(view, shot->gimbal ? u"Gimbal"_s : u"Fixed camera (SYS CONFIG → CAMERA GEOLOCATION)"_s);
 }
 
 } // namespace corv

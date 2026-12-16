@@ -1453,5 +1453,16 @@
  "3D MESH": "三维网格",
  "POINTS + MESH": "点 + 网格",
  "Draw the map as points, as a 3D mesh averaged from them, or both": "将地图绘制为点、由点平均得到的三维网格,或两者",
- "Save the points of the map as .ply": "将地图的点保存为 .ply"
+ "Save the points of the map as .ply": "将地图的点保存为 .ply",
+ "SAR SURVEY": "搜救测绘",
+ "SEARCH MAP": "搜索地图",
+ "Mark on the terrain the ground the camera has shown": "在地形上标出相机已拍到的地面",
+ "GROUND RESOLUTION (cm/px)": "地面分辨率 (cm/px)",
+ "PICTURE WIDTH (px)": "画面宽度 (px)",
+ "CHECKED": "已检查",
+ "RESET MAP": "重置地图",
+ "The coarsest the ground may be seen at to count as checked: a person lying down is about 17 pixels long at 10 cm/px, 34 at 5. Changing it repaints what was flown already": "地面算作已检查所允许的最粗分辨率:平躺的人在 10 cm/px 时约 17 像素长,5 cm/px 时约 34 像素。更改后会重绘已飞过的区域",
+ "Of the picture you look at: the video on the controller, 1920 or 3840. While the FPV stream is on, the stream's own width is used": "您所看画面的宽度:遥控器上的视频为 1920 或 3840。FPV 视频开启时使用视频流自身的宽度",
+ "Forget the ground checked so far and start the search again": "清除目前已检查的地面,重新开始搜索",
+ "Green bands on the 3D terrain mark the ground seen at this resolution or finer. It is worked out for every 2 m of ground from the height, the angle the ground is seen at, the lens and the zoom; what a ridge hides is not marked. The camera is the one of FRAME PREVIEW: the gimbal's, or the fixed one above. RESET MAP, on the flight screen, starts again.": "三维地形上的绿色条带标出以此分辨率或更高分辨率看到的地面。每 2 m 地面根据高度、观察角度、镜头和变焦计算;被山脊遮挡的部分不标出。相机与画面预览相同:云台相机或上方的固定相机。飞行界面上的“重置地图”可重新开始。"
 }

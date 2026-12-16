@@ -21,7 +21,7 @@ The page is three columns, one theme each, read top to bottom:
 | [NAVIGATION](#navigation) — absolute (GPS) or relative position | [HUD DATA FIELDS](#hud-data-fields) — the six data cells of the FLIGHT card | [BATTERY GAUGE](#battery-gauge) — cells and voltage per cell for the percentage |
 | [ROTOR LOAD](#rotor-load) — the motor output schematic | [SIYI CAMERA STREAM](#siyi-camera-stream) — the FPV video address | [OFFLINE DATA DOWNLOAD](#offline-data-download) — imagery and elevation ahead of time |
 | [MAVLINK STREAM RATES](#mavlink-stream-rates) — how often the vehicle sends each group | [CAMERA GEOLOCATION](#camera-geolocation) — the fixed camera, for points located on the picture | [FFT FROM LOGS](#fft-from-logs) — resolution of the spectra computed from a `.bin` |
-| | | [APPLICATION](#application) — language, debug log |
+| | [SAR SURVEY](#sar-survey) — the ground already searched, marked on the terrain | [APPLICATION](#application) — language, debug log |
 | | | [UPDATES](#updates) — the check for a new version |
 
 Every row is a label on the left and its control on the right; a note under the rows says what is
@@ -215,6 +215,48 @@ says so with ▱).
 The error radius combines the attitude and terrain errors above; the vehicle's own GPS error is not
 in it. Close to the horizon a small error in the tilt moves the point a long way, and the radius
 grows accordingly.
+
+---
+
+## SAR SURVEY
+
+For a search: the ground the camera has already shown well enough is marked on the 3D terrain with
+**green bands**, so that no strip is left out and none is flown twice.
+
+![The strip searched along a straight flight, on the satellite imagery](images/sar-survey.jpg)
+
+*A recorded flight, shown over Innsbruck.*
+
+| Field | Default | What it is |
+|-------|---------|------------|
+| **SEARCH MAP** | off | Marks the ground as it is seen. Off, the bands are hidden and nothing is added; what was checked is kept. |
+| **GROUND RESOLUTION (cm/px)** | 10 | The coarsest the ground may be seen at to count as checked: centimetres of ground for each pixel of the picture. Changing it repaints what was flown already. |
+| **PICTURE WIDTH (px)** | 1920 | Of the picture you look at: 1920 for Full HD, 3840 for 4K. While the FPV stream is on, the stream's own width is used. |
+| **CAMERA** | | The camera in use, the width counted and the angle of view. |
+| **CHECKED** | | The ground checked since the last reset. |
+
+![The SAR SURVEY panel](images/sar-survey-settings.jpg)
+
+**Choosing the resolution.** A person lying down is about 17 pixels long at 10 cm/px, 34 at 5 cm/px and
+85 at 2 cm/px. Seen from straight above, someone standing is only some 5 pixels across at 10 cm/px. 10 is
+enough to notice that something is there; to tell that it is a person, go lower, 2 to 5.
+
+**How it is worked out.** Five times a second, for every 2 m of ground in the picture: the distance, the
+angle the ground is seen at on its own slope, the lens with its zoom and the width of the picture give the
+centimetres one pixel covers in its worst direction. Ground far ahead or seen at a low angle is coarser
+than the ground below, and counts only if it is fine enough all the same. What a ridge hides is not
+marked. The camera is the one of [FRAME PREVIEW](side-panel.md): the gimbal's, or the fixed one above.
+
+**On the flight screen** the **SAR** strip says what the middle of the picture resolves now: *SEARCHING*;
+*NEAR PART ONLY* when only the lower part of the picture is fine enough; *TOO COARSE*, go lower or zoom in;
+or why nothing is marked. Beside it the ground checked, and **RESET MAP**, which asks first.
+
+![The same strip on the synthetic view](images/sar-survey-synthetic.jpg)
+
+{: .warning }
+> The bands say that the camera showed that ground, not that someone looked, nor that nobody is there: trees,
+> shade, snow and motion blur are not known to it. Positions are as good as the GPS, the gimbal's attitude and
+> the elevation data, some metres in the open: overlap the strips. The map is lost when the program closes.
 
 ---
 

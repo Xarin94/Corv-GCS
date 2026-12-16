@@ -243,22 +243,22 @@ private slots:
         StateMapper mapper;
         VehicleState s;
         mapper.origin().awaitFix();
-        mapper.apply(msgAt(gpi(445832000, 109350630, 70000, 0, 0, 0), 1000), s);
+        mapper.apply(msgAt(gpi(455000000, 92500000, 70000, 0, 0, 0), 1000), s);
         QCOMPARE(s.sceneOriginEpoch, 1);
         mavlink_message_t h;
         const float q[4] = {1, 0, 0, 0};
-        mavlink_msg_home_position_pack(1, 1, &h, 445831949, 109350389, 72210, 0, 0, 0, q, 0, 0, 0, 0);
+        mavlink_msg_home_position_pack(1, 1, &h, 454999949, 92499759, 72210, 0, 0, 0, q, 0, 0, 0, 0);
         mapper.apply(msgAt(h, 1200), s);
-        mavlink_msg_home_position_pack(1, 1, &h, 445830927, 109349410, 66880, 0, 0, 0, q, 0, 0, 0, 0);
+        mavlink_msg_home_position_pack(1, 1, &h, 454998927, 92498780, 66880, 0, 0, 0, q, 0, 0, 0, 0);
         mapper.apply(msgAt(h, 6200), s);
         QCOMPARE(s.sceneOriginEpoch, 1);            // no terrain rebuilt for metres
-        QCOMPARE(s.sceneOrigin.lat, 44.5832);
-        QCOMPARE(*s.homeLat, 44.5830927);           // the home itself is the vehicle's
+        QCOMPARE(s.sceneOrigin.lat, 45.5);
+        QCOMPARE(*s.homeLat, 45.4998927);           // the home itself is the vehicle's
         // A home kilometres away (another field) moves it
-        mavlink_msg_home_position_pack(1, 1, &h, 446000000, 109350000, 50000, 0, 0, 0, q, 0, 0, 0, 0);
+        mavlink_msg_home_position_pack(1, 1, &h, 456000000, 92499370, 50000, 0, 0, 0, q, 0, 0, 0, 0);
         mapper.apply(msgAt(h, 7000), s);
         QCOMPARE(s.sceneOriginEpoch, 2);
-        QCOMPARE(s.sceneOrigin.lat, 44.6);
+        QCOMPARE(s.sceneOrigin.lat, 45.6);
     }
 
     void secondGpsReceiver()
@@ -268,7 +268,7 @@ private slots:
         VehicleState s;
         mavlink_message_t g1, g2;
         mavlink_msg_gps_raw_int_pack(1, 1, &g1, 0, 0, 0, 0, 0, UINT16_MAX, UINT16_MAX, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        mavlink_msg_gps2_raw_pack(1, 1, &g2, 0, 3, 445832000, 109350630, 70000, 137, 200, 10, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0);
+        mavlink_msg_gps2_raw_pack(1, 1, &g2, 0, 3, 455000000, 92500000, 70000, 137, 200, 10, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0);
         mapper.apply(msgAt(g1, 10000), s);
         QCOMPARE(s.gpsFix, 0);
         QCOMPARE(s.gpsReceiver, 1);
@@ -280,13 +280,13 @@ private slots:
         QCOMPARE(s.gpsReceiver, 2);
         QCOMPARE(s.gpsDataTime, std::int64_t(10010));
         // Position from it when there is no GLOBAL_POSITION_INT
-        QCOMPARE(s.lat, 44.5832);
+        QCOMPARE(s.lat, 45.5);
         // The second falls silent: after 5 s the first is shown again
         mapper.apply(msgAt(g1, 15100), s);
         QCOMPARE(s.gpsFix, 0);
         QCOMPARE(s.gpsReceiver, 1);
         // Both with a fix: the one with more satellites
-        mavlink_msg_gps_raw_int_pack(1, 1, &g1, 0, 3, 445832000, 109350630, 70000, 90, 200, 10, 0, 12, 0, 0, 0, 0, 0, 0);
+        mavlink_msg_gps_raw_int_pack(1, 1, &g1, 0, 3, 455000000, 92500000, 70000, 90, 200, 10, 0, 12, 0, 0, 0, 0, 0, 0);
         mapper.apply(msgAt(g1, 16000), s);
         mapper.apply(msgAt(g2, 16010), s);
         QCOMPARE(s.gpsReceiver, 2);

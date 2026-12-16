@@ -36,10 +36,11 @@ layout(std140, binding = 0) uniform Buf {
     vec4 params;      // x unused, y brightness, z schematic radius, w schematic (1) / height tint (0)
     vec4 extra;       // x triangle grid strength, yz triangle grid centre, w light theme
     vec4 zone;        // UAS zones window: world x, z of its north-west corner; 1 / width, 1 / height
-    vec4 zone2;       // x zones on
+    vec4 zone2;       // x zones on, y SAR survey on
     vec4 detailMap[4];   // satellite detail (fragment stage)
     vec4 detailWin[4];
     vec4 detailOn;
+    vec4 sar;         // as zone, of the SAR survey
 };
 layout(binding = 1) uniform sampler2DArray heights;
 

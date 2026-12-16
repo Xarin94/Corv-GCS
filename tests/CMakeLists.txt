@@ -53,6 +53,7 @@ corv_test(tst_lidar corv_sensors)
 corv_test(tst_rossurface corv_sensors)
 corv_test(tst_video corv_video)
 corv_test(tst_camerageo corv_video corv_vehicle)
+corv_test(tst_sar corv_video corv_scene)
 # TextFocusGuard alone (libs/ui is a QML module): only Qt Quick around it
 corv_test(tst_textfocus Qt6::Quick Qt6::Qml)
 target_sources(tst_textfocus PRIVATE ${CMAKE_SOURCE_DIR}/libs/ui/TextFocusGuard.cpp ${CMAKE_SOURCE_DIR}/libs/ui/TextFocusGuard.h)

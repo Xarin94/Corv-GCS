@@ -606,6 +606,40 @@ Item {
                     }
                     SysRow { note: "With the FPV stream on, a click on the picture follows the ray through that pixel down to the ground and marks the point (P1, P2...) on the maps and in the list on the flight screen. The marks are drawn back on the picture with the pose of every frame: one that stays on its object while the vehicle turns and climbs says the mount, angle of view and delay are right; one that slides ahead of the motion or lags behind it means the delay is off. The error radius adds the attitude and terrain errors above, not the GPS's." }
                 }
+
+                SysPanel {
+                    title: "SAR SURVEY"
+                    objectName: "sarPanel"
+                    SysRow {
+                        label: "SEARCH MAP"
+                        CfgCheck {
+                            width: parent.width
+                            text: "Mark on the terrain the ground the camera has shown"
+                            checked: Sar.enabled
+                            onToggled: (c) => Sar.enabled = c
+                        }
+                    }
+                    SysRow {
+                        label: "GROUND RESOLUTION (cm/px)"
+                        tip: "The coarsest the ground may be seen at to count as checked: a person lying down is about 17 pixels long at 10 cm/px, 34 at 5. Changing it repaints what was flown already"
+                        NumField {
+                            objectName: "sarResolution"
+                            text: String(Sar.resolution)
+                            onCommitted: (t) => { const v = parseFloat(t.replace(",", ".")); if (!isNaN(v)) Sar.resolution = v; text = Qt.binding(() => String(Sar.resolution)) }
+                        }
+                    }
+                    SysRow {
+                        label: "PICTURE WIDTH (px)"
+                        tip: "Of the picture you look at: the video on the controller, 1920 or 3840. While the FPV stream is on, the stream's own width is used"
+                        NumField {
+                            text: String(Sar.pictureWidth)
+                            onCommitted: (t) => { const v = parseInt(t); if (!isNaN(v)) Sar.pictureWidth = v; text = Qt.binding(() => String(Sar.pictureWidth)) }
+                        }
+                    }
+                    SysRow { label: "CAMERA"; stack: true; Val { text: Theme.tr(Sar.cameraText || "—") } }
+                    SysRow { label: "CHECKED"; Val { text: Sar.stripCount } }
+                    SysRow { note: "Green bands on the 3D terrain mark the ground seen at this resolution or finer. It is worked out for every 2 m of ground from the height, the angle the ground is seen at, the lens and the zoom; what a ridge hides is not marked. The camera is the one of FRAME PREVIEW: the gimbal's, or the fixed one above. RESET MAP, on the flight screen, starts again." }
+                }
             }
 
             // ───────────── DATA & TOOLS ─────────────

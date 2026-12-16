@@ -820,6 +820,10 @@ public:
                                         float(1.0 / ((zr->lat1 - zr->lat0) * kMetersPerDegLat)));
         }
 
+        // SAR SURVEY: the ground checked, around the vehicle
+        m_frame.sarOn = false;
+        if (m_terrain && !relative) m_terrain->syncSar(pose.lat, pose.lon, origin, m_frame);
+
         // Stats back to the item once a second
         if (m_statClock.isValid() && m_statClock.elapsed() >= 1000) {
             SceneItem::Stats st{m_terrain ? m_terrain->chunkCount() : 0, m_terrain ? m_terrain->drawCalls() : 0,
@@ -855,6 +859,7 @@ public:
             m_pendingZones.reset();
             m_zonesPending = false;
         }
+        m_terrain->applySar(u);
         if (m_modelPending) {
             m_overlay->setModel(m_pendingModel, u);
             m_pendingModel.reset();

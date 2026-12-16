@@ -27,6 +27,7 @@
 #include "ui/EkfController.h"
 #include "ui/FftController.h"
 #include "ui/FramePreviewController.h"
+#include "ui/SarController.h"
 #include "ui/CameraGeoController.h"
 #include "ui/SensorsController.h"
 #include "ui/FpvController.h"
@@ -163,7 +164,9 @@ void GcsController::createViewModels()
     // Another flight stack: the LIDAR page reads the sensor that goes with it
     connect(m_plan, &PlanController::platformChanged, m_lidar, [this] { m_lidar->followPlatform(m_plan->platformId()); });
     // FRAME PREVIEW: the edge of the camera's picture on the ground (QML singleton FramePreview)
-    new FramePreviewController(m_hub, m_cmd, this);
+    auto *preview = new FramePreviewController(m_hub, m_cmd, this);
+    // SAR SURVEY: the ground the camera has shown well enough, painted on the terrain (QML singleton Sar)
+    new SarController(m_hub, preview, this);
     // CAMERA GEOLOCATION: a click on the picture becomes a point on the ground (QML singleton CamGeo)
     new CameraGeoController(m_hub, this);
     // The update check at start and the one-click install (QML singleton Updates)

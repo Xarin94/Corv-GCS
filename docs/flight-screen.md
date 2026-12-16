@@ -433,6 +433,8 @@ says what levels to worry about.
 
 Two thin strips at the bottom centre (lifted cleanly above the replay bar when a log is loaded), shown only while their feature is on:
 
+- **SAR** — the search map: what the camera resolves on the ground now, the ground checked, **RESET MAP**
+  ([SAR SURVEY](sys-config.md#sar-survey)).
 - **LIDAR** — state LED, state (ACCUMULATING, LIVE ONLY · reason, PAUSED while a DJI aircraft turns fast, DEMO…), point count, and the triangles of the mesh on a DJI link, **CLEAR MAP**,
   **SAVE** (`.ply`). See [LiDAR point cloud](LIDAR.md).
 - **ROS** — state LED, state, cells / coverage, **GRAY / DIST / ROUGH** colour, **VIEW ON / OFF**,

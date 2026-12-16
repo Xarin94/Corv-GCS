@@ -148,6 +148,8 @@ voxel keeps a running mean of its distance from the surface. What is seen once i
 
 ![The same flight along a wall: the points of the obstacle map, and the mesh made from them](images/dji-mesh.jpg)
 
+![The mesh and the points on the synthetic terrain](images/dji-mesh-terrain.jpg)
+
 - Only what the aircraft's LiDAR can have measured makes it: a field of 50° ahead, 25° on each side of the nose
   (the LiDAR sees 60°), from 0.5 to 25 m. The sides, the back and the ground come from other sensors. The
   points still show everything DIRECTIONS lets through. **MESH FROM THE FIELD AHEAD** changes the

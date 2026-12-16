@@ -15,6 +15,7 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QTimer>
+#include <optional>
 
 namespace corv {
 
@@ -62,6 +63,17 @@ public:
 
     /// The camera's angles of view now, for the gimbal schematic too.
     View viewOf(const VehicleState &s) const;
+    /// Where the camera is and looks now, and its lens: for SAR SURVEY too.
+    struct Shot {
+        camgeo::CameraPose pose;
+        camgeo::CameraModel camera;
+        double aspect = 16.0 / 9.0;
+        bool gimbal = false;      // else fixed to the airframe (SYS CONFIG -> CAMERA GEOLOCATION)
+    };
+    std::optional<Shot> shotOf(const VehicleState &s, std::int64_t now, QString *why) const;
+    /// SAR SURVEY needs the angle of view too, while the preview is off.
+    void requestFov(const VehicleState &s) { if (!viewOf(s).reported) askForFov(s); }
+    void releaseFov() { if (!m_enabled) giveBack(); }
 
 signals:
     void changed();
