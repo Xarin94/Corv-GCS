@@ -136,7 +136,12 @@ jobs:
           cp -R "$APP" "build/dmg/CORV GCS.app"
           codesign --force --deep --sign - "build/dmg/CORV GCS.app"
           ln -s /Applications build/dmg/Applications
-          hdiutil create -volname "CORV GCS" -srcfolder build/dmg -ov -format UDZO "dist/CORV-GCS-${TAG#v}-macos-universal.dmg"
+          # "Resource busy" now and then on the runners: again in a moment
+          for i in 1 2 3 4 5 6; do
+            if hdiutil create -volname "CORV GCS" -srcfolder build/dmg -ov -format UDZO "dist/CORV-GCS-${TAG#v}-macos-universal.dmg"; then break; fi
+            if [ "$i" = 6 ]; then exit 1; fi
+            sleep 10
+          done
 
       - name: Upload
         uses: actions/upload-artifact@v4
