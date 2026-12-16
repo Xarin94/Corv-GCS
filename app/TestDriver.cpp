@@ -11,6 +11,7 @@
 #include "ui/TargetController.h"
 #include "ui/EkfController.h"
 #include "ui/FftController.h"
+#include "ui/CameraGeoController.h"
 #include "ui/FramePreviewController.h"
 #include "ui/SensorsController.h"
 #include "ui/FpvController.h"
@@ -110,6 +111,7 @@ QObject *TestDriver::viewModel(const QString &name)
     if (name == "Rtl"_L1) return RtlOptions::s_instance;
     if (name == "RemoteId"_L1) return RemoteIdController::s_instance;
     if (name == "FramePreview"_L1) return FramePreviewController::s_instance;
+    if (name == "CamGeo"_L1) return CameraGeoController::s_instance;
     if (name == "Fpv"_L1) return FpvController::s_instance;
     if (name == "Vehicle"_L1) return VehicleModel::s_instance;
     if (name == "DialogHub"_L1) return DialogHub::s_instance;

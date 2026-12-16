@@ -1,5 +1,6 @@
 #include "video/FpvStream.h"
 
+#include "core/Clock.h"
 #include "core/DebugLog.h"
 
 #include <QTimer>
@@ -100,7 +101,7 @@ void FpvStream::onAccessUnit(const AccessUnit &au, qint64 timestampUs)
             return;
         }
     }
-    m_queue.push_back({au, timestampUs});
+    m_queue.push_back({au, timestampUs, wallMs()});
     if (!m_decodeTimer->isActive()) m_decodeTimer->start();
 }
 
@@ -110,7 +111,8 @@ void FpvStream::decodeNext()
     const Item item = std::move(m_queue.front());
     m_queue.pop_front();
     QString error;
-    const bool ok = m_decoder.decode(item.au.data, item.timestampUs, [this](VideoFramePtr f) { show(std::move(f)); }, &error);
+    const bool ok = m_decoder.decode(item.au.data, item.timestampUs,
+                                     [this, arrival = item.arrivalMs](VideoFramePtr f) { show(std::move(f), arrival); }, &error);
     if (!m_client) return;
     if (!ok) {
         LOG_W("fpv") << "decoder:" << error;
@@ -128,7 +130,7 @@ void FpvStream::decodeNext()
     if (!m_queue.empty()) m_decodeTimer->start();
 }
 
-void FpvStream::show(VideoFramePtr f)
+void FpvStream::show(VideoFramePtr f, qint64 arrivalMs)
 {
     ++m_frames;
     // TARGET FPS: the frames in between are decoded (the next ones need them) and not
@@ -143,7 +145,10 @@ void FpvStream::show(VideoFramePtr f)
     m_nextFrameMs = at - m_nextFrameMs > m_framePeriodMs ? at + m_framePeriodMs : m_nextFrameMs + m_framePeriodMs;
     ++m_shown;
     const int w = f->width, h = f->height;
-    VideoMailbox::instance().put(std::move(f));
+    // When it arrived, for the pose it was taken at (the planes are shared, not copied)
+    auto stamped = std::make_shared<VideoFrame>(*f);
+    stamped->arrivalMs = arrivalMs;
+    VideoMailbox::instance().put(std::move(stamped));
     if (m_started) return;
     m_started = true;
     m_watchdog->stop();

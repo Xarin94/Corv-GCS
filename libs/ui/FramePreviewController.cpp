@@ -7,6 +7,7 @@
 #include "scene/CameraFootprint.h"
 #include "scene/VideoFrame.h"
 #include "terrain/Hgt.h"
+#include "ui/CameraGeoController.h"
 #include "vehicle/CommandSender.h"
 #include "vehicle/Ecosystem.h"
 #include "vehicle/VehicleHub.h"
@@ -27,7 +28,6 @@ constexpr std::int64_t kAskEveryMs = 8000;
 constexpr int kAskTimes = 4;             // a vehicle without the message answers nothing
 constexpr double kMaxRangeM = 3000;      // past this the border is taken as open
 constexpr double kMinZoom = 1, kMaxZoom = 200;
-constexpr double kUsualHfovDeg = 81;     // a 24 mm equivalent lens behind 16:9 video
 } // namespace
 
 FramePreviewController::FramePreviewController(VehicleHub *hub, CommandSender *cmd, QObject *parent)
@@ -99,7 +99,7 @@ FramePreviewController::View FramePreviewController::viewOf(const VehicleState &
         if (s.cameraZoom > 0) v.camera = u"%1 · %2×"_s.arg(s.cameraId == 2 ? u"TELE"_s : u"WIDE"_s).arg(s.cameraZoom, 0, 'f', 1);
         return v;
     }
-    const double known = ecosystemOf(s).cameraHfovDeg, wide = known > 0 ? known : kUsualHfovDeg;
+    const double known = ecosystemOf(s).cameraHfovDeg, wide = known > 0 ? known : CameraGeoController::config().camera.hfovDeg;
     v.hfov = other(wide, 1 / m_zoom);
     v.vfov = other(v.hfov, 1 / aspect);
     return v;
@@ -154,12 +154,21 @@ void FramePreviewController::tick()
     pose.lat = s->lat + s->vn * dt / kMetersPerDegLat;
     pose.lon = s->lon + s->ve * dt / (kMetersPerDegLat * std::cos(s->lat * kDeg));
     pose.alt = s->rawAlt + s->offsetAlt - s->vd * dt;
-    // In a replay the last attitude stays good while it is paused
-    if (!s->hasGimbal(s->mode == "REPLAY"_L1 ? s->gimbal.time : now)) return none(view, u"This vehicle sends no gimbal attitude"_s);
-    pose.roll = s->gimbal.roll;
-    pose.pitch = s->gimbal.pitch;
-    pose.yaw = s->gimbal.yaw;
     camgeo::CameraModel cam;
+    // In a replay the last attitude stays good while it is paused
+    const bool gimbal = s->hasGimbal(s->mode == "REPLAY"_L1 ? s->gimbal.time : now);
+    // One that has a gimbal is never taken for a fixed camera, however long the gimbal is silent
+    if (!gimbal && s->gimbal.time) return none(view, u"The gimbal's attitude is not arriving"_s);
+    if (gimbal) {
+        pose.roll = s->gimbal.roll;
+        pose.pitch = s->gimbal.pitch;
+        pose.yaw = s->gimbal.yaw;
+    } else {
+        cam = CameraGeoController::config().camera;
+        pose.roll = s->roll;
+        pose.pitch = s->pitch;
+        pose.yaw = s->yaw;
+    }
     cam.hfovDeg = view.hfov;
     const double aspect = std::tan(view.hfov / 2 * kDeg) / std::tan(view.vfov / 2 * kDeg);
     const camgeo::FrameOutline o = camgeo::frameOutline(
@@ -175,7 +184,7 @@ void FramePreviewController::tick()
         f->centre = {o.centre->lat, o.centre->lon, o.centre->alt, false};
     }
     groundPicture::set(std::move(f));
-    show(view, u"Gimbal"_s);
+    show(view, gimbal ? u"Gimbal"_s : u"Fixed camera (SYS CONFIG → CAMERA GEOLOCATION)"_s);
 }
 
 } // namespace corv

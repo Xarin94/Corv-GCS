@@ -1,7 +1,7 @@
 ---
 title: GCS settings (SYS CONFIG)
 nav_order: 10
-description: Every SYS CONFIG panel field by field — flight stack, navigation, rotor load, stream rates, 3D view, HUD fields, camera stream, airspace (ADS-B, geo zones), battery gauge, offline download, FFT from logs, application (language, debug log)
+description: Every SYS CONFIG panel field by field — flight stack, navigation, rotor load, stream rates, 3D view, HUD fields, camera stream, camera geolocation, airspace (ADS-B, geo zones), battery gauge, offline download, FFT from logs, application (language, debug log)
 ---
 
 # GCS settings (SYS CONFIG)
@@ -20,7 +20,7 @@ The page is three columns, one theme each, read top to bottom:
 | [FLIGHT STACK](#flight-stack) — ArduPilot, INAV or Betaflight | [3D VIEW](#3d-view) — model, terrain, light, quality and range | [AIRSPACE](#airspace) — ADS-B traffic, UAS geo zones |
 | [NAVIGATION](#navigation) — absolute (GPS) or relative position | [HUD DATA FIELDS](#hud-data-fields) — the six data cells of the FLIGHT card | [BATTERY GAUGE](#battery-gauge) — cells and voltage per cell for the percentage |
 | [ROTOR LOAD](#rotor-load) — the motor output schematic | [SIYI CAMERA STREAM](#siyi-camera-stream) — the FPV video address | [OFFLINE DATA DOWNLOAD](#offline-data-download) — imagery and elevation ahead of time |
-| [MAVLINK STREAM RATES](#mavlink-stream-rates) — how often the vehicle sends each group | | [FFT FROM LOGS](#fft-from-logs) — resolution of the spectra computed from a `.bin` |
+| [MAVLINK STREAM RATES](#mavlink-stream-rates) — how often the vehicle sends each group | [CAMERA GEOLOCATION](#camera-geolocation) — the fixed camera, for points located on the picture | [FFT FROM LOGS](#fft-from-logs) — resolution of the spectra computed from a `.bin` |
 | | | [APPLICATION](#application) — language, debug log |
 | | | [UPDATES](#updates) — the check for a new version |
 
@@ -175,6 +175,46 @@ The RTSP video for the [FPV button](flight-screen.md#fpv-video):
 The PC's network adapter needs a static IP in the camera's subnet (for SIYI 192.168.144.x, e.g.
 192.168.144.100). Nothing else has to be installed: the program decodes H.264 and H.265 itself. Any
 RTSP camera without a password works with its own address and path.
+
+---
+
+## CAMERA GEOLOCATION
+
+How the camera sits on the vehicle, so that a click on the [FPV picture](flight-screen.md#locating-points-on-the-picture)
+becomes a point on the ground. The camera is taken as **fixed to the airframe**; for a
+vehicle that sends its gimbal's attitude (a [DJI link](dji.md), a MAVLink gimbal) the direction and the
+angle of view are the gimbal's and the camera's own, as in [FRAME PREVIEW](side-panel.md), and the
+mount and lens below are not used.
+
+| Field | Default | What it is |
+|-------|---------|------------|
+| **CLICK TO LOCATE** | on | A click on the picture places a mark. Off, the picture ignores clicks. |
+| **TILT (°)** | 0 | The optical axis against the nose: up +, down −. 0 looks straight ahead, −90 straight down. |
+| **PAN (°)** | 0 | The optical axis to the right of the nose +, to the left −. |
+| **ROLL (°)** | 0 | The picture turned clockwise +, seen from behind the camera. |
+| **HORIZONTAL FOV (°)** | 81 | The angle of view across the picture at the zoom in use (SIYI A8 mini: 81°). |
+| **DISTORTION K1** | 0 | Radial lens distortion, OpenCV's k1 (negative for a barrel lens). With a value here, the FOV is the one of the focal length: 2·atan(width / 2·fx). |
+| **VIDEO DELAY (ms)** | 150 | How much later the picture arrives than the telemetry. Each frame is matched with the attitude and position of the moment it was taken. |
+| **GROUND** | Elevation data (GLO-30) | Where the ray from the camera stops: the elevation tiles, or a flat ground at the home altitude (sea, flat country, no tiles). |
+| **MAX RANGE (m)** | 5000 | Past this distance a click finds no ground. |
+| **ATTITUDE (±°)** | 1 | How far off the camera's pointing may be, for the error radius of each point. |
+| **TERRAIN (±m)** | 10 | Height error of the elevation data, for the error radius (GLO-30: about 4 m in the open, more under trees and on steep slopes; SRTM: about 10 m). |
+| **TELEMETRY** | | Attitude and position messages a second the locator receives. |
+| **LAST POINT** | | The last point placed, or why a click placed none. |
+| **MARKS** | | How many points there are; **DELETE ALL** asks first. |
+
+**Setting it up.** Measure the tilt, pan and roll of the mount on the vehicle, and take the
+angle of view from the camera's data sheet. Then fly over something easy to recognise, click it
+on the picture and watch its mark: the marks are drawn back on the picture with the pose of every
+frame, so one that stays on its object while the vehicle turns and climbs says the settings are
+right. A mark that slides ahead of the motion or trails behind it means the **VIDEO DELAY** is off;
+one that drifts as the vehicle pitches or rolls points at the tilt or the roll. If a tile is not
+yet on disk the click waits up to 3 s for it, then falls back to the flat ground at home (the mark
+says so with ▱).
+
+The error radius combines the attitude and terrain errors above; the vehicle's own GPS error is not
+in it. Close to the horizon a small error in the tilt moves the point a long way, and the radius
+grows accordingly.
 
 ---
 

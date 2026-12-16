@@ -341,6 +341,8 @@ Se il decoder resta indietro si salta al key frame successivo, come fa oggi `FPV
 
 Il video è la prima passata dello `SceneItem`. Nel modo AR il 3D si disegna sopra con fondo trasparente; nel modo CAMERA il 3D non si disegna affatto, come oggi.
 
+**Geolocalizzazione dalla camera.** Non c'era in Electron. `CameraGeo` (in `libs/video`, funzioni pure) porta un pixel del fotogramma a un raggio NED e lo marcia sul terreno, con bisezione finale, curvatura e rifrazione comprese; la proiezione inversa riporta i punti sul video. `PoseHistory` (in `libs/vehicle`) tiene 10 s di assetto, posizione e gimbal per ora di arrivo, e riparte da zero quando si sceglie un altro veicolo; `FpvStream` marca ogni fotogramma con l'ora di arrivo del suo ultimo pacchetto. `CameraGeoController` (singleton QML `CamGeo`) unisce i due: posa all'arrivo del fotogramma meno il ritardo video. La camera guarda dove dice il gimbal, se il veicolo ne trasmette l'assetto, con l'angolo di visione di `FramePreviewController`; altrimenti è fissa sulla cellula (inclinazione, rotta e rollio del supporto, FOV orizzontale, distorsione k1 di SYS CONFIG → CAMERA GEOLOCATION, chiave `camera-geo`). I punti sono salvati in `camera-marks` e pubblicati in `cameraMarks` per mini-mappa e vista 3D. FRAME PREVIEW usa lo stesso supporto fisso quando non c'è gimbal.
+
 **Perché non Qt Multimedia.** `QMediaPlayer` apre un indirizzo RTSP, ma non lascia controllare buffer e ritardo, e sostituirebbe un client già messo a punto. Qui la latenza conta più della comodità.
 
 La build di FFmpeg contiene solo i decoder H.264 e H.265 e le accelerazioni elencate, senza componenti GPL, e resta collegata dinamicamente.

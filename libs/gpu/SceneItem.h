@@ -210,8 +210,9 @@ signals:
     void statsChanged();
     void lookChanged();
     void loadChanged();
-    /// A click without a drag (the mini-map swap in the flight screen).
-    void clicked();
+    /// A click without a drag at (x, y) of the item (the mini-map swap in the flight
+    /// screen, CAMERA GEOLOCATION on the picture).
+    void clicked(double x, double y);
 
 protected:
     QQuickRhiItemRenderer *createRenderer() override;
@@ -232,7 +233,7 @@ private:
     void touchDrag(QPointF p) override { dragBy(p); }
     void touchDragEnd(QPointF) override { endDrag(); }
     void touchCancel() override { endDrag(); }
-    void touchTap(QPointF) override { emit clicked(); }
+    void touchTap(QPointF p) override { emit clicked(p.x(), p.y()); }
     void pinch(QPointF centre, QPointF moved, double scale) override;
     /// The chase camera turned by the movement to `pos`.
     void orbitBy(QPointF pos);

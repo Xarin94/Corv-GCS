@@ -1,5 +1,6 @@
 // CameraGeo.h - where a point of the camera picture is on the ground, and where a
-// point of the ground is in the picture. Used by FRAME PREVIEW (FramePreviewController).
+// point of the ground is in the picture. Used by CAMERA GEOLOCATION (CameraGeoController)
+// and FRAME PREVIEW (FramePreviewController).
 //
 // The camera is fixed to the airframe: its optical axis is turned from the nose by
 // the mount's yaw (right +), then pitch (up +, -90 straight down), then roll about

@@ -40,7 +40,7 @@ libs/ui       QML module Corv.Ui: HUD instruments, view models, windows
 app/          main.cpp, TestDriver (test commands), DebugServer (--debug-port)
 shaders/      Vulkan-style GLSL, baked by qsb at build time
 tools/        corv-link-cli, MAVLink generator (corv.xml), build and package scripts, debug-client.py,
-              rtsp-sim.py (a fake RTSP camera)
+              rtsp-sim.py (a fake RTSP camera), camgeo-test/ (the camera geolocation end to end)
 resources/    fonts, icons, vehicle models, SITL defaults, i18n/ (the Chinese interface),
               celldb/ (the bundled LTE cells)
 tests/        Qt Test suites (the ones of 1.x ported, and new ones)
@@ -102,6 +102,27 @@ Elevation tiles: Copernicus GLO-30 in `<data root>/terrain/glo30` first, then `.
 `topo/` next to the executable, `<data root>/terrain`, the project's `topo/` in development, or
 folders listed in `CORV_TOPO_DIRS`. `tst_glo30` converts a real tile when given one:
 `CORV_GLO30_SAMPLE=<...N45_00_E009_00_DEM.tif> CORV_GLO30_OUT=<file.hgt>`.
+
+Captures of the DJI bridge (`*.ndjson`) are decoded whole by `tst_dji` when it is told where they are:
+`CORV_DJI_RECORDINGS=<folder> ctest -R tst_dji`. They hold positions and serial numbers: never in this
+repository. `tools/dji-sim.py --replay` plays one into the program at its own pace.
+
+Camera geolocation end to end (`tools/camgeo-test`, with `numpy` and `pillow`): a vehicle holding still over
+Innsbruck with a known attitude and a camera that sees magenta crosses on chosen pixels; each pixel's ray is
+marched over the tile N47E011 apart from the GCS's code, for the ground truth. The tile scene.py reads
+(`CAMGEO_HGT`) has to be the one the GCS has (`$CAMGEO_DIR/data/terrain/glo30/N47E011.hgt`):
+
+```sh
+export CAMGEO_DIR=/tmp/camgeo CAMGEO_HGT=/tmp/camgeo/data/terrain/glo30/N47E011.hgt
+python tools/camgeo-test/scene.py                         # scenario.json, scene.h264
+python tools/rtsp-sim.py --file $CAMGEO_DIR/scene.h264 &
+python tools/camgeo-test/mockvehicle.py 5770 &            # --gimbal: the camera is on a gimbal
+CORV_DATA_ROOT=$CAMGEO_DIR/data corv-gcs --connect tcp:127.0.0.1:5770 --debug-port 47800 &
+python tools/camgeo-test/drive.py 47800                   # clicks the crosses it finds on screen (--gimbal)
+python tools/camgeo-test/more.py 47800                    # video delay, flat ground, AR / 3D / map, SYS CONFIG
+```
+
+drive.py fails past 3 m off a target; on 2026-12-16 the worst was 2.8 m at 951 m, under a pixel of the picture.
 
 Render measurements with the debug server (`stats`): `QSG_RHI_PROFILE=1` makes the scene graph
 keep GPU timestamps, reported as `gpuMs` (a whole frame), next to `terrainTriangles`;

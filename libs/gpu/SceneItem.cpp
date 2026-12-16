@@ -12,6 +12,7 @@
 #include "gpu/TerrainRenderer.h"
 #include "gpu/VideoRenderer.h"
 #include "scene/CameraFootprint.h"
+#include "scene/CameraMarks.h"
 #include "scene/CellOverlay.h"
 #include "scene/Mission3D.h"
 #include "scene/PointCloudData.h"
@@ -95,6 +96,12 @@ constexpr float kMissionLabelPx = 17, kTrafficLabelPx = 22, kHomeLabelPx = 26;
 
 // Target (Scene3D.setTargetMarker3D)
 constexpr double kTargetPoleM = 100, kTargetSphereM = 10, kTargetRingM = 15;
+
+// CAMERA GEOLOCATION marks: a pole on the ground, the circle of the error round its foot
+constexpr double kCamMarkPoleM = 40;
+constexpr int kCamMarkCircleSegments = 40;
+const QColor kCamMarkDark(0xffd400), kCamMarkLight(0xa87800), kCamMarkSelDark(0x00e5ff), kCamMarkSelLight(0x0a6fa8);
+const QColor kFootprintDark(0x00, 0xE5, 0xFF), kFootprintLight(0x00, 0x6B, 0x8F);   // FRAME PREVIEW
 
 // Traffic (Traffic3D.js): the nearest aircraft, circles sized by their distance
 constexpr std::size_t kMaxTraffic = 8;
@@ -659,6 +666,33 @@ public:
             symbol(L, fm.at, circlePx(2, 8), fm.color, 4, 0.5f);
         }
 
+        // CAMERA GEOLOCATION: the points located on the picture, with their labels. Not in
+        // AR: this view is the nose's, not the camera's, and the picture marks them itself
+        m_camMarkLabels.clear();
+        if (!relative && !ar) {
+            const CameraMarksPtr marks = cameraMarks::get();
+            for (const CameraMark &m : *marks) {
+                const QColor c = m.selected ? (light ? kCamMarkSelLight : kCamMarkSelDark) : (light ? kCamMarkLight : kCamMarkDark);
+                const QVector3D base = world(m.lat, m.lon, m.alt, origin);
+                const QVector3D top = base + QVector3D(0, float(kCamMarkPoleM), 0);
+                L.push_back(LineSeg::make(base, top, c, m.selected ? 4.f : 3.f, 0.5f, 2.f));
+                symbol(L, base, circlePx(m.selected ? 7 : 5), c, 3);
+                if (std::isfinite(m.errorM) && m.errorM >= 1 && m.errorM < 5000) {
+                    // On the terrain, a metre above it: the ring of the estimated error
+                    const double mpl = kMetersPerDegLat * std::cos(m.lat * kDeg);
+                    QVector3D prev;
+                    for (int i = 0; i <= kCamMarkCircleSegments; ++i) {
+                        const double a = 2 * kPi * i / kCamMarkCircleSegments;
+                        const double la = m.lat + m.errorM * std::cos(a) / kMetersPerDegLat, lo = m.lon + m.errorM * std::sin(a) / mpl;
+                        const QVector3D p = world(la, lo, ground(la, lo).value_or(m.alt) + 1, origin);
+                        if (i > 0) L.push_back(LineSeg::make(prev, p, c, 2, 0.35f, 1.5f));
+                        prev = p;
+                    }
+                }
+                m_camMarkLabels.push_back({top, m.label, {}, c, kMissionLabelPx});
+            }
+        }
+
         // FRAME PREVIEW: the edge of the camera's picture on the terrain, a metre above it, and
         // a mark where the camera looks; faint where a ridge hides it
         if (!relative && !ar) {
@@ -921,6 +955,7 @@ private:
             specs.push_back({*m_homeBase + QVector3D(0, float(kHomePoleM), 0), u"HOME"_s, {}, pal.label.isValid() ? pal.label : pal.home, kHomeLabelPx});
         // Mission items: built with the route
         specs.insert(specs.end(), m_missionLabels.begin(), m_missionLabels.end());
+        specs.insert(specs.end(), m_camMarkLabels.begin(), m_camMarkLabels.end());
         // Other controlled MAVLink vehicles: ID, ΔH and 3D absolute distance beside each colored square
         for (const FleetMark &fm : m_fleetMarks) {
             const QColor col = light ? fm.color.darker(145) : fm.color;
@@ -1396,6 +1431,7 @@ private:
     std::optional<QVector3D> m_homeBase;           // foot of the home marker, this frame
     std::vector<LineSeg> m_missionLines;
     std::vector<LabelSpec> m_missionLabels;
+    std::vector<LabelSpec> m_camMarkLabels;        // CAMERA GEOLOCATION, this frame
     // Traffic
     struct TrafficMark {
         QVector3D at;
@@ -1713,9 +1749,9 @@ bool SceneItem::event(QEvent *e)
     return QQuickRhiItem::event(e);
 }
 
-void SceneItem::mouseReleaseEvent(QMouseEvent *)
+void SceneItem::mouseReleaseEvent(QMouseEvent *e)
 {
-    if (m_pressed && !m_dragging) emit clicked();
+    if (m_pressed && !m_dragging) emit clicked(e->position().x(), e->position().y());
     m_pressed = m_dragging = false;
     endDrag();
 }

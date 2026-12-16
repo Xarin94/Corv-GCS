@@ -7,6 +7,7 @@ add_library(corv_vehicle STATIC
     RelativeNav.h RelativeNav.cpp
     StateMapper.h StateMapper.cpp
     PoseSmoother.h PoseSmoother.cpp
+    PoseHistory.h PoseHistory.cpp
     DemoFlight.h DemoFlight.cpp
     TrajectoryPredictor.h TrajectoryPredictor.cpp
     VehicleHub.h VehicleHub.cpp

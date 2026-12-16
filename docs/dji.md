@@ -72,6 +72,9 @@ Pro…) are known by name only: their gimbal has no ends drawn, and nothing of t
   use and its zoom come from the aircraft: the line under the switch says which (*WIDE · 1.8×*, *TELE · 3.0×*,
   counted as DJI Fly does) and the picture on the ground follows, 4:3 in photo mode and 16:9 in video. Where they do not come, the zoom is typed
   in there, 1 to 9.
+- **Points on the picture**: with the FPV stream on, a click on it
+  [marks the ground](flight-screen.md#locating-points-on-the-picture), along the gimbal's direction and with
+  the camera's own angle of view.
 - **ROTOR LOAD** shows the four motors, from the flight log the aircraft sends along with its telemetry:
   the arc is the share of full voltage each motor gets (about 30–37% in hover on an Air 3S), the number
   its RPM. While the log does not come, a gauge of the electric power takes their place.

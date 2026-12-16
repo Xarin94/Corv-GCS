@@ -261,7 +261,7 @@ Rectangle {
                 Check {
                     objectName: "framePreviewCheck"
                     text: "FRAME PREVIEW"
-                    tip: "The edge of the camera's picture drawn on the ground, in the 3D view and on the mini-map, for a vehicle that sends the attitude of its gimbal"
+                    tip: "The edge of the camera's picture drawn on the ground, in the 3D view and on the mini-map: from the gimbal when the vehicle sends it, else from the fixed camera of SYS CONFIG"
                     checked: FramePreview.enabled
                     onToggled: (on) => FramePreview.enabled = on
                 }

@@ -27,6 +27,7 @@
 #include "ui/EkfController.h"
 #include "ui/FftController.h"
 #include "ui/FramePreviewController.h"
+#include "ui/CameraGeoController.h"
 #include "ui/SensorsController.h"
 #include "ui/FpvController.h"
 #include "ui/ReplayController.h"
@@ -163,6 +164,8 @@ void GcsController::createViewModels()
     connect(m_plan, &PlanController::platformChanged, m_lidar, [this] { m_lidar->followPlatform(m_plan->platformId()); });
     // FRAME PREVIEW: the edge of the camera's picture on the ground (QML singleton FramePreview)
     new FramePreviewController(m_hub, m_cmd, this);
+    // CAMERA GEOLOCATION: a click on the picture becomes a point on the ground (QML singleton CamGeo)
+    new CameraGeoController(m_hub, this);
     // The update check at start and the one-click install (QML singleton Updates)
     m_updates = new UpdateController(m_hub, this);
 }

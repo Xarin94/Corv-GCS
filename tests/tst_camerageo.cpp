@@ -1,6 +1,8 @@
 // The geometry of CameraGeo: pixel to ground and back, the crop of the picture, the lens,
-// the error radius, and the edge of the picture on the ground (FRAME PREVIEW).
+// the error radius, and the edge of the picture on the ground (FRAME PREVIEW); the
+// PoseHistory the frames are matched with.
 #include "core/Geo.h"
+#include "vehicle/PoseHistory.h"
 #include "video/CameraGeo.h"
 
 #include <QtTest>
@@ -265,6 +267,62 @@ private slots:
         cam.mountPitchDeg = -0.5;
         f = locate(cam, pose, 0.5, 0.5, 1.5, flat(0), 20000, 1, 0);
         QVERIFY(f && std::isinf(f->errorM));
+    }
+
+    void poseHistoryInterpolates()
+    {
+        PoseHistory h;
+        QVERIFY(!h.at(1000));
+        h.addAttitude(1000, 0, 0, 179 * kDeg);
+        QVERIFY(!h.at(1000));   // no position yet
+        h.addPosition(1000, 46.0, 11.0, 100);
+        h.addAttitude(1100, 0.2, 0.1, -179 * kDeg);
+        h.addPosition(1200, 46.002, 11.0, 120);
+        // Half way: the yaw through 180°, not through 0
+        auto p = h.at(1050);
+        QVERIFY(p);
+        QVERIFY2(std::abs(std::abs(p->yaw) - kPi) < 1e-9, qPrintable(QString::number(p->yaw)));
+        QVERIFY(std::abs(p->roll - 0.1) < 1e-12 && std::abs(p->pitch - 0.05) < 1e-12);
+        QVERIFY(std::abs(p->lat - 46.0005) < 1e-12 && std::abs(p->alt - 105) < 1e-9);   // a quarter of 1000..1200
+        // Before the history: the oldest; a little after it: the newest; too far after: nothing
+        p = h.at(500);
+        QVERIFY(p && p->alt == 100);
+        p = h.at(1200 + 1000);
+        QVERIFY(p && p->alt == 120 && std::abs(p->roll - 0.2) < 1e-12);
+        QVERIFY(!h.at(1200 + PoseHistory::kMaxAheadMs + 1));
+        // The clock going back (a replay started again) starts the history again
+        h.addPosition(100, 45.0, 10.0, 50);
+        p = h.at(100);
+        QVERIFY(p && p->lat == 45.0);
+        // Rates over the last two seconds
+        PoseHistory r;
+        for (int i = 0; i < 100; ++i) r.addAttitude(10000 + i * 40, 0, 0, 0);   // 25 Hz
+        for (int i = 0; i < 20; ++i) r.addPosition(10000 + i * 200, 0, 0, 0);   // 5 Hz
+        double att = 0, pos = 0;
+        r.rates(10000 + 99 * 40, att, pos);
+        QVERIFY2(std::abs(att - 25) <= 0.5 && std::abs(pos - 5) <= 0.5, qPrintable(QStringLiteral("%1 %2").arg(att).arg(pos)));
+    }
+
+    void poseHistoryKeepsTheGimbal()
+    {
+        PoseHistory h;
+        h.addAttitude(1000, 0, 0, 0);
+        h.addPosition(1000, 46, 11, 100);
+        QVERIFY(h.at(1000) && !h.at(1000)->hasGimbal);
+        h.addGimbal(1000, 0, -0.4, 179 * kDeg);
+        h.addGimbal(1100, 0, -0.6, -179 * kDeg);
+        auto p = h.at(1050);
+        QVERIFY(p && p->hasGimbal);
+        QVERIFY(std::abs(p->gimbalPitch + 0.5) < 1e-12 && std::abs(std::abs(p->gimbalYaw) - kPi) < 1e-9);
+        // The gimbal no longer heard, the vehicle still is: not an old direction
+        const std::int64_t later = 1100 + PoseHistory::kMaxAheadMs + 500;
+        h.addAttitude(later, 0, 0, 0);
+        h.addPosition(later, 46, 11, 100);
+        p = h.at(later);
+        QVERIFY(p && !p->hasGimbal);
+        // Another vehicle selected: all of it goes
+        h.clear();
+        QVERIFY(!h.at(later));
     }
 };
 

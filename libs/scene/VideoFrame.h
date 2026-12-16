@@ -20,6 +20,7 @@ struct VideoFrame {
     bool fullRange = false;            // JPEG levels instead of 16..235
     bool bt709 = false;                // else BT.601
     qint64 ptsUs = 0;                  // the camera's time stamp
+    qint64 arrivalMs = 0;              // wall clock (ms) when its last packet arrived: CAMERA GEOLOCATION
     QByteArray y, u, v;
 
     QSize size() const { return {width, height}; }

@@ -897,6 +897,42 @@ private slots:
         QCOMPARE(peer->bytesAvailable(), 0);
         QVERIFY(!QDir(data.path()).entryInfoList().isEmpty());
     }
+
+    // Whole flights, by hand: CORV_DJI_RECORDINGS=<folder of *.ndjson captures of the bridge>. They
+    // hold positions and serial numbers, so they are not in this repository
+    void realRecordings()
+    {
+        const QDir dir(qEnvironmentVariable("CORV_DJI_RECORDINGS"));
+        if (!qEnvironmentVariableIsSet("CORV_DJI_RECORDINGS")) QSKIP("CORV_DJI_RECORDINGS not set");
+        const QStringList files = dir.entryList({QStringLiteral("*.ndjson")}, QDir::Files);
+        QVERIFY(!files.isEmpty());
+        for (const QString &name : files) {
+            QFile f(dir.filePath(name));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            Rig r;
+            std::set<QString> unknown;
+            double lat = 0, lon = 0, jump = 0;
+            while (!f.atEnd()) {
+                const QByteArray l = f.readLine();
+                if (const qsizetype at = l.indexOf("\"t\":"); at >= 0)
+                    if (const qint64 ms = std::atoll(l.constData() + at + 4); ms > 0) r.now = ms;
+                r.dji.push(l);
+                const VehicleState &s = r.state;
+                if (!s.posTime || (s.lat == 0 && s.lon == 0)) continue;
+                QVERIFY2(std::isfinite(s.lat) && std::isfinite(s.rawAlt) && std::isfinite(s.roll) && std::isfinite(s.yaw), qPrintable(name));
+                if (lat != 0) jump = std::max(jump, std::hypot(s.lat - lat, (s.lon - lon) * std::cos(lat * kRadPerDeg)) * 111320);
+                lat = s.lat;
+                lon = s.lon;
+                if (const QString mode = modes::name(s.customMode, s.vehicleType, s.connectionType); mode.isEmpty() || mode.contains(u'?')) unknown.insert(mode);
+            }
+            qInfo() << name << "osd" << r.dji.osdFrames() << "messages" << r.got.size() << "rejected" << r.dji.rejected() << "longest step" << jump << "m";
+            QVERIFY2(r.dji.osdFrames() > 1000, qPrintable(name));
+            QVERIFY2(r.dji.rejected() * 1000 < r.dji.osdFrames() * 2, qPrintable(name));
+            QVERIFY2(unknown.empty(), qPrintable(name));
+            QVERIFY2(r.state.batteryVoltage > 10 && r.state.batteryVoltage < 20, qPrintable(name));
+            QVERIFY2(r.state.gimbal.time > 0 && r.state.homeLat.has_value(), qPrintable(name));
+        }
+    }
 };
 
 QTEST_GUILESS_MAIN(TstDji)

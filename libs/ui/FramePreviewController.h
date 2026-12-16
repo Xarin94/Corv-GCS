@@ -1,10 +1,10 @@
 // FramePreviewController.h - FRAME PREVIEW (QML singleton "FramePreview"): the edge
 // of what the camera sees, drawn on the ground in the 3D view and on the mini-map.
 //
-// Where the camera points: the gimbal's attitude, for a vehicle that sends it (nothing is
-// drawn for the others). How wide it sees: the angles the vehicle reports
-// (CAMERA_FOV_STATUS, zoom included), else those of a usual lens
-// (Ecosystem::cameraHfovDeg) narrowed by the zoom typed in. ArduPilot sends those angles (CAM1_HFOV, CAM1_VFOV) only when asked to: asked
+// Where the camera points: the gimbal's attitude, for a vehicle that sends it, else the
+// airframe's with the fixed mount of SYS CONFIG -> CAMERA GEOLOCATION. How wide it sees: the angles the vehicle reports
+// (CAMERA_FOV_STATUS, zoom included), else those of its camera
+// (Ecosystem::cameraHfovDeg) or of that page, narrowed by the zoom typed in. ArduPilot sends those angles (CAM1_HFOV, CAM1_VFOV) only when asked to: asked
 // while the preview is on. The rays along the border of the picture are marched over the elevation data
 // (camgeo::frameOutline) ten times a second and handed to the maps as a
 // CameraFootprint. GUI thread.

@@ -42,7 +42,7 @@ signals:
 private:
     void onAccessUnit(const AccessUnit &au, qint64 timestampUs);
     void decodeNext();
-    void show(VideoFramePtr f);
+    void show(VideoFramePtr f, qint64 arrivalMs);
     void end(const QString &error);
     void reset();
     bool openDecoder(bool hardware);
@@ -50,7 +50,7 @@ private:
     RtspClient *m_client = nullptr;
     VideoDecoder m_decoder;
     QTimer *m_watchdog = nullptr, *m_decodeTimer = nullptr;
-    struct Item { AccessUnit au; qint64 timestampUs; };
+    struct Item { AccessUnit au; qint64 timestampUs; qint64 arrivalMs; };
     std::deque<Item> m_queue;
     bool m_awaitKey = true;
     bool m_started = false;

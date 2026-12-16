@@ -1,6 +1,7 @@
 #include "ui/MapItem.h"
 
 #include "scene/CameraFootprint.h"
+#include "scene/CameraMarks.h"
 #include "scene/CellOverlay.h"
 #include "terrain/TileStore.h"
 #include "ui/GeoZoneController.h"
@@ -228,6 +229,7 @@ void MapItem::paint(QPainter *p)
         p->drawEllipse(t, 5, 5);
     }
     if (!relative) drawFootprint(p, toScreen);
+    if (!relative) drawCameraMarks(p, toScreen);
     if (!relative) drawTraffic(p, *s, toScreen);
     drawVehicle(p, toScreen(s->lat, s->lon), s->yaw);
 
@@ -430,6 +432,47 @@ void MapItem::drawOtherVehicles(QPainter *p, const VehicleState &sel, const std:
         p->setFont(labelFont);
         p->setPen(fv.color.lighter(120));
         p->drawText(pill, Qt::AlignCenter, label);
+    }
+}
+
+// CAMERA GEOLOCATION: each point a yellow dot (cyan when picked in the list) with its
+// label, in the circle of its estimated error when that is larger than the dot
+void MapItem::drawCameraMarks(QPainter *p, const std::function<QPointF(double, double)> &toScreen)
+{
+    const CameraMarksPtr marks = cameraMarks::get();
+    if (marks->empty()) return;
+    QFont f = p->font();
+    f.setPixelSize(10);
+    f.setBold(true);
+    p->setFont(f);
+    for (const CameraMark &m : *marks) {
+        const QColor c = m.selected ? QColor(0, 229, 255) : QColor(255, 212, 0);
+        const QPointF at = toScreen(m.lat, m.lon);
+        if (std::isfinite(m.errorM) && m.errorM > 0) {
+            const double r = std::abs(toScreen(m.lat + m.errorM / kMetersPerDegLat, m.lon).y() - at.y());
+            if (r > 6 && r < 4 * std::max(width(), height())) {
+                QColor fill = c;
+                fill.setAlpha(28);
+                QColor edge = c;
+                edge.setAlpha(150);
+                p->setPen(QPen(edge, 1.2, Qt::DashLine));
+                p->setBrush(fill);
+                p->drawEllipse(at, r, r);
+            }
+        }
+        p->setPen(QPen(Qt::black, 1.5));
+        p->setBrush(c);
+        p->drawEllipse(at, m.selected ? 5.5 : 4.5, m.selected ? 5.5 : 4.5);
+        // The label beside it, on a dark halo
+        const QPointF t = at + QPointF(8, 4);
+        QPainterPath path;
+        path.addText(t, f, m.label);
+        p->setPen(QPen(QColor(0, 0, 0, 200), 3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p->setBrush(Qt::NoBrush);
+        p->drawPath(path);
+        p->setPen(Qt::NoPen);
+        p->setBrush(c);
+        p->drawPath(path);
     }
 }
 

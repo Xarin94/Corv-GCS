@@ -131,6 +131,8 @@ replay on the flight screen, with a timeline to scrub through.
 - **RTK**: corrections from an NTRIP caster or a serial base, forwarded to the vehicle.
 - **Cellular link**: an LTEtelem module through an end-to-end encrypted relay, with the LTE cells on the map.
 - **FPV video**: an RTSP camera (SIYI and similar) full screen, or with the synthetic view drawn over it.
+- **Camera geolocation**: a click on the FPV picture marks that point of the ground on the maps, with its
+  estimated error, from a gimbal or a camera fixed to the airframe and the elevation data.
 - **LiDAR and ROS**: a Livox Mid-360 point cloud, or surfaces from LiDAR, echo sounder and sonar over rosbridge.
 - **Water, ROVs and no GPS**: lakes and seas, depth under the surface, and a relative frame without GPS.
 - **Joystick**: RC override from a gamepad, with servo and camera buttons.

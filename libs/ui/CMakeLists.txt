@@ -46,6 +46,7 @@ qt_add_qml_module(corv_ui
         RtlOptions.h RtlOptions.cpp
         RemoteIdController.h RemoteIdController.cpp
         FramePreviewController.h FramePreviewController.cpp
+        CameraGeoController.h CameraGeoController.cpp
         GimbalItem.h GimbalItem.cpp
     QML_FILES
         qml/Main.qml

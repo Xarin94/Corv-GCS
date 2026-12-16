@@ -58,7 +58,7 @@ Item {
         const push = Qt.matrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, f, 0, 0, 0, 1)
         const rotX = Qt.matrix4x4(1, 0, 0, 0, 0, cx, -sx, 0, 0, sx, cx, 0, 0, 0, 0, 1)
         const rotY = Qt.matrix4x4(cy, 0, sy, 0, 0, 1, 0, 0, -sy, 0, cy, 0, 0, 0, 0, 1)
-        const pull = Qt.matrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -f, 0, 0, 0, 0, 1)
+        const pull = Qt.matrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -f, 0, 0, 0, 1)
         const fromCentre = Qt.matrix4x4(1, 0, 0, -w / 2, 0, 1, 0, -h / 2, 0, 0, 1, 0, 0, 0, 0, 1)
         const m = toCentre.times(persp).times(push).times(rotX).times(rotY).times(pull).times(fromCentre)
         return Qt.matrix4x4(m.m11, m.m12, m.m13, m.m14, m.m21, m.m22, m.m23, m.m24, 0, 0, 0, 0, m.m41, m.m42, m.m43, m.m44)
@@ -344,11 +344,15 @@ Item {
             videoMode: Fpv.mode
             horizonLock: hud.pitchLocked
             lookKeys: !view.swapped
-            onClicked: if (view.swapped) view.swapped = false
+            readonly property bool locating: !view.swapped && Fpv.mode > 0 && CamGeo.enabled
+            onClicked: (x, y) => {
+                if (view.swapped) view.swapped = false
+                else if (locating) CamGeo.locateView(x, y, width, height)
+            }
             HoverHandler {
                 id: sceneHover
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
-                cursorShape: view.swapped ? Qt.PointingHandCursor : Qt.ArrowCursor
+                cursorShape: view.swapped ? Qt.PointingHandCursor : (scene.locating ? Qt.CrossCursor : Qt.ArrowCursor)
             }
             property bool restored: false
             Component.onCompleted: {
@@ -537,6 +541,57 @@ Item {
             }
         }
 
+        // CAMERA GEOLOCATION marks over FPV stream
+        Item {
+            id: camMarksOverlay
+            objectName: "camMarksOverlay"
+            x: scene.x
+            y: scene.y
+            width: scene.width
+            height: scene.height
+            z: 1.5
+            visible: Fpv.mode > 0 && !view.swapped && CamGeo.overlay.length > 0
+            Repeater {
+                model: CamGeo.overlay
+                delegate: Item {
+                    id: cm
+                    required property var modelData
+                    readonly property point p: CamGeo.frameToView(modelData.u, modelData.v, camMarksOverlay.width, camMarksOverlay.height)
+                    readonly property color c: modelData.selected ? Theme.accentBlue : Theme.modeManual
+                    x: p.x
+                    y: p.y
+                    Rectangle { x: -10; y: -10; width: 20; height: 20; radius: 10; color: "transparent"; border.color: Qt.rgba(0, 0, 0, 0.8); border.width: 4 }
+                    Rectangle { x: -10; y: -10; width: 20; height: 20; radius: 10; color: "transparent"; border.color: cm.c; border.width: 2 }
+                    Repeater {
+                        model: [[-16, -0.75, 7, 1.5], [9, -0.75, 7, 1.5], [-0.75, -16, 1.5, 7], [-0.75, 9, 1.5, 7]]
+                        delegate: Rectangle {
+                            required property var modelData
+                            x: modelData[0]; y: modelData[1]; width: modelData[2]; height: modelData[3]
+                            color: cm.c
+                        }
+                    }
+                    Rectangle {
+                        x: 12; y: -24
+                        width: cmLbl.implicitWidth + 10
+                        height: 18
+                        radius: Theme.radiusXs
+                        color: Qt.rgba(9 / 255, 11 / 255, 16 / 255, 0.82)
+                        border.color: Qt.rgba(cm.c.r, cm.c.g, cm.c.b, 0.5)
+                        border.width: 1
+                        Text {
+                            id: cmLbl
+                            anchors.centerIn: parent
+                            text: cm.modelData.label
+                            color: cm.c
+                            font.family: Theme.fontData
+                            font.pixelSize: 11
+                            font.bold: true
+                        }
+                    }
+                }
+            }
+        }
+
         // High-visibility Basic-T HUD (inset-aware so side readouts & VSI clear CAS and the telemetry column)
         HudItem {
             id: hud
@@ -580,6 +635,119 @@ Item {
                 }
                 ZoneAnnunciators {
                     width: Theme.annunW
+                }
+            }
+        }
+
+        // CAMERA GEOLOCATION marks panel, at the bottom right of the mini-map (and of the rotor load)
+        Rectangle {
+            id: camMarksPanel
+            objectName: "camMarksPanel"
+            visible: CamGeo.count > 0 && !Replay.loaded
+            readonly property real rowH: Theme.fsSm + 12
+            x: rotorFloat.visible ? rotorFloat.x + rotorFloat.width + Theme.gutter
+                                  : miniFrame.x + miniFrame.width + Theme.gutter + (view.swapped ? mapZoom.btnSize + 10 : 0)
+            z: 7
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Theme.gutter
+            width: Math.min(flight.width - x - rail.width - 28, 390)
+            height: cmCol.implicitHeight + 18
+            radius: Theme.radiusMd
+            color: Theme.glassHudStrong
+            border.color: Theme.borderInput
+            border.width: 1
+            Column {
+                id: cmCol
+                x: 12; y: 9
+                width: camMarksPanel.width - 24
+                spacing: 5
+                Item {
+                    width: parent.width
+                    height: 18
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Theme.tr("CAMERA MARKS") + "  " + CamGeo.count
+                        color: Theme.textMuted
+                        font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.2
+                    }
+                    Text {
+                        id: cmClear
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Theme.tr("CLEAR")
+                        color: cmClearHover.hovered ? Theme.statusRed : Theme.textDim
+                        font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold
+                        HoverHandler { id: cmClearHover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: CamGeo.clear() }
+                    }
+                }
+                ListView {
+                    id: cmList
+                    objectName: "camMarksList"
+                    width: parent.width
+                    height: Math.min(count, 4) * camMarksPanel.rowH
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: CamGeo.marks
+                    delegate: Rectangle {
+                        id: mr
+                        required property var modelData
+                        readonly property bool sel: modelData.id === CamGeo.selectedId
+                        width: cmList.width
+                        height: camMarksPanel.rowH
+                        radius: Theme.radiusXs
+                        color: sel ? Qt.rgba(76 / 255, 154 / 255, 1, 0.16) : mrHover.hovered ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
+                        HoverHandler { id: mrHover }
+                        TapHandler { onTapped: CamGeo.select(mr.sel ? 0 : mr.modelData.id) }
+                        Row {
+                            x: 6
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 8
+                            Text { width: 28; text: mr.modelData.label; color: mr.sel ? Theme.accentBlue : Theme.modeManual; font.family: Theme.fontData; font.pixelSize: 11; font.bold: true }
+                            Text {
+                                text: mr.modelData.latText + "  " + mr.modelData.lonText
+                                color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 11
+                                HoverTip { text: mr.modelData.timeText + " · " + mr.modelData.rangeText + " · " + mr.modelData.alt.toFixed(0) + " m AMSL" }
+                            }
+                            Text {
+                                text: mr.modelData.errorText + (mr.modelData.ground === "flat" ? " ▱" : "")
+                                color: mr.modelData.error >= 0 && mr.modelData.error <= 25 ? Theme.textMuted : Theme.accentOrange
+                                font.family: Theme.fontData; font.pixelSize: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                        Row {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+                            Repeater {
+                                model: [["⌖", "Set as GCS target", Theme.accentOrange], ["⧉", "Copy coordinates", Theme.accentBlue], ["✕", "Delete", Theme.statusRed]]
+                                delegate: Text {
+                                    id: mb
+                                    required property var modelData
+                                    required property int index
+                                    width: 20
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: modelData[0]
+                                    color: mbHover.hovered ? modelData[2] : Theme.textDim
+                                    font.pixelSize: 12
+                                    HoverHandler { id: mbHover; cursorShape: Qt.PointingHandCursor }
+                                    TapHandler {
+                                        onTapped: {
+                                            const id = mr.modelData.id
+                                            if (mb.index === 0) CamGeo.setAsTarget(id)
+                                            else if (mb.index === 1) CamGeo.copy(id)
+                                            else CamGeo.remove(id)
+                                        }
+                                    }
+                                    ToolTip.visible: mbHover.hovered
+                                    ToolTip.text: Theme.tr(modelData[1])
+                                    ToolTip.delay: 500
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -742,7 +910,9 @@ Item {
             && ["AUTO", "GUIDED", "RTL", "SMART_RTL", "QRTL", "AUTO_RTL"].indexOf(Vehicle.flightMode) >= 0
 
         Flickable {
-            anchors.fill: parent
+            // No taller than the cards: under them a click or a drag is the view's
+            width: parent.width
+            height: Math.min(parent.height, contentHeight)
             contentWidth: width
             contentHeight: railCol.implicitHeight + 8
             clip: true

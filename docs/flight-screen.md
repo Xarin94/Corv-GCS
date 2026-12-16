@@ -38,6 +38,7 @@ This page goes through it element by element.
 | Bottom centre | LIDAR and ROS strips, when those features are on (lifted above the replay bar) | [Strips](#lidar-and-ros-strips) |
 | Bottom left | Mini-map (with touch-accessible + / − zoom buttons) | [Mini-map](#mini-map) |
 | Bottom, right of the mini-map | Rotor load, flaps, or sail and rudder | [Rotor load](#rotor-load) |
+| Beside them | CAMERA MARKS: the points located on the camera picture | [Locating points](#locating-points-on-the-picture) |
 | Bottom | Command bar: state, health, commands | [Command bar](#command-bar) |
 | Left edge, under FFT | GCS OPTIONS tab: the side panel (vehicle, actions, RTL, target, messages, log replay) | [Side panel](side-panel.md) |
 
@@ -587,6 +588,35 @@ reached or has ended; a click while it is connecting gives up. In AR mode the sc
 ridges, isolines, the route, home, traffic — is blended over the camera image (its black lets the
 picture through), so the route and the HUD overlay the real picture. The button is cyan with the
 camera alone and amber in AR.
+
+### Locating points on the picture
+
+![A click on the picture places a point on the ground](images/camera-geolocation.jpg)
+
+With the stream on, the cursor over the picture is a crosshair: a **click** follows the ray through
+that pixel down to the ground and places a numbered mark, **P1**, **P2**… The camera's mount, angle
+of view and video delay are set in [SYS CONFIG → CAMERA GEOLOCATION](sys-config.md#camera-geolocation);
+the frame on screen is matched with the vehicle's attitude and position when it was taken, and the
+ground is the elevation data, Copernicus GLO-30 (or a flat ground at home). A message at the top gives the point,
+its estimated error and its distance; a click on the sky or past the range places nothing.
+
+Each mark shows up:
+
+- **On the picture**, as a ring with its label, drawn again with the pose of every frame so it stays
+  on what was clicked while the vehicle moves (a check of the settings: see SYS CONFIG).
+- **On the mini-map** and the 2D map, as a yellow dot with its label, in the circle of its error when
+  that is large enough to see.
+- **In the 3D view**, as a pole on the terrain with its label and the ring of its error. In AR the
+  3D view is the nose's, not the camera's, so there the picture's rings alone mark the points.
+- **In the CAMERA MARKS list**, right of the mini-map, newest first: label, latitude, longitude and
+  error (amber above 25 m; ▱ on the flat ground). The mouse on the coordinates gives the time, the
+  distance from the camera and the ground's height. A click on a row picks the mark (cyan
+  everywhere); the buttons on the right make it the [GCS target](side-panel.md#target) (distance and direction
+  in the command bar), copy its coordinates, or delete it. **CLEAR** deletes them all, after asking.
+
+The marks are saved and come back at the next start.
+
+![Marks in the 3D view](images/camera-marks-3d.jpg)
 
 ## Logs and replay
 
