@@ -125,18 +125,6 @@ StoreIndex MissionStore::rebuildIndex()
     }
     std::sort(idx.logs.begin(), idx.logs.end(), [](const LogEntry &a, const LogEntry &b) { return a.modified > b.modified; });
 
-    QJsonArray jm, jl;
-    for (const MissionEntry &e : idx.missions)
-        jm.append(QJsonObject{{u"id"_s, e.id}, {u"file"_s, e.file}, {u"name"_s, e.name},
-                              {u"notes"_s, e.notes}, {u"created"_s, e.created}, {u"modified"_s, e.modified},
-                              {u"waypoints"_s, e.waypoints}, {u"distanceM"_s, e.distanceM}});
-    for (const LogEntry &l : idx.logs)
-        jl.append(QJsonObject{{u"file"_s, l.file}, {u"name"_s, l.name}, {u"type"_s, l.type},
-                              {u"size"_s, l.size}, {u"modified"_s, l.modified}});
-    const QJsonObject index{{u"version"_s, 1}, {u"updated"_s, isoNow()}, {u"root"_s, idx.root},
-                            {u"portable"_s, idx.portable}, {u"missions"_s, jm}, {u"logs"_s, jl}};
-    QString err;
-    if (!writeJson(DataRoot::root() + u"/index.json"_s, index, &err)) LOG_W("store") << "could not write index.json:" << err;
     return idx;
 }
 
@@ -148,7 +136,8 @@ MissionStore::Saved MissionStore::save(const QString &id, const QString &name, c
         return {};
     }
     const QString dir = DataRoot::missionsDir();
-    QString targetId = id;
+    QString targetId = QFileInfo(id).fileName();
+    if (targetId == "."_L1 || targetId == ".."_L1) targetId.clear();
     QString created = isoNow();
     if (!targetId.isEmpty()) {
         QJsonObject old;
@@ -174,7 +163,6 @@ MissionStore::Saved MissionStore::save(const QString &id, const QString &name, c
     };
     const QString file = dir + '/'_L1 + targetId + u".json"_s;
     if (!writeJson(file, payload, error)) return {};
-    rebuildIndex();
     LOG_I("store") << u"mission saved: \"%1\" (%2 items, vehicle type %3) → %4"_s.arg(payload.value(u"name"_s).toString()).arg(items.size()).arg(vehicleType).arg(file);
     return {targetId, file, payload.value(u"name"_s).toString()};
 }
@@ -201,7 +189,6 @@ bool MissionStore::remove(const QString &id)
     const QString file = DataRoot::missionsDir() + '/'_L1 + QFileInfo(id).fileName() + u".json"_s;
     if (QFile::exists(file)) QFile::remove(file);
     LOG_I("store") << "mission deleted:" << id;
-    rebuildIndex();
     return true;
 }
 

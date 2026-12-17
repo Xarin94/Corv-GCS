@@ -5,7 +5,6 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QRegularExpression>
 #include <algorithm>
 #include <cmath>
 
@@ -21,11 +20,7 @@ const QString kFavKey = u"corv.params.favorites"_s;
 QSet<QString> loadSet(const QString &key)
 {
     QSet<QString> out;
-    QJsonArray arr;
-    const QJsonValue j = Settings::instance().json(key);
-    if (j.isArray()) arr = j.toArray();
-    else if (j.isString()) arr = QJsonDocument::fromJson(j.toString().toUtf8()).array();
-    for (const QJsonValue &v : arr)
+    for (const QJsonValue &v : Settings::instance().jsonArray(key))
         if (v.isString() && !v.toString().isEmpty()) out.insert(v.toString());
     return out;
 }
@@ -138,21 +133,6 @@ QStringList ParamCatalog::groups(const QStringList &names)
 
 QString ParamCatalog::description(const QString &name)
 {
-    const auto &desc = table(paramdata::kDescriptions);
-    if (auto it = desc.constFind(name); it != desc.cend()) return *it;
-    // Indexed parameters: SERVO5_FUNCTION reads like SERVO1_FUNCTION (first digit run -> n)
-    static const QRegularExpression digits(u"\\d+"_s);
-    const auto first = digits.match(name);
-    if (first.hasMatch()) {
-        QString base = name;
-        base.replace(first.capturedStart(), first.capturedLength(), u"n"_s);
-        for (auto it = desc.cbegin(); it != desc.cend(); ++it) {
-            QString k = it.key();
-            const auto m = digits.match(k);
-            if (m.hasMatch()) k.replace(m.capturedStart(), m.capturedLength(), u"n"_s);
-            if (k == base) return it.value();
-        }
-    }
     return table(paramdata::kGroupHints).value(name.section('_'_L1, 0, 0));
 }
 

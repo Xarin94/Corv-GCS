@@ -27,11 +27,11 @@ namespace {
 // Modern synthetic-vision HUD style: fine 1.5 px geometric strokes with a soft
 // 0.7 px contrast casing for crisp legibility against bright sky, snow, and terrain.
 const QColor kInk(255, 255, 255);
-const QColor kShadow(0, 0, 0, 175);
+const QColor kShadow(0, 0, 0, 215);
 const QColor kCyan(0x4C, 0x9A, 0xFF);
 constexpr double kShadowOffset = 1.1;
-constexpr double kShadowWidth = 2.9;
-constexpr double kLineWidth = 1.75;
+constexpr double kShadowWidth = 3.2;
+constexpr double kLineWidth = 1.85;
 constexpr double kStepWidth = 8;   // px per degree on the heading tape
 constexpr int kTapeSteps = 61;     // degrees shown on the heading tape
 constexpr int kMaxMsgs = 5;
@@ -645,7 +645,7 @@ void HudSpeedBox::draw(QPainter *p)
     constexpr double w = 78, h = 30, x0 = 4, y0 = 15;
     p->save();
     p->setPen(Qt::NoPen);
-    p->setBrush(QColor(0, 0, 0, 115));
+    p->setBrush(QColor(0, 0, 0, 155));
     p->drawRoundedRect(QRectF(x0, y0, w, h), 3, 3);
     p->restore();
 
@@ -702,7 +702,7 @@ void HudAltBox::draw(QPainter *p)
     constexpr double w = 84, h = 30, x0 = 10, y0 = 15;
     p->save();
     p->setPen(Qt::NoPen);
-    p->setBrush(QColor(0, 0, 0, 115));
+    p->setBrush(QColor(0, 0, 0, 155));
     p->drawRoundedRect(QRectF(x0, y0, w, h), 3, 3);
     p->restore();
 

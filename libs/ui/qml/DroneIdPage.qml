@@ -121,8 +121,8 @@ Flickable {
                 options: [{ value: "0", label: "Telemetry only" }, { value: "1", label: "Remote ID only" },
                           { value: "2", label: "Telemetry and Remote ID" }]
             }
-            CfgCheck { id: nanChk; text: "WI-FI NAN"; checked: true; tip: "Neighbour Awareness Networking frames: phones with Wi-Fi Aware" }
-            CfgCheck { id: beaconChk; text: "WI-FI BEACON"; checked: true; tip: "Remote ID in the beacons of the board: every phone that scans Wi-Fi" }
+            CfgCheck { id: nanChk; text: "WI-FI NAN"; checked: true; onToggled: (v) => checked = v; tip: "Neighbour Awareness Networking frames: phones with Wi-Fi Aware" }
+            CfgCheck { id: beaconChk; text: "WI-FI BEACON"; checked: true; onToggled: (v) => checked = v; tip: "Remote ID in the beacons of the board: every phone that scans Wi-Fi" }
             ParamField { id: pwrIn; label: "TX POWER (dBm)"; param: "DID_WIFI_PWR"; decimals: 0; fallback: "17"; fieldWidth: 80 }
             Row {
                 spacing: 6
@@ -227,11 +227,12 @@ Flickable {
                 fallback: "1"
                 options: [{ value: "0", label: "Sent by the GCS" }, { value: "1", label: "Takeoff point" }]
             }
-            CfgCheck { id: enforceChk; text: "BLOCK ARMING UNTIL REMOTE ID IS COMPLETE"; tip: "DID_OPTIONS bit 0" }
-            CfgCheck { id: nonGpsChk; text: "ACCEPT A POSITION WITHOUT GPS"; tip: "DID_OPTIONS bit 1: no emergency status when flying without a GPS fix" }
+            CfgCheck { id: enforceChk; text: "BLOCK ARMING UNTIL REMOTE ID IS COMPLETE"; onToggled: (v) => checked = v; tip: "DID_OPTIONS bit 0" }
+            CfgCheck { id: nonGpsChk; text: "ACCEPT A POSITION WITHOUT GPS"; onToggled: (v) => checked = v; tip: "DID_OPTIONS bit 1: no emergency status when flying without a GPS fix" }
             CfgCheck {
                 id: lockChk
                 text: "LOCK THE UAS ID AT ITS FIRST RECEPTION"
+                onToggled: (v) => checked = v
                 tip: "DID_OPTIONS bit 2: afterwards only erasing the NVS partition of the board changes it"
             }
             CfgNote {

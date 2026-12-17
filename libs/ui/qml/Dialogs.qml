@@ -18,31 +18,25 @@ Item {
     Connections {
         target: Plan
         function onToast(text) { host.toast(text) }
-        function onConfirmRequested(t, msg) { host.hubQuestion = false; host.token = t; host.message = msg; host.mode = "confirm"; okBtn.forceActiveFocus() }
-        function onPromptRequested(t, msg, value) { host.hubQuestion = false; host.token = t; host.message = msg; host.mode = "prompt"; input.text = value; input.forceActiveFocus(); input.selectAll() }
     }
     Connections {
         target: SysConfig
         function onToast(text) { host.toast(text) }
     }
 
-    property bool hubQuestion: false
     Connections {
         target: DialogHub
         function onToastRequested(text) { host.toast(text) }
-        function onConfirmRequested(t, msg) { host.hubQuestion = true; host.token = t; host.message = msg; host.mode = "confirm"; okBtn.forceActiveFocus() }
-        function onPromptRequested(t, msg, value) { host.hubQuestion = true; host.token = t; host.message = msg; host.mode = "prompt"; input.text = value; input.forceActiveFocus(); input.selectAll() }
+        function onConfirmRequested(t, msg) { host.token = t; host.message = msg; host.mode = "confirm"; okBtn.forceActiveFocus() }
+        function onPromptRequested(t, msg, value) { host.token = t; host.message = msg; host.mode = "prompt"; input.text = value; input.forceActiveFocus(); input.selectAll() }
     }
 
     function close(ok) {
         const t = token
         const text = input.text
-        const hub = hubQuestion
         mode = ""
         token = -1
-        hubQuestion = false
-        if (hub) DialogHub.answer(t, ok, text)
-        else Plan.answer(t, ok, text)
+        DialogHub.answer(t, ok, text)
     }
 
     // ── Floating notification toasts ──

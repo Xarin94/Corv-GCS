@@ -25,9 +25,7 @@ const char *const kFolderKey = "dialog-dir.log-replay";
 /// log-fft-cfg as an object, whether stored as JSON or as the string localStorage kept
 QJsonObject fftConfig()
 {
-    const QJsonValue v = Settings::instance().json(u"log-fft-cfg"_s);
-    if (v.isObject()) return v.toObject();
-    return QJsonDocument::fromJson(v.toString().toUtf8()).object();
+    return Settings::instance().jsonObject(u"log-fft-cfg"_s);
 }
 }
 

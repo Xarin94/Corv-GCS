@@ -269,7 +269,22 @@ CalibrationController::CalibrationController(MessageBus *bus, CommandSender *cmd
 
     if (m_hub) {
         connect(m_hub, &VehicleHub::selectedVehicleChanged, this, [this](int) {
-            if (!m_mag.running && !m_mag.starting) magClear();
+            // The pages are those of the selected vehicle: what runs on the other one ends there
+            if (accelActive()) {
+                ++m_accelRun;
+                failAccel(u"Another vehicle was selected: the first one waits for the positions until it is rebooted."_s);
+            }
+            const bool running = m_mag.running || m_mag.starting;
+            if (running) {
+                LOG_W("calibration") << "compass calibration of SYS ID" << m_mag.on.sys << "cancelled: another vehicle selected";
+                m_cmd->cancelMagCal(0, {}, m_mag.on);
+                endMag({});
+            }
+            m_mag = {};
+            m_magReboot = false;
+            magClear();
+            setMagButtons(true, false, false);
+            setMagText(running ? u"Cancelled: another vehicle was selected. Nothing was saved."_s : u"Not running."_s, QString());
             rebuildParamViews();
         }, Qt::QueuedConnection);
     }
@@ -729,14 +744,14 @@ void CalibrationController::compassPageShown(bool shown)
 void CalibrationController::raiseRates()
 {
     const std::pair<uint32_t, double> want[] = {{191, 5}, {192, 2}, {27, 20}, {116, 20}, {129, 20}};
-    for (const auto &[id, hz] : want) m_cmd->setMessageInterval(id, hz);
+    for (const auto &[id, hz] : want) m_cmd->setMessageIntervalFor(m_mag.on.sys, m_mag.on.comp, id, hz);
 }
 
 void CalibrationController::restoreRates()
 {
     if (!linked()) return;
-    for (uint32_t id : {191u, 192u, 116u, 129u}) m_cmd->resetMessageInterval(id);
-    m_cmd->setMessageInterval(27, 10);   // what requestAllDataStreams asks for
+    for (uint32_t id : {191u, 192u, 116u, 129u}) m_cmd->resetMessageIntervalFor(m_mag.on.sys, m_mag.on.comp, id);
+    m_cmd->setMessageIntervalFor(m_mag.on.sys, m_mag.on.comp, 27, 10);   // what requestAllDataStreams asks for
 }
 
 void CalibrationController::magStart()
@@ -746,6 +761,7 @@ void CalibrationController::magStart()
     m_magFinish.stop();
     m_magEndedAt = 0;
     m_mag = Mag{};
+    m_mag.on = m_cmd->target();
     m_mag.starting = true;
     m_samples.clear();
     m_magReboot = false;
@@ -755,6 +771,7 @@ void CalibrationController::magStart()
 
     raiseRates();
     m_cmd->startMagCal(0, true, autosave, 0, false, [this](bool got, const CommandSender::Ack &ack) {
+        if (!m_mag.starting) return;   // given up meanwhile: another vehicle selected
         m_mag.starting = false;
         if (!got) {
             setMagButtons(true, false, false);
@@ -786,6 +803,7 @@ void CalibrationController::onMagProgress(const MavMessage &mm)
         if (wallMs() - m_magEndedAt < 4000) return;   // still under way when the cancel went out
         // Started elsewhere, or before this page was opened: follow it
         m_mag = Mag{};
+        m_mag.on = {mm.msg.sysid, mm.msg.compid};
         m_mag.running = true;
         setMagButtons(false, false, true);
     }
@@ -897,15 +915,21 @@ void CalibrationController::magAccept()
 void CalibrationController::magCancel()
 {
     // Stop here regardless of the answer
-    m_cmd->cancelMagCal(0, [this](bool, const CommandSender::Ack &) {
-        m_magFinish.stop();
-        m_magEndedAt = wallMs();
-        m_mag.running = false;
-        restoreRates();
-        refreshCoverage();
-        setMagButtons(true, false, false);
-        setMagText(u"Cancelled. Nothing was saved."_s, QString());
-    });
+    m_cmd->cancelMagCal(0, [this, on = m_mag.on](bool, const CommandSender::Ack &) {
+        if (m_mag.running && on.sys == m_mag.on.sys) endMag(u"Cancelled. Nothing was saved."_s);
+    }, m_mag.on);
+}
+
+/// A calibration given up: the vehicle it ran on gets its message rates back.
+void CalibrationController::endMag(const QString &text)
+{
+    m_magFinish.stop();
+    m_magEndedAt = wallMs();
+    m_mag.running = false;
+    restoreRates();
+    refreshCoverage();
+    setMagButtons(true, false, false);
+    setMagText(text, QString());
 }
 
 void CalibrationController::magReboot()

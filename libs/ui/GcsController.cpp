@@ -115,31 +115,31 @@ void GcsController::createViewModels()
     m_sysConfig = new SysConfig(m_hub, m_cmd, this);
     m_plan = new PlanController(m_hub, m_cmd, this);
     // In-page dialogs for every view model, and SETUP → PARAMETERS (QML singletons DialogHub, Params)
-    m_dialogs = new DialogHub(this);
+    new DialogHub(this);
     m_params = new ParamStore(m_link, m_bus.get(), m_cmd, m_hub, this);
-    m_paramsUi = new ParamsController(m_params, m_hub, this);
+    new ParamsController(m_params, m_hub, this);
     // SETUP → LOG DOWNLOAD: the DataFlash logs on the vehicle's SD card (QML singleton Logs)
-    m_logs = new LogsController(m_link, m_bus.get(), m_cmd, m_hub, this);
+    new LogsController(m_link, m_bus.get(), m_cmd, m_hub, this);
     // FLIGHT MODES, FAILSAFE, PID / EXT TUNING, RADIO CAL, VIBRATIONS, SERVO / RELAY (QML singleton SetupCfg)
-    m_setup = new SetupController(m_params, m_cmd, m_hub, this);
+    new SetupController(m_params, m_cmd, m_hub, this);
     // SETUP → SIMULATION: the ArduPilot SITL launcher (QML singleton Sitl)
-    m_sitl = new SitlController(m_conn, m_sysConfig, this);
+    new SitlController(m_conn, m_sysConfig, this);
     // SETUP → ACCELEROMETER, COMPASS, GYRO / BARO (QML singleton Calibration)
-    m_calibration = new CalibrationController(m_bus.get(), m_cmd, m_params, m_hub, this);
+    new CalibrationController(m_bus.get(), m_cmd, m_params, m_hub, this);
     // The flight screen: EKF STATUS, SENSORS and FFT bars, annunciators (QML singletons Ekf, Sensors, Fft, Annunciators)
     m_ekf = new EkfController(m_bus.get(), m_link, m_cmd, m_hub, this);
     m_fft = new FftController(m_bus.get(), this, m_hub);
     m_sensors = new SensorsController(m_bus.get(), m_cmd, m_hub, this);
-    m_annun = new AnnunciatorController(m_hub, this);
+    new AnnunciatorController(m_hub, this);
     // UAS geographical zones: maps, terrain, height warnings (QML singleton GeoZones)
     m_geo = new GeoZoneController(m_hub, m_plan, this);
     // SETUP → RTK / GPS INJECT: RTCM corrections to the vehicle (QML singleton Rtk)
-    m_rtk = new RtkController(m_link, m_hub, this);
+    new RtkController(m_link, m_hub, this);
     // SETUP → TELEMETRY FORWARD: MAVLink mirror and LTM outputs (QML singleton TelForward)
-    m_telForward = new TelForwardController(m_link, m_hub, this);
+    new TelForwardController(m_link, m_hub, this);
     // SETUP → CELLULAR LINK and the LTE cell readouts (QML singleton Lte)
-    m_lte = new LteController(m_link, m_conn, m_cmd, m_hub, this);
-    m_joystick = new JoystickController(m_cmd, m_hub, this);
+    new LteController(m_link, m_conn, m_cmd, m_hub, this);
+    new JoystickController(m_cmd, m_hub, this);
     // SETUP → LIDAR: the Livox point cloud (QML singleton Lidar); SETUP → ROS: the
     // rosbridge surface (QML singleton Ros). Each client on a thread of its own
     m_lidar = new LidarController(m_bus.get(), m_hub, this);
@@ -155,10 +155,10 @@ void GcsController::createViewModels()
     m_logThread.start();
     m_replay = new ReplayController(m_replayEngine, m_fft, this);
     // GCS OPTIONS: the reference point and the RTL parameters (QML singletons Target, Rtl)
-    m_target = new TargetController(m_vehicle, this);
-    m_rtl = new RtlOptions(m_params, m_hub, this);
+    new TargetController(m_vehicle, this);
+    new RtlOptions(m_params, m_hub, this);
     // SETUP → DRONE ID: the Remote ID identity and broadcast (QML singleton RemoteId)
-    m_remoteId = new RemoteIdController(m_link, m_bus.get(), m_cmd, m_params, m_hub, this);
+    new RemoteIdController(m_link, m_bus.get(), m_cmd, m_params, m_hub, this);
     // FPV camera: the RTSP stream on the video thread (QML singleton Fpv)
     m_fpv = new FpvController(this);
     // Another flight stack: the LIDAR page reads the sensor that goes with it
@@ -170,7 +170,7 @@ void GcsController::createViewModels()
     // CAMERA GEOLOCATION: a click on the picture becomes a point on the ground (QML singleton CamGeo)
     new CameraGeoController(m_hub, this);
     // The update check at start and the one-click install (QML singleton Updates)
-    m_updates = new UpdateController(m_hub, this);
+    new UpdateController(m_hub, this);
 }
 
 void GcsController::createTerrainFeed()
@@ -345,29 +345,6 @@ QVariantList GcsController::serialPorts() const
     return out;
 }
 
-void GcsController::connecting()
-{
-    m_state = u"CONNECTING"_s;
-    m_error.clear();
-    m_replay->setConnectionState(m_state);
-    emit connectionStateChanged();
-}
-
-void GcsController::connectLink(const QString &type, const QString &address, int portOrBaud)
-{
-    connecting();
-    QVariantMap o;
-    if (type == "TCP"_L1 || type == "UDP"_L1) {
-        o[u"host"_s] = address;
-        o[u"port"_s] = portOrBaud;
-        m_conn->connectLink(type == "TCP"_L1 ? QLatin1String(LinkManager::kMavlinkTcp) : QLatin1String(LinkManager::kMavlinkUdp), o);
-    } else {
-        o[u"port"_s] = address;
-        o[u"baudRate"_s] = portOrBaud;
-        m_conn->connectLink(QLatin1String(LinkManager::kMavlinkSerial), o);
-    }
-}
-
 void GcsController::disconnectLink() { m_conn->disconnectLink(); }
 void GcsController::disconnectLinkId(int linkId) { m_conn->disconnectLinkId(linkId); }
 void GcsController::selectVehicle(int sysId) { if (m_hub) m_hub->selectVehicle(sysId); }
@@ -375,26 +352,12 @@ void GcsController::clearTrails() { if (m_hub) m_hub->clearTrails(); }
 
 void GcsController::connectType(const QString &type, const QString &address, int portOrBaud)
 {
-    if (type == "mavlink-tcp"_L1) connectLink(u"TCP"_s, address, portOrBaud);
-    else if (type == "mavlink-udp"_L1) connectLink(u"UDP"_s, address, portOrBaud);
-    else if (type == "mavlink-serial"_L1) connectLink(u"SERIAL"_s, address, portOrBaud);
-    else if (const linktype::LinkType *t = linktype::find(type)) {
-        connecting();
-        QVariantMap o;
-        if (t->medium == linktype::Medium::Serial) {
-            o[u"port"_s] = address;
-            o[u"baudRate"_s] = portOrBaud;
-        } else {
-            o[u"host"_s] = address;
-            o[u"port"_s] = portOrBaud;
-        }
-        // The poll profile of MSP, from SETUP -> CONNECTION (msp-profile: normal | slow)
-        if (t->protocol == linktype::Protocol::Msp) o[u"profile"_s] = Settings::instance().value(u"msp-profile"_s, u"normal"_s).toString();
-        m_conn->connectLink(type, o);
-    } else {
-        m_error = u"Unknown connection type: %1"_s.arg(type);
-        emit connectionStateChanged();
-    }
+    m_state = u"CONNECTING"_s;
+    m_error.clear();
+    m_replay->setConnectionState(m_state);
+    emit connectionStateChanged();
+    // The poll profile of MSP, from SETUP -> CONNECTION (msp-profile: normal | slow)
+    m_conn->connectLink(type, address, portOrBaud, Settings::instance().value(u"msp-profile"_s, u"normal"_s).toString());
 }
 
 QVariantList GcsController::linkTypes() const

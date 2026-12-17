@@ -59,7 +59,6 @@ ConnectionManager::ConnectionManager(LinkManager *link, VehicleHub *hub, Message
     });
     connect(m_link, &LinkManager::connectFailed, this, [this](const QString &type, const QString &error) {
         LOG_E("conn") << "connect" << type << "failed:" << error;
-        m_type.clear();
         emit connectFailed(type, error);
     });
     connect(m_link, &LinkManager::connectionState, this, [this](const QString &st) {
@@ -69,7 +68,6 @@ ConnectionManager::ConnectionManager(LinkManager *link, VehicleHub *hub, Message
         m_prevArmed.clear();
         m_homeKnown.clear();
         m_limitsAsked.clear();
-        m_type.clear();
     });
 
     m_bus->subscribe(MAVLINK_MSG_ID_HOME_POSITION, this, [this](const MavMessage &m) {
@@ -102,35 +100,16 @@ void ConnectionManager::bootstrapVehicle(int sysId, int compId)
     startHomePolling();
 }
 
-void ConnectionManager::connectLink(const QString &type, const QVariantMap &o)
+void ConnectionManager::connectLink(const QString &type, const QString &address, int portOrBaud, const QString &profile)
 {
-    QStringList shown;
-    for (auto it = o.cbegin(); it != o.cend(); ++it)
-        if (!it.key().contains("key"_L1, Qt::CaseInsensitive) && !it.key().contains("pass"_L1, Qt::CaseInsensitive))
-            shown << it.key() + '='_L1 + it.value().toString();
-    LOG_I("conn") << "connect" << type << shown.join(' '_L1);
-    m_type = type;
     m_hub->awaitSceneOriginFix();
-    if (type == QLatin1String(LinkManager::kMavlinkSerial))
-        m_link->connectSerial(o.value(u"port"_s).toString(), o.value(u"baudRate"_s, 57600).toInt());
-    else if (type == QLatin1String(LinkManager::kMavlinkUdp))
-        m_link->connectUdp(o.value(u"host"_s, u"127.0.0.1"_s).toString(), o.value(u"port"_s, 14550).toInt());
-    else if (type == QLatin1String(LinkManager::kMavlinkTcp))
-        m_link->connectTcp(o.value(u"host"_s, u"127.0.0.1"_s).toString(), o.value(u"port"_s, 5760).toInt());
-    else if (type == QLatin1String(LinkManager::kMavlinkLte))
-        m_link->connectLte(o);
-    else if (type == QLatin1String(LinkManager::kMspSerial))
-        m_link->connectMspSerial(o.value(u"port"_s).toString(), o.value(u"baudRate"_s, 115200).toInt(),
-                                 o.value(u"profile"_s, u"normal"_s).toString());
-    else if (type == QLatin1String(LinkManager::kMspTcp))
-        m_link->connectMspTcp(o.value(u"host"_s, u"127.0.0.1"_s).toString(), o.value(u"port"_s, 5760).toInt(),
-                              o.value(u"profile"_s, u"normal"_s).toString());
-    else if (linktype::protocolOf(type) == linktype::Protocol::Dji)
-        m_link->connectDji(type, o.value(o.contains(u"host"_s) ? u"host"_s : u"port"_s).toString(), o.contains(u"host"_s) ? o.value(u"port"_s).toInt() : 0);
-    else {
-        LOG_E("conn") << "unknown connection type" << type;
-        emit connectFailed(type, u"Unknown connection type: %1"_s.arg(type));
-    }
+    m_link->open(type, address, portOrBaud, profile);
+}
+
+void ConnectionManager::connectLte(const QVariantMap &options)
+{
+    m_hub->awaitSceneOriginFix();
+    m_link->connectLte(options);
 }
 
 void ConnectionManager::disconnectLink()

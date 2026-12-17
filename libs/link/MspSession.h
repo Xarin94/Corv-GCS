@@ -90,6 +90,7 @@ private:
     void onTimeout();
     void reply(int cmd, const QByteArray &payload);
     void rejected(int cmd);
+    void replacePoll(int from, int to);
     void decode(int cmd, const QByteArray &p);
     void request(int cmd, const QByteArray &payload, int timeoutMs, std::function<void(const QByteArray &)> ok,
                  std::function<void(const QString &)> fail);

@@ -279,11 +279,13 @@ void RtkController::ntripOpen()
 
     auto *sock = new QSslSocket(this);
     m_ntrip = sock;
-    sock->setPeerVerifyMode(QSslSocket::VerifyNone);   // rejectUnauthorized: false
-    const auto onConnect = [this, sock] {
+    auto sanitizeHdr = [](QString s) { return s.remove('\r'_L1).remove('\n'_L1).trimmed(); };
+    const auto onConnect = [this, sock, sanitizeHdr] {
         const NtripConfig &cc = *m_ntripCfg;
-        QByteArray req = "GET /" + cc.mountpoint.toUtf8() + " HTTP/1.1\r\n" + "Host: " + cc.host.toUtf8() + ':' +
-                         QByteArray::number(cc.port) + "\r\n" + "User-Agent: NTRIP CORV-GCS\r\n" + "Accept: */*\r\n";
+        const QByteArray mp = sanitizeHdr(cc.mountpoint).toUtf8();
+        const QByteArray h = sanitizeHdr(cc.host).toUtf8();
+        QByteArray req = "GET /" + mp + " HTTP/1.1\r\nHost: " + h + ':' +
+                         QByteArray::number(cc.port) + "\r\nUser-Agent: NTRIP CORV-GCS\r\nAccept: */*\r\n";
         if (!cc.username.isEmpty() || !cc.password.isEmpty()) req += basicAuth(cc.username, cc.password);
         req += "Connection: close\r\n\r\n";
         sock->write(req);
@@ -291,7 +293,9 @@ void RtkController::ntripOpen()
     };
     if (c.tls) connect(sock, &QSslSocket::encrypted, this, onConnect);
     else connect(sock, &QSslSocket::connected, this, onConnect);
-    connect(sock, &QSslSocket::sslErrors, sock, [sock](const QList<QSslError> &) { sock->ignoreSslErrors(); });
+    connect(sock, &QSslSocket::sslErrors, this, [this](const QList<QSslError> &errs) {
+        if (!errs.isEmpty()) LOG_E("ntrip") << "TLS verification failed:" << errs.first().errorString();
+    });
     connect(sock, &QSslSocket::readyRead, this, &RtkController::ntripOnData);
     connect(sock, &QSslSocket::errorOccurred, this, [this, sock](QAbstractSocket::SocketError e) {
         if (e == QAbstractSocket::RemoteHostClosedError && m_headerParsed) return;   // the close handles it
@@ -477,11 +481,11 @@ void RtkController::fetchSourcetable(const QVariantMap &cfg)
     m_tableDone = false;
     auto *sock = new QSslSocket(this);
     m_table = sock;
-    sock->setPeerVerifyMode(QSslSocket::VerifyNone);
     const QString user = cfg.value(u"username"_s).toString(), pass = cfg.value(u"password"_s).toString();
     const bool tls = cfg.value(u"tls"_s).toBool();
-    const auto onConnect = [sock, host, port, user, pass] {
-        QByteArray req = "GET / HTTP/1.1\r\nHost: " + host.toUtf8() + ':' + QByteArray::number(port) +
+    const QString cleanHost = QString(host).remove('\r'_L1).remove('\n'_L1).trimmed();
+    const auto onConnect = [sock, cleanHost, port, user, pass] {
+        QByteArray req = "GET / HTTP/1.1\r\nHost: " + cleanHost.toUtf8() + ':' + QByteArray::number(port) +
                          "\r\nUser-Agent: NTRIP CORV-GCS\r\nAccept: */*\r\n";
         if (!user.isEmpty() || !pass.isEmpty()) req += basicAuth(user, pass);
         req += "Connection: close\r\n\r\n";
@@ -489,7 +493,9 @@ void RtkController::fetchSourcetable(const QVariantMap &cfg)
     };
     if (tls) connect(sock, &QSslSocket::encrypted, sock, onConnect);
     else connect(sock, &QSslSocket::connected, sock, onConnect);
-    connect(sock, &QSslSocket::sslErrors, sock, [sock](const QList<QSslError> &) { sock->ignoreSslErrors(); });
+    connect(sock, &QSslSocket::sslErrors, this, [](const QList<QSslError> &errs) {
+        if (!errs.isEmpty()) LOG_E("ntrip") << "TLS verification failed:" << errs.first().errorString();
+    });
 
     const auto finish = [this, sock](const QString &error) {
         if (m_table != sock || m_tableDone) return;
@@ -535,11 +541,7 @@ void RtkController::fetchSourcetable(const QVariantMap &cfg)
 
 QVariantMap RtkController::saved() const
 {
-    QJsonObject o = Settings::instance().json(kNtripKey).toObject();
-    if (o.isEmpty()) {
-        const QString raw = Settings::instance().value(kNtripKey).toString();
-        if (!raw.isEmpty()) o = QJsonDocument::fromJson(raw.toUtf8()).object();
-    }
+    const QJsonObject o = Settings::instance().jsonObject(kNtripKey);
     return o.toVariantMap();
 }
 

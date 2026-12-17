@@ -1,4 +1,5 @@
 #include "gpu/OutlineRenderer.h"
+#include "gpu/RhiUtil.h"
 
 #include "core/DebugLog.h"
 
@@ -13,22 +14,8 @@ using namespace Qt::StringLiterals;
 namespace corv {
 
 namespace {
-QShader loadShader(const QString &name)
-{
-    QFile f(name);
-    if (!f.open(QIODevice::ReadOnly)) {
-        LOG_E("gpu") << "shader missing:" << name;
-        return {};
-    }
-    return QShader::fromSerialized(f.readAll());
-}
-
-/// A resource the frame's commands may still use: destroyed at the end of the frame.
-template <class T>
-void retire(std::unique_ptr<T> &p)
-{
-    if (p) p.release()->deleteLater();
-}
+using rhi::loadShader;
+using rhi::retire;
 
 struct Ubuf {
     float invViewProj[16];

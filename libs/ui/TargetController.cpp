@@ -30,13 +30,28 @@ bool TargetController::set(const QString &latText, const QString &lonText)
         DialogHub::toast(u"Target: latitude and longitude in decimal degrees"_s);
         return false;
     }
+    return setCoords(lat, lon);
+}
+
+bool TargetController::setCoords(double lat, double lon)
+{
+    if (!std::isfinite(lat) || !std::isfinite(lon) || std::abs(lat) > 90 || std::abs(lon) > 180) return false;
     m_at = LatLon{lat, lon};
+    setPicking(false);
     apply();
     return true;
 }
 
+void TargetController::setPicking(bool on)
+{
+    if (m_picking == on) return;
+    m_picking = on;
+    emit pickingChanged();
+}
+
 void TargetController::clear()
 {
+    setPicking(false);
     if (!m_at) return;
     m_at.reset();
     apply();

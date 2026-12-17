@@ -1,5 +1,6 @@
 #include "vehicle/EkfMonitor.h"
 
+#include "core/Geo.h"
 #include "link/dji/DjiNames.h"
 
 #include <algorithm>
@@ -14,9 +15,6 @@ namespace {
 constexpr double kKeepMs = kEkfWindowMs + 2000;
 constexpr double kStaleMs = 3000;           // a source silent this long is no longer shown as live
 constexpr double kAhrs2WaitMs = 250;        // longest wait for the ATTITUDE after an AHRS2
-constexpr double kDeg = 180 / M_PI;
-
-double wrapDeg(double a) { return std::fmod(std::fmod(a + 540, 360) + 360, 360) - 180; }
 
 } // namespace
 
@@ -125,7 +123,7 @@ void EkfMonitor::ingestMavlink(const mavlink_message_t &msg, double now)
         mavlink_attitude_t d;
         mavlink_msg_attitude_decode(&msg, &d);
         if (!std::isfinite(d.roll)) return;
-        m_attitude.push_back({now, d.roll * kDeg, d.pitch * kDeg, d.yaw * kDeg});
+        m_attitude.push_back({now, d.roll * kRad, d.pitch * kRad, d.yaw * kRad});
         if (m_attitude.size() > 2) m_attitude.erase(m_attitude.begin());
         resolveAhrs2(now, false);
         break;
@@ -137,7 +135,7 @@ void EkfMonitor::ingestMavlink(const mavlink_message_t &msg, double now)
         m_ap.time = now;
         m_lastSource = u"ardupilot"_s;
         resolveAhrs2(now, true);
-        m_pendingAhrs2 = Att{now, d.roll * kDeg, d.pitch * kDeg, d.yaw * kDeg};
+        m_pendingAhrs2 = Att{now, d.roll * kRad, d.pitch * kRad, d.yaw * kRad};
         resolveAhrs2(now, false);
         break;
     }
@@ -150,9 +148,9 @@ void EkfMonitor::ingestMavlink(const mavlink_message_t &msg, double now)
             get(u"djiPos"_s).push(now, d.y);
             get(u"djiHeight"_s).push(now, d.z);
         } else if (name == QLatin1String(dji::kEkfGyroBias)) {
-            get(u"djiBiasX"_s).push(now, d.x * kDeg);
-            get(u"djiBiasY"_s).push(now, d.y * kDeg);
-            get(u"djiBiasZ"_s).push(now, d.z * kDeg);
+            get(u"djiBiasX"_s).push(now, d.x * kRad);
+            get(u"djiBiasY"_s).push(now, d.y * kRad);
+            get(u"djiBiasZ"_s).push(now, d.z * kRad);
         } else {
             break;
         }
@@ -191,7 +189,7 @@ void EkfMonitor::resolveAhrs2(double now, bool force)
     Att e;
     if (p0 && p0->t <= a.t && p1.t >= a.t && p1.t > p0->t) {
         const double k = (a.t - p0->t) / (p1.t - p0->t);
-        e = {a.t, p0->r + (p1.r - p0->r) * k, p0->p + (p1.p - p0->p) * k, p0->y + wrapDeg(p1.y - p0->y) * k};
+        e = {a.t, p0->r + (p1.r - p0->r) * k, p0->p + (p1.p - p0->p) * k, p0->y + wrapDeg180(p1.y - p0->y) * k};
     } else if (p1.t >= a.t || force || now - a.t > kAhrs2WaitMs) {
         e = p1;   // the ATTITUDE stream is late or gone: the latest one will do
     } else {
@@ -199,7 +197,7 @@ void EkfMonitor::resolveAhrs2(double now, bool force)
     }
     get(u"apDRoll"_s).push(a.t, e.r - a.r);
     get(u"apDPitch"_s).push(a.t, e.p - a.p);
-    get(u"apDYaw"_s).push(a.t, wrapDeg(e.y - a.y));
+    get(u"apDYaw"_s).push(a.t, wrapDeg180(e.y - a.y));
     m_pendingAhrs2.reset();
 }
 

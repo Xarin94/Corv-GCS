@@ -429,7 +429,7 @@ Rectangle {
                 width: parent.width
                 height: choices.length > 0 ? Math.max(190, Math.min(250, main.height * 0.36)) : 132
                 radius: Theme.radiusMd
-                color: "#0D1017"
+                color: Theme.bgRecessed
                 border.color: Theme.borderSubtle
                 border.width: Theme.hairline
 

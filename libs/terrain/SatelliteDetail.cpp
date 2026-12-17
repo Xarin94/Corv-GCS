@@ -94,8 +94,8 @@ void SatelliteDetail::onTile(const QString &provider, int z, int x, int y, bool 
 void SatelliteDetail::placeWindow(Level &l, double lat, double lon, std::vector<DetailOp> &ops)
 {
     const double n = std::ldexp(1.0, l.zoom);
-    const double fx = (lon + 180) / 360 * n;
-    const double fy = (1 - std::asinh(std::tan(lat * kDeg)) / kPi) / 2 * n;
+    const double fx = mercatorX(lon) * n;
+    const double fy = mercatorY(lat) * n;
     const int half = kTiles / 2;
     if (l.placed && std::abs(fx - (l.tx0 + half)) < kRecenter && std::abs(fy - (l.ty0 + half)) < kRecenter) return;
 
@@ -138,8 +138,8 @@ void SatelliteDetail::writeUniforms(const Level &l, LatLon origin, DetailFrame &
 {
     const double n = std::ldexp(1.0, l.zoom);
     const double cx = l.tx0 + kTiles / 2, cy = l.ty0 + kTiles / 2;   // window centre, a tile corner
-    const double lon = cx / n * 360 - 180;
-    const double lat = std::atan(std::sinh(kPi * (1 - 2 * cy / n))) * kRad;
+    const double lon = unmercatorLon(cx / n);
+    const double lat = unmercatorLat(cy / n);
     const GroundMeters c = latLonToMeters(lat, lon, origin);
     // World metres per degree, as latLonToMeters() has them
     const double mPerLon = latLonToMeters(lat, lon + 1, origin).x - c.x;

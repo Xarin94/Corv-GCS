@@ -24,9 +24,11 @@ class ConnectionManager : public QObject
 public:
     ConnectionManager(LinkManager *link, VehicleHub *hub, MessageBus *bus, CommandSender *cmd, QObject *parent = nullptr);
 
-    /// type: mavlink-serial (port, baudRate), mavlink-udp (host, port), mavlink-tcp (host, port), mavlink-lte (moduleId, keyHex, host, port, certSha256),
-    /// msp-serial, msp-tcp (as MAVLink, and profile), dji-serial (port), dji-tcp (host, port), dji-udp (port).
-    Q_INVOKABLE void connectLink(const QString &type, const QVariantMap &options);
+    /// A type of linktype::all() but the relay: its address and its port or baud rate ("" and 0: what the table
+    /// proposes), and the polling profile of MSP ("normal", "slow").
+    void connectLink(const QString &type, const QString &address, int portOrBaud, const QString &profile = {});
+    /// The relay: {moduleId, keyHex, host, port, certSha256}.
+    void connectLte(const QVariantMap &options);
     Q_INVOKABLE void disconnectLink();
     Q_INVOKABLE void disconnectLinkId(int linkId);
 
@@ -46,7 +48,6 @@ private:
     VehicleHub *m_hub;
     MessageBus *m_bus;
     CommandSender *m_cmd;
-    QString m_type;
     QTimer m_streamPoll;
     QTimer m_homePoll;
     qint64 m_linkedSince = 0;

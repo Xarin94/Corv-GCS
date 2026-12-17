@@ -218,7 +218,7 @@ private slots:
         VehicleHub hub(&link);
         QSignalSpy warnSpy(&link, &LinkManager::linkWarning);
 
-        link.connectUdp(u"127.0.0.1"_s, gcsPort);
+        link.open(QLatin1String(LinkManager::kMavlinkUdp), {}, gcsPort);
         QTRY_VERIFY(!link.activeLinks().isEmpty());
 
         QUdpSocket peer1, peer2, roguePeer;

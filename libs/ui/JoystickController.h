@@ -143,7 +143,7 @@ private:
     };
     std::vector<Saved> m_saved;          // parameters to write back
     int m_paramSession = 0;
-    int m_overrideSysId = 0;
+    int m_overrideSysId = 0;             // the vehicle the override was enabled on, the only one it reaches
     int m_overrideCompId = 1;
 };
 

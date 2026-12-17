@@ -1209,7 +1209,7 @@ Item {
                 id: tipText
                 x: 9; y: 5
                 textFormat: Text.StyledText
-                text: Theme.tr(profile.tipText.replace(/<b>/g, "<font color=\"#F3F5F8\">").replace(/<\/b>/g, "</font>"))
+                text: page.boldify(Theme.tr(profile.tipText))
                 color: Theme.textMutedBright
                 font.family: Theme.fontData
                 font.pixelSize: 10

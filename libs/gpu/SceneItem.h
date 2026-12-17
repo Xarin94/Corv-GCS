@@ -37,6 +37,7 @@
 #include "vehicle/TrajectoryPredictor.h"
 
 #include <QElapsedTimer>
+#include <QMatrix4x4>
 #include <QPointer>
 #include <QQuickRhiItem>
 #include <QTimer>
@@ -133,6 +134,8 @@ public:
     static void setMission(Mission3DInput mission);
     /// GCS OPTIONS -> TARGET: a red pole with a sphere and a ring; none clears it. Any number of views.
     static void setTarget(std::optional<LatLon> target);
+    /// Intersect a click (item pixels) in the 3D view (1P or 3P) with the terrain: {ok, lat, lon}.
+    Q_INVOKABLE QVariantMap pickGround(double x, double y) const;
     /// UAS geographical zones painted on the terrain (GeoZones); version changes with them.
     static void setGeoZones(GeoZonesPtr zones, int version, bool on);
     /// Look-around buttons of the gamepad (JOYSTICK / RC → FPV LOOK BUTTONS), as the arrow keys. GUI thread.
@@ -322,6 +325,11 @@ private:
     int m_lastVehicleType = 0;
     int m_lastModelSysId = -1;
     int m_smootherSystemId = -1;
+
+    // Last synchronised camera state for 3D click-to-pick (pickGround)
+    QMatrix4x4 m_lastView;
+    LatLon m_lastOrigin = kDefaultOrigin;
+    bool m_lastRelative = false;
 
     // UAS zones on the terrain: rasterised off the GUI thread around the vehicle
     void refreshZoneRaster(double lat, double lon);

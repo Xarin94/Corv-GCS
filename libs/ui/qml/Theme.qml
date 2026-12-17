@@ -83,11 +83,11 @@ QtObject {
     readonly property color groupAmber: light ? "#5B687C" : "#7B8698"
     readonly property color inkOnAccent: light ? "#FFFFFF" : "#080B10"
 
-    // Translucent glass & control fills
-    readonly property color glassHud: light ? Qt.rgba(248 / 255, 250 / 255, 253 / 255, 0.80) : Qt.rgba(8 / 255, 11 / 255, 16 / 255, 0.64)
-    readonly property color glassHudStrong: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.90) : Qt.rgba(9 / 255, 12 / 255, 18 / 255, 0.72)
-    readonly property color glassCell: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.68) : Qt.rgba(14 / 255, 19 / 255, 28 / 255, 0.48)
-    readonly property color glassCellPrimary: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.85) : Qt.rgba(18 / 255, 25 / 255, 38 / 255, 0.58)
+    // Translucent glass & control fills (high legibility over bright 3D terrain, water and sky)
+    readonly property color glassHud: light ? Qt.rgba(248 / 255, 250 / 255, 253 / 255, 0.88) : Qt.rgba(8 / 255, 11 / 255, 16 / 255, 0.76)
+    readonly property color glassHudStrong: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.94) : Qt.rgba(9 / 255, 12 / 255, 18 / 255, 0.84)
+    readonly property color glassCell: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.80) : Qt.rgba(14 / 255, 19 / 255, 28 / 255, 0.62)
+    readonly property color glassCellPrimary: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.92) : Qt.rgba(18 / 255, 25 / 255, 38 / 255, 0.74)
     readonly property color glassPanel: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.94) : Qt.rgba(15 / 255, 18 / 255, 25 / 255, 0.90)
     readonly property color glassToolbar: bgBar
     readonly property color toggleBg: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.92) : Qt.rgba(13 / 255, 16 / 255, 22 / 255, 0.92)

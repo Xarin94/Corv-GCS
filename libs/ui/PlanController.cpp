@@ -5,6 +5,7 @@
 #include "core/Settings.h"
 #include "gpu/SceneItem.h"
 #include "link/LinkManager.h"
+#include "ui/DialogHub.h"
 #include "ui/GcsController.h"
 #include "ui/MapItem.h"
 #include "mission/MissionStore.h"
@@ -1489,7 +1490,7 @@ void PlanController::flashButton(QString &which, const QString &text, int ms)
     const QString rest = &which == &m_uploadText ? u"UPLOAD"_s : &which == &m_readText ? u"READ"_s : u"SAVE"_s;
     QTimer::singleShot(ms, this, [this, &which, rest] {
         which = rest;
-        m_transferBusy = false;
+        if (&which != &m_saveText) m_transferBusy = false;   // SAVE is pressed during a transfer too
         emit buttonsChanged();
     });
 }
@@ -1502,7 +1503,8 @@ void PlanController::readFailed(const QString &why, int ms)
 
 QStringList PlanController::vehicleMissionLabels(int total) const
 {
-    return m_onVehicle.size() == total + 1 ? m_onVehicle : QStringList();
+    const QStringList labels = m_onVehicle.value(m_cmd->targetSystem());
+    return labels.size() == total + 1 ? labels : QStringList();
 }
 
 void PlanController::readDone(const QJsonObject &route, int count)
@@ -1557,9 +1559,9 @@ void PlanController::doUpload()
         labels << l;
     }
     QPointer<PlanController> self(this);
-    m_cmd->uploadMission(items, [self, n, labels](bool ok, const QString &text) {
+    m_cmd->uploadMission(items, [self, sys = m_cmd->targetSystem(), n, labels](bool ok, const QString &text) {
         if (!self) return;
-        if (ok) self->m_onVehicle = labels;
+        if (ok) self->m_onVehicle[sys] = labels;
         if (!ok) emit self->toast(u"Upload failed: %1"_s.arg(text));
         self->flashButton(self->m_uploadText, ok ? u"DONE (%1)"_s.arg(n) : u"UPLOAD"_s, 2000);
     });
@@ -1575,7 +1577,7 @@ void PlanController::doRead()
             self->m_readText = u"READING %1/%2"_s.arg(done).arg(total);
             emit self->buttonsChanged();
         },
-        [self](bool ok, const QString &error, const QList<MissionItem> &items) {
+        [self, sys = m_cmd->targetSystem()](bool ok, const QString &error, const QList<MissionItem> &items) {
             if (!self) return;
             if (!ok) { self->readFailed(u"Read failed: %1"_s.arg(error), 2000); return; }
             QList<RawItem> raw;
@@ -1584,7 +1586,7 @@ void PlanController::doRead()
                 raw.append(rawOf(int(i), items[i]));
                 labels << (i == 0 ? u"HOME"_s : missionCommandLabel(items[i].command));
             }
-            self->m_onVehicle = labels;
+            self->m_onVehicle[sys] = labels;
             const QJsonObject route = itemsToRoute(raw, u"From vehicle"_s, true);
             // ArduPilot always keeps its home at seq 0: with nothing after it there is no mission
             if (route.value(u"segments"_s).toArray().isEmpty()) self->readFailed(u"The vehicle has no mission stored (only its home position)."_s, 10);
@@ -1608,7 +1610,7 @@ QString PlanController::inavLinkProblem() const
 {
     const auto s = snapshot();
     if (!s || !s->connected) return u"Not connected"_s;
-    if (!s->connectionType.startsWith("msp"_L1))
+    if (linktype::protocolOf(s->connectionType) != linktype::Protocol::Msp)
         return u"%1 missions travel over MSP — connect the aircraft as MSP Serial or MSP TCP (SETUP → CONNECTION)"_s.arg(platform(activePlatformId()).label);
     return {};
 }
@@ -1787,9 +1789,7 @@ void PlanController::revealDataFolder()
 
 void PlanController::confirm(const QString &message, std::function<void()> yes)
 {
-    const int t = m_nextToken++;
-    m_pending.insert(t, [yes](bool ok, const QString &) { if (ok) yes(); });
-    emit confirmRequested(t, message);
+    DialogHub::confirm(message, [yes = std::move(yes)](bool ok) { if (ok) yes(); });
 }
 
 void PlanController::confirmReplace(const QString &message, std::function<void()> go)
@@ -1800,19 +1800,10 @@ void PlanController::confirmReplace(const QString &message, std::function<void()
 
 void PlanController::prompt(const QString &message, const QString &value, std::function<void(const QString &)> done)
 {
-    const int t = m_nextToken++;
-    m_pending.insert(t, [done](bool ok, const QString &text) {
+    DialogHub::prompt(message, value, [done = std::move(done)](bool ok, const QString &text) {
         const QString v = text.trimmed();
         if (ok && !v.isEmpty()) done(v);
     });
-    emit promptRequested(t, message, value);
-}
-
-void PlanController::answer(int token, bool ok, const QString &text)
-{
-    auto fn = m_pending.take(token);
-    LOG_I("ui") << "dialog" << token << "->" << (ok ? "OK" : "Cancel");
-    if (fn) fn(ok, text);
 }
 
 void PlanController::pageShown(bool shown)

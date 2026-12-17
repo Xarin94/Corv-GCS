@@ -67,6 +67,13 @@ RemoteIdController::RemoteIdController(LinkManager *link, MessageBus *bus, Comma
         mavlink_msg_file_transfer_protocol_decode(&mm.msg, &f);
         m_ftp->onPacket(QByteArray(reinterpret_cast<const char *>(f.payload), int(sizeof f.payload)));
     });
+    // What was read is the identity of one vehicle, and its lock
+    connect(m_hub, &VehicleHub::selectedVehicleChanged, this, [this](int) {
+        if (m_ftp->busy()) m_ftp->cancel(u"another vehicle selected"_s);
+        m_stored.clear();
+        setStatus({}, false);
+        emit storedChanged();
+    }, Qt::QueuedConnection);
 }
 
 RemoteIdController::~RemoteIdController() = default;
@@ -74,7 +81,7 @@ RemoteIdController::~RemoteIdController() = default;
 bool RemoteIdController::connected() const
 {
     const auto s = m_hub->snapshot();
-    return s->connected && s->connectionType.startsWith("mavlink"_L1);
+    return s->connected && linktype::speaksMavlink(s->connectionType);
 }
 
 void RemoteIdController::setStatus(const QString &text, bool ok, bool busy)
@@ -135,11 +142,10 @@ void RemoteIdController::readStored()
     });
 }
 
-void RemoteIdController::sendRound(int idType, int uaType, const QByteArray &uasId, const QByteArray &operatorId,
+void RemoteIdController::sendRound(uint8_t target, int idType, int uaType, const QByteArray &uasId, const QByteArray &operatorId,
                                    const QByteArray &selfId)
 {
     if (!connected()) return;
-    const uint8_t target = uint8_t(m_cmd->targetSystem());
     const uint8_t none[20] = {};
     mavlink_message_t m;
     if (!uasId.isEmpty()) {
@@ -202,15 +208,17 @@ void RemoteIdController::sendIds(int idType, int uaType, const QString &uasIdTex
 
     setStatus(u"Sending the identity..."_s, false, true);
     QPointer<RemoteIdController> self(this);
+    // Every round to the same vehicle: an identity can be locked on the one that gets it
+    const uint8_t target = uint8_t(m_cmd->targetSystem());
     for (int i = 0; i < kRounds; ++i) {
-        QTimer::singleShot(i * kRoundGapMs, this, [self, idType, uaType, uasId, operatorId, selfId] {
-            if (self) self->sendRound(idType, uaType, uasId, operatorId, selfId);
+        QTimer::singleShot(i * kRoundGapMs, this, [self, target, idType, uaType, uasId, operatorId, selfId] {
+            if (self) self->sendRound(target, idType, uaType, uasId, operatorId, selfId);
         });
     }
     LOG_I("remoteid") << "identity sent: UAS ID" << uas << "operator ID" << op.broadcast << "self ID" << selfIdText.trimmed();
     // Read back what the vehicle stored
-    QTimer::singleShot((kRounds - 1) * kRoundGapMs + kReadBackDelayMs, this, [self, uas, op, selfIdText] {
-        if (!self) return;
+    QTimer::singleShot((kRounds - 1) * kRoundGapMs + kReadBackDelayMs, this, [self, target, uas, op, selfIdText] {
+        if (!self || self->m_cmd->targetSystem() != target) return;   // another vehicle selected: not its identity
         const QString sentSelf = selfIdText.trimmed();
         self->setStatus(u"Sent. Reading back..."_s, false);
         auto conn = std::make_shared<QMetaObject::Connection>();

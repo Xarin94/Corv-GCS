@@ -13,7 +13,8 @@ class Transport : public QObject
 public:
     using QObject::QObject;
 
-    /// Open synchronously (the link thread may block for a TCP retry). False with *error set on failure.
+    /// Returns once open, or false with *error set. One that has to wait (TCP, the relay) runs the events of the
+    /// thread meanwhile: the caller may be called again before this returns.
     virtual bool open(QString *error) = 0;
     virtual void close() = 0;
     /// Write to the pipe (or broadcast to all active peers on a multi-peer transport such as UDP).

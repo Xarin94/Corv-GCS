@@ -3,7 +3,10 @@
 #include "core/Clock.h"
 #include "core/DebugLog.h"
 
-#include <QThread>
+#include <QEventLoop>
+#include <QMetaObject>
+#include <QPointer>
+#include <QTimer>
 
 using namespace Qt::StringLiterals;
 
@@ -13,8 +16,8 @@ namespace {
 constexpr qint64 kUdpPeerTtlMs = 60000;
 } // namespace
 
-UdpTransport::UdpTransport(QString host, quint16 port, QString protocol, QObject *parent)
-    : Transport(parent), m_host(std::move(host)), m_port(port ? port : 14550), m_protocol(std::move(protocol))
+UdpTransport::UdpTransport(quint16 port, QString protocol, QObject *parent)
+    : Transport(parent), m_port(port), m_protocol(std::move(protocol))
 {
 }
 
@@ -98,8 +101,7 @@ qint64 UdpTransport::writeTo(const QByteArray &bytes, const QString &peer)
 }
 
 TcpTransport::TcpTransport(QString host, quint16 port, QString protocol, QObject *parent)
-    : Transport(parent), m_host(host.isEmpty() ? u"127.0.0.1"_s : std::move(host)),
-      m_port(port ? port : 5760), m_protocol(std::move(protocol))
+    : Transport(parent), m_host(std::move(host)), m_port(port), m_protocol(std::move(protocol))
 {
 }
 
@@ -107,24 +109,48 @@ TcpTransport::~TcpTransport() { close(); }
 
 bool TcpTransport::open(QString *error)
 {
-    for (int attempt = 1; attempt <= kAttempts; ++attempt) {
+    // Never a blocking wait: this thread serves every link
+    QEventLoop loop;
+    m_openLoop = &loop;
+    QPointer<TcpTransport> self(this);
+    QTimer timer;
+    timer.setSingleShot(true);
+    connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
+    for (int attempt = 1;; ++attempt) {
+        if (m_closing) { m_openLoop = nullptr; return false; }
         m_sock = new QTcpSocket(this);
         m_sock->setSocketOption(QAbstractSocket::LowDelayOption, 1);
+        connect(m_sock, &QTcpSocket::connected, &loop, &QEventLoop::quit);
+        connect(m_sock, &QTcpSocket::errorOccurred, &loop, &QEventLoop::quit, Qt::QueuedConnection);
+        timer.start(kConnectMs);
         m_sock->connectToHost(m_host, m_port);
-        if (m_sock->waitForConnected(3000)) break;
-        LOG_I("mavlink") << u"TCP attempt %1/%2 failed: %3"_s.arg(attempt).arg(kAttempts).arg(m_sock->errorString());
-        if (attempt == kAttempts) {
-            if (error) *error = m_sock->errorString();
-            delete m_sock;
-            m_sock = nullptr;
-            return false;
-        }
+        if (m_sock->state() != QAbstractSocket::ConnectedState) loop.exec();
+        if (!self) return false;
+        if (m_closing) { m_openLoop = nullptr; return false; }
+        if (m_sock->state() == QAbstractSocket::ConnectedState) break;
+        const QString why = m_sock->error() == QAbstractSocket::UnknownSocketError ? u"no answer"_s : m_sock->errorString();
+        LOG_I("mavlink") << u"TCP attempt %1/%2 failed: %3"_s.arg(attempt).arg(kAttempts).arg(why);
         delete m_sock;
         m_sock = nullptr;
-        QThread::msleep(kRetryMs);
+        if (attempt == kAttempts) {
+            m_openLoop = nullptr;
+            if (error) *error = why;
+            return false;
+        }
+        timer.start(kRetryMs);
+        loop.exec();
+        if (!self) return false;
     }
+    m_openLoop = nullptr;
+    m_sock->disconnect(&loop);
     LOG_I("mavlink") << u"TCP connected to %1:%2"_s.arg(m_host).arg(m_port);
     connect(m_sock, &QTcpSocket::readyRead, this, [this] { emit received(m_sock->readAll()); });
+    // Data may already be buffered if the peer sent immediately on accept; deliver once the caller wires received()
+    if (m_sock->bytesAvailable() > 0) {
+        QMetaObject::invokeMethod(this, [this] {
+            if (m_sock && m_sock->bytesAvailable() > 0) emit received(m_sock->readAll());
+        }, Qt::QueuedConnection);
+    }
     // The vehicle side closing the link must end the connection (fixes the
     // Electron version, where STATE.connected stayed true)
     connect(m_sock, &QTcpSocket::disconnected, this, [this] {
@@ -139,8 +165,9 @@ bool TcpTransport::open(QString *error)
 
 void TcpTransport::close()
 {
-    if (!m_sock) return;
     m_closing = true;
+    if (m_openLoop) m_openLoop->quit();
+    if (!m_sock) return;
     m_sock->abort();
     m_sock->deleteLater();
     m_sock = nullptr;

@@ -1,4 +1,5 @@
 #include "ui/MapItem.h"
+#include "ui/MapDraw.h"
 
 #include "scene/CameraFootprint.h"
 #include "scene/CameraMarks.h"
@@ -109,20 +110,9 @@ void MapItem::setPanEnabled(bool on)
     emit panEnabledChanged();
 }
 
-QPointF MapItem::project(double lat, double lon) const
-{
-    const double n = kTile * std::pow(2.0, m_zoom);
-    const double s = std::sin(std::clamp(lat, -85.0511, 85.0511) * kDeg);
-    return {(lon + 180.0) / 360.0 * n, (0.5 - std::log((1 + s) / (1 - s)) / (4 * kPi)) * n};
-}
+QPointF MapItem::project(double lat, double lon) const { return mapdraw::project(lat, lon, m_zoom); }
 
-LatLon MapItem::unproject(QPointF w) const
-{
-    const double n = kTile * std::pow(2.0, m_zoom);
-    const double lon = w.x() / n * 360.0 - 180.0;
-    const double lat = std::atan(std::sinh(kPi * (1 - 2 * w.y() / n))) * kRad;
-    return {lat, lon};
-}
+LatLon MapItem::unproject(QPointF w) const { return mapdraw::unproject(w, m_zoom); }
 
 void MapItem::sample()
 {
@@ -245,30 +235,7 @@ void MapItem::paint(QPainter *p)
 
 void MapItem::drawTiles(QPainter *p, QPointF origin)
 {
-    // Tiles at 0.6 opacity over black, as the satellite layer of MapEngine.js;
-    // a missing one borrows its parent at one zoom less, scaled
-    // (between two zoom levels, the nearest one's tiles scaled)
-    const int z = std::clamp(int(std::lround(m_zoom)), int(kMinZoom), kMaxTileZoom);
-    const double ts = kTile * std::pow(2.0, m_zoom - z);
-    const int maxIndex = (1 << z) - 1;
-    // Edges on whole device pixels: no seams between scaled tiles
-    const double dpr = p->device() ? p->device()->devicePixelRatioF() * p->worldTransform().m11() : 1.0;
-    auto snap = [dpr](double v) { return std::round(v * dpr) / dpr; };
-    p->setRenderHint(QPainter::SmoothPixmapTransform, ts != kTile);
-    p->setOpacity(0.6);
-    const int tx0 = int(std::floor(origin.x() / ts)), ty0 = int(std::floor(origin.y() / ts));
-    const int tx1 = int(std::floor((origin.x() + width()) / ts)), ty1 = int(std::floor((origin.y() + height()) / ts));
-    for (int ty = std::max(ty0, 0); ty <= std::min(ty1, maxIndex); ++ty) {
-        for (int tx = tx0; tx <= tx1; ++tx) {
-            const int x = ((tx % (maxIndex + 1)) + maxIndex + 1) % (maxIndex + 1);
-            const QRectF dst(QPointF(snap(tx * ts - origin.x()), snap(ty * ts - origin.y())),
-                             QPointF(snap((tx + 1) * ts - origin.x()), snap((ty + 1) * ts - origin.y())));
-            if (const QImage img = TileStore::instance().tile(kProvider, z, x, ty); !img.isNull()) p->drawImage(dst, img);
-            else if (const QImage parent = TileStore::instance().tile(kProvider, z - 1, x / 2, ty / 2); !parent.isNull())
-                p->drawImage(dst, parent, QRectF((x % 2) * 128, (ty % 2) * 128, 128, 128));
-        }
-    }
-    p->setOpacity(1.0);
+    mapdraw::drawTiles(p, origin, {width(), height()}, m_zoom, kProvider, int(kMinZoom), kMaxTileZoom, 1, 0.6);
 }
 
 void MapItem::drawCells(QPainter *p, const VehicleState &s, const std::function<QPointF(double, double)> &toScreen)

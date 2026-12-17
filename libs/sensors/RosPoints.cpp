@@ -195,10 +195,13 @@ Decoded decodePoints(const QString &kind, const QCborMap &msg, float *out, int o
     if (kind == "cloud"_L1) {
         const QByteArray bytes = bytesOf(field(msg, "data"));
         const double width = num(field(msg, "width")), height = num(field(msg, "height"));
-        const int total = std::isfinite(width) && std::isfinite(height) ? int(width * height) : 0;
+        const int w = std::isfinite(width) && width >= 1 && width <= 1e7 ? int(width) : 0;
+        const int h = std::isfinite(height) && height >= 1 && height <= 1e7 ? int(height) : 0;
+        const qint64 total64 = qint64(w) * h;
+        const int total = total64 > 0 && total64 <= 50'000'000 ? int(total64) : 0;
         const int step = int(num(field(msg, "point_step")));
         d.total = total;
-        if (bytes.isEmpty() || total <= 0 || step <= 0) return d;
+        if (bytes.isEmpty() || total <= 0 || step <= 0 || bytes.size() < step) return d;
         struct F {
             int offset = -1, datatype = 0;
         } fx, fy, fz;
@@ -210,22 +213,24 @@ Decoded decodePoints(const QString &kind, const QCborMap &msg, float *out, int o
             dst->offset = int(num(f.value("offset"_L1)));
             dst->datatype = int(num(f.value("datatype"_L1)));
         }
-        auto valid = [](const F &f) { return f.offset >= 0 && f.datatype >= 1 && f.datatype <= 8; };
+        auto valid = [step](const F &f) {
+            if (f.offset < 0 || f.datatype < 1 || f.datatype > 8) return false;
+            const int sz = fieldSize(f.datatype);
+            return sz > 0 && sz <= step && f.offset <= step - sz;
+        };
         if (!valid(fx) || !valid(fy) || !valid(fz)) return d;
         const QCborValue be = field(msg, "is_bigendian");
         const bool le = !(be.isTrue() || num(be) == 1);
-        const int w = int(width);
         const double rs = num(field(msg, "row_step"));
-        const qint64 rowStep = rs > 0 ? qint64(rs) : qint64(w) * step;
+        const qint64 minRow = qint64(w) * step;
+        const qint64 rowStep = std::isfinite(rs) && rs >= double(minRow) ? qint64(rs) : minRow;
         const qint64 last = bytes.size() - step;
         const auto *b = reinterpret_cast<const uchar *>(bytes.constData());
-        const int need = std::max({fx.offset + fieldSize(fx.datatype), fy.offset + fieldSize(fy.datatype), fz.offset + fieldSize(fz.datatype)});
-        if (need > step) return d;
         const Stride s = stride(total, cap);
         for (int k = 0; k < s.n; ++k) {
             const qint64 idx = qint64(std::floor(s.start + k * s.step));
             const qint64 o = (idx / w) * rowStep + (idx % w) * step;
-            if (o > last) break;
+            if (o < 0 || o > last) break;
             keep(readField(b + o + fx.offset, fx.datatype, le), readField(b + o + fy.offset, fy.datatype, le), readField(b + o + fz.offset, fz.datatype, le), 0);
         }
         return d;

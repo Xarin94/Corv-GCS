@@ -80,12 +80,7 @@ double kmBetween(const LatLon &a, double lat, double lon) { return celldb::dista
 
 QJsonObject loadJson(const QString &key)
 {
-    QJsonObject o = Settings::instance().json(key).toObject();
-    if (o.isEmpty()) {
-        const QString raw = Settings::instance().value(key).toString();
-        if (!raw.isEmpty()) o = QJsonDocument::fromJson(raw.toUtf8()).object();
-    }
-    return o;
+    return Settings::instance().jsonObject(key);
 }
 
 QString formatBytes(qint64 n)
@@ -326,9 +321,7 @@ void LteController::connectModule(const QVariantMap &f)
     m_status[u"state"_s] = u"Connecting to relay…"_s;
     m_status[u"stateColor"_s] = QString();
     emit statusChanged();
-    m_conn->connectLink(QLatin1String(LinkManager::kMavlinkLte),
-                        QVariantMap{{u"moduleId"_s, moduleId}, {u"keyHex"_s, keyHex}, {u"host"_s, host},
-                                    {u"port"_s, port}, {u"certSha256"_s, cert}});
+    m_conn->connectLte({{u"moduleId"_s, moduleId}, {u"keyHex"_s, keyHex}, {u"host"_s, host}, {u"port"_s, port}, {u"certSha256"_s, cert}});
 }
 
 void LteController::disconnectModule()

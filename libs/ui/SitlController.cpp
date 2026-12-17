@@ -117,11 +117,20 @@ void SitlController::setStatus(const QString &text)
 
 QString SitlController::sitlDir() const { return DataRoot::dir(u"sitl"_s); }
 
+bool validVersion(const QString &v)
+{
+    if (v.isEmpty() || v.size() > 64 || v.contains(u".."_s)) return false;
+    for (QChar c : v)
+        if (!c.isLetterOrNumber() && c != '.'_L1 && c != '-'_L1 && c != '_'_L1) return false;
+    return true;
+}
+
 QString SitlController::binaryPath(const QString &vehicle, const QString &version) const
 {
     const Vehicle *v = find(vehicle);
+    if (!v || !validVersion(version)) return {};
     // Always the Linux binary, also on Windows (run through WSL)
-    return v ? QDir(sitlDir()).filePath(u"%1_%2"_s.arg(QLatin1String(v->binary), version)) : QString();
+    return QDir(sitlDir()).filePath(u"%1_%2"_s.arg(QLatin1String(v->binary), version));
 }
 
 /// A binary too old for the vehicle's model counts as missing: ArduPlane reads
@@ -178,6 +187,7 @@ void SitlController::startDownload(const QString &vehicle, const QString &versio
 {
     const Vehicle *v = find(vehicle);
     if (!v) return done(false, u"Unknown vehicle: "_s + vehicle);
+    if (!validVersion(version)) return done(false, u"Invalid version: "_s + version);
     const QString binary = QLatin1String(v->binary);
     const QString board = binary.endsWith("-heli"_L1) ? u"SITL_x86_64_linux_gnu-heli"_s : u"SITL_x86_64_linux_gnu"_s;
     const QUrl url(u"https://firmware.ardupilot.org/%1/%2/%3/%4"_s.arg(firmwareDir(vehicle), version, board, binary));
@@ -310,17 +320,19 @@ void SitlController::start(const QString &vehicle, const QString &version, doubl
     });
 #ifdef Q_OS_WIN
     // The Linux binary inside WSL, copied to a native WSL dir (SITL writes its
-    // eeprom and logs in its cwd); --wipe clears a corrupted eeprom
-    const QString runDir = u"/tmp/sitl_run"_s;
+    // eeprom and logs in its cwd); --wipe clears a corrupted eeprom.
+    // Paths and flags go as positional arguments ($1, $2, "$@") — never interpolated into bash.
+    const QString bin = binaryPath(vehicle, version);
+    if (bin.isEmpty()) { setStatus(u"Invalid SITL version"_s); return; }
     args << u"--wipe"_s;
-    const QString script = QStringList{u"mkdir -p %1"_s.arg(runDir),
-                                       u"cp \"%1\" %2/sitl_bin"_s.arg(wslPath(binaryPath(vehicle, version)), runDir),
-                                       u"(cp \"%1\"/*.parm \"%1\"/*.json %2/ 2>/dev/null || true)"_s.arg(wslPath(sitlDir()), runDir),
-                                       u"chmod +x %1/sitl_bin"_s.arg(runDir), u"cd %1"_s.arg(runDir),
-                                       u"./sitl_bin %1 2>&1"_s.arg(args.join(' '_L1))}
-                               .join(u" && "_s);
+    static const QString script = QStringLiteral(
+        "set -e; mkdir -p /tmp/sitl_run; cp -- \"$1\" /tmp/sitl_run/sitl_bin; "
+        "(cp -- \"$2\"/*.parm \"$2\"/*.json /tmp/sitl_run/ 2>/dev/null || true); "
+        "chmod +x /tmp/sitl_run/sitl_bin; cd /tmp/sitl_run; shift 2; exec ./sitl_bin \"$@\" 2>&1");
+    QStringList wslArgs{u"bash"_s, u"-c"_s, script, u"--"_s, wslPath(bin), wslPath(sitlDir())};
+    wslArgs.append(args);
     LOG_I("sitl") << "launching via WSL:" << args.join(' '_L1);
-    p->start(u"wsl"_s, {u"bash"_s, u"-c"_s, script});
+    p->start(u"wsl"_s, wslArgs);
 #else
     p->setWorkingDirectory(sitlDir());
     LOG_I("sitl") << "launching:" << binaryPath(vehicle, version) << args.join(' '_L1);
@@ -337,7 +349,7 @@ void SitlController::start(const QString &vehicle, const QString &version, doubl
         }
         setStatus(u"%1 SITL running"_s.arg(vehicle));
         QTimer::singleShot(1000, this, [this, vehicle] {
-            m_conn->connectLink(QLatin1String(LinkManager::kMavlinkTcp), {{u"host"_s, u"127.0.0.1"_s}, {u"port"_s, 5760}});
+            m_conn->connectLink(QLatin1String(LinkManager::kMavlinkTcp), u"127.0.0.1"_s, 5760);
             setStatus(u"%1 SITL running — connected (mavlink-tcp)"_s.arg(vehicle));
         });
     });
@@ -369,8 +381,7 @@ void SitlController::stop()
 
 void SitlController::connectUdp(const QString &host, int port)
 {
-    m_conn->connectLink(QLatin1String(LinkManager::kMavlinkUdp), {{u"host"_s, host.isEmpty() ? u"127.0.0.1"_s : host},
-                                                                   {u"port"_s, port > 0 ? port : 14550}});
+    m_conn->connectLink(QLatin1String(LinkManager::kMavlinkUdp), host, std::max(0, port));
     setStatus(u"Connected to SITL"_s);
 }
 

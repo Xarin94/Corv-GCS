@@ -17,9 +17,7 @@ FpvController *FpvController::s_instance = nullptr;
 namespace {
 QJsonObject settings()
 {
-    QJsonObject o = Settings::instance().json(u"fpv-settings"_s).toObject();
-    if (o.isEmpty()) o = QJsonDocument::fromJson(Settings::instance().value(u"fpv-settings"_s).toString().toUtf8()).object();
-    return o;
+    return Settings::instance().jsonObject(u"fpv-settings"_s);
 }
 } // namespace
 

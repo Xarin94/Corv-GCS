@@ -15,19 +15,10 @@
 
 namespace corv {
 
-class AnnunciatorController;
 class GeoZoneController;
 class AdsbClient;
-class RtkController;
-class TelForwardController;
-class UpdateController;
-class LteController;
-class JoystickController;
-class SetupController;
 class LidarController;
 class RosController;
-class SitlController;
-class CalibrationController;
 class EkfController;
 class FpvController;
 class FftController;
@@ -35,18 +26,12 @@ class SensorsController;
 class LogReplay;
 class ReplayController;
 class CommandSender;
-class DialogHub;
 class ParamStore;
-class LogsController;
-class ParamsController;
 class ConnectionManager;
 class LinkManager;
 class MessageBus;
 class PlanController;
 class SysConfig;
-class TargetController;
-class RtlOptions;
-class RemoteIdController;
 class TerrainFeeder;
 class VehicleHub;
 class VehicleModel;
@@ -86,7 +71,6 @@ public:
     /// [{path, label}] of the serial ports.
     Q_INVOKABLE QVariantList serialPorts() const;
     /// type: "TCP", "UDP", "SERIAL".
-    Q_INVOKABLE void connectLink(const QString &type, const QString &address, int portOrBaud);
     Q_INVOKABLE void disconnectLink();
     Q_INVOKABLE void disconnectLinkId(int linkId);
     Q_INVOKABLE void selectVehicle(int sysId);
@@ -149,30 +133,15 @@ private:
     VehicleModel *m_vehicle = nullptr;
     SysConfig *m_sysConfig = nullptr;
     PlanController *m_plan = nullptr;
-    DialogHub *m_dialogs = nullptr;
     ParamStore *m_params = nullptr;
-    ParamsController *m_paramsUi = nullptr;
-    LogsController *m_logs = nullptr;
-    CalibrationController *m_calibration = nullptr;
     EkfController *m_ekf = nullptr;
     FftController *m_fft = nullptr;
     SensorsController *m_sensors = nullptr;
     FpvController *m_fpv = nullptr;
-    AnnunciatorController *m_annun = nullptr;
     GeoZoneController *m_geo = nullptr;
     AdsbClient *m_adsb = nullptr;
-    RtkController *m_rtk = nullptr;
-    TelForwardController *m_telForward = nullptr;
-    UpdateController *m_updates = nullptr;
-    LteController *m_lte = nullptr;
-    JoystickController *m_joystick = nullptr;
-    SetupController *m_setup = nullptr;
     LidarController *m_lidar = nullptr;
     RosController *m_ros = nullptr;
-    SitlController *m_sitl = nullptr;
-    TargetController *m_target = nullptr;
-    RtlOptions *m_rtl = nullptr;
-    RemoteIdController *m_remoteId = nullptr;
     QThread m_logThread;
     LogReplay *m_replayEngine = nullptr;
     ReplayController *m_replay = nullptr;

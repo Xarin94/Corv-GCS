@@ -217,10 +217,13 @@ df::Format parseFmt(const std::uint8_t *p)
     f.format = cstr(p + 6, 16);
     const QByteArray labels = cstr(p + 22, 64);
     const QList<QByteArray> names = labels.isEmpty() ? QList<QByteArray>() : labels.split(',');
+    const int payloadLen = std::max(0, f.length - 3);
     int off = 0;
     for (int i = 0; i < names.size() && i < f.format.size(); ++i) {
+        const int sz = df::typeSize(f.format[i]);
+        if (sz <= 0 || off > payloadLen - sz) break;
         f.fields.push_back({names[i], f.format[i], off});
-        off += df::typeSize(f.format[i]);
+        off += sz;
     }
     return f;
 }

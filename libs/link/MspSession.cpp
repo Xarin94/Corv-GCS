@@ -266,11 +266,28 @@ void MspSession::onTimeout()
     }
     const int n = ++m_misses[job.cmd];
     if (n >= kMaxMisses) {
+        if (job.cmd == MSP2_INAV_STATUS) { replacePoll(MSP2_INAV_STATUS, MSP_STATUS_EX); return; }
+        if (job.cmd == MSP2_INAV_ANALOG) { replacePoll(MSP2_INAV_ANALOG, MSP_ANALOG); return; }
         const qsizetype before = m_schedule.size();
         m_schedule.removeIf([&](const Entry &e) { return e.cmd == job.cmd; });
         if (m_schedule.size() != before)
             LOG_W("msp") << u"command 0x%1 unanswered %2x: removed from the poll schedule"_s.arg(job.cmd, 0, 16).arg(n);
     }
+}
+
+void MspSession::replacePoll(int from, int to)
+{
+    for (Entry &e : m_schedule) {
+        if (e.cmd != from) continue;
+        if (to > 0) {
+            e.cmd = to;
+            m_nextDue.remove(from);
+            m_misses.remove(from);
+            LOG_I("msp") << u"command 0x%1 unsupported: falling back to 0x%2"_s.arg(from, 0, 16).arg(to, 0, 16);
+            return;
+        }
+    }
+    if (to <= 0) m_schedule.removeIf([&](const Entry &e) { return e.cmd == from; });
 }
 
 void MspSession::reply(int cmd, const QByteArray &payload)
@@ -291,7 +308,13 @@ void MspSession::rejected(int cmd)
     if (!m_pending || m_pendingJob.cmd != cmd) return;
     m_timeout.stop();
     m_pending = false;
-    if (m_pendingJob.fail) m_pendingJob.fail(u"Flight controller rejected MSP command %1"_s.arg(cmd));
+    if (m_pendingJob.fail) {
+        m_pendingJob.fail(u"Flight controller rejected MSP command %1"_s.arg(cmd));
+        return;
+    }
+    if (cmd == MSP2_INAV_STATUS) replacePoll(MSP2_INAV_STATUS, MSP_STATUS_EX);
+    else if (cmd == MSP2_INAV_ANALOG) replacePoll(MSP2_INAV_ANALOG, MSP_ANALOG);
+    else if (cmd == MSP2_INAV_AIR_SPEED) replacePoll(MSP2_INAV_AIR_SPEED, 0);
 }
 
 void MspSession::request(int cmd, const QByteArray &payload, int timeoutMs, std::function<void(const QByteArray &)> ok,
@@ -305,6 +328,11 @@ void MspSession::decode(int cmd, const QByteArray &p)
     switch (cmd) {
     case MSP_FC_VARIANT:
         m_fcVariant = QString::fromLatin1(p.left(4));
+        if (!m_fcVariant.isEmpty() && m_fcVariant != "INAV"_L1) {
+            replacePoll(MSP2_INAV_STATUS, MSP_STATUS_EX);
+            replacePoll(MSP2_INAV_ANALOG, MSP_ANALOG);
+            replacePoll(MSP2_INAV_AIR_SPEED, 0);
+        }
         break;
     case MSP_FC_VERSION:
         if (p.size() >= 3) {

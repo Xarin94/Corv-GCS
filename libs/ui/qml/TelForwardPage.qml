@@ -69,6 +69,7 @@ Flickable {
                 id: rwChk
                 visible: page.protocol === "mavlink"
                 text: "WRITE ACCESS (BIDIRECTIONAL)"
+                onToggled: (v) => checked = v
                 tip: "Packets received from this endpoint are injected into the vehicle link (a secondary GCS can send commands)"
             }
             GcsButton {

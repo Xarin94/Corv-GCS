@@ -839,7 +839,7 @@ private slots:
         QVERIFY(probe.bind(QHostAddress::LocalHost, 0));
         const quint16 port = probe.localPort();
         probe.close();
-        link.connectDji(QStringLiteral("dji-udp"), {}, port);
+        link.open(QStringLiteral("dji-udp"), {}, port);
         QUdpSocket a, b, again;
         QVERIFY(a.bind(QHostAddress(QStringLiteral("127.0.0.1"))));
         a.writeDatagram(line(3, 0x43, osd({})), QHostAddress::LocalHost, port);
@@ -870,9 +870,9 @@ private slots:
         connect(&link, &LinkManager::message, this, [&](const MavMessage &m) { got << m; });
         connect(&link, &LinkManager::rawFrame, this, [&](const QByteArray &b) { forwarded += b; });
         QSignalSpy warning(&link, &LinkManager::linkWarning);
-        link.connectDji(QStringLiteral("dji-tcp"), QStringLiteral("127.0.0.1"), bridge.serverPort());
+        link.open(QStringLiteral("dji-tcp"), QStringLiteral("127.0.0.1"), bridge.serverPort());
         QCOMPARE(link.connectionType(), QStringLiteral("dji-tcp"));
-        QVERIFY(bridge.waitForNewConnection(2000));
+        QVERIFY(bridge.hasPendingConnections() || bridge.waitForNewConnection(2000));
         QTcpSocket *peer = bridge.nextPendingConnection();
         peer->write(line(3, 0x44, home(45.5, 9.25, 1200.f)) + line(3, 0x43, osd({})));
         QTRY_VERIFY(got.size() > 4);

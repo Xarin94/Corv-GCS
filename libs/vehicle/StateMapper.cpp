@@ -17,7 +17,6 @@ namespace corv {
 
 namespace {
 constexpr std::int64_t kGlobalPosStaleMs = 2000;
-constexpr std::int64_t kAdsbMaxAgeMs = 60000;
 constexpr std::size_t kVibHistory = 120;
 constexpr double kCellMostV = 5;   // over this a BATTERY_STATUS slot holds a pack, not a cell
 } // namespace
@@ -773,9 +772,7 @@ void StateMapper::adsbVehicle(const mavlink_message_t &m, VehicleState &s, std::
     e.ts = now;
     // tslc: seconds since the receiver last heard this aircraft
     e.posTs = a.tslc > 0 && a.tslc < 60 ? now - std::int64_t(a.tslc) * 1000 : now;
-    auto it = std::find_if(s.traffic.begin(), s.traffic.end(), [&](const TrafficEntry &t) { return t.icao24 == e.icao24; });
-    if (it != s.traffic.end()) *it = e;
-    else s.traffic.push_back(e);
+    mergeTraffic(s.traffic, e);
 }
 
 void StateMapper::cellInfo(const mavlink_message_t &m, VehicleState &s, std::int64_t now)
@@ -827,12 +824,6 @@ void StateMapper::finish(VehicleState &s, std::int64_t now)
     s.sceneOrigin = origin().origin();
     s.sceneOriginEpoch = origin().epoch();
     subSurface(s, now);
-    if (now - m_lastTrafficPurge > 1000) {
-        m_lastTrafficPurge = now;
-        s.traffic.erase(std::remove_if(s.traffic.begin(), s.traffic.end(),
-                                       [&](const TrafficEntry &t) { return now - t.ts >= kAdsbMaxAgeMs; }),
-                        s.traffic.end());
-    }
 }
 
 /// The surface a sub's depth is measured from (updateSubSurface of main.js): ArduSub

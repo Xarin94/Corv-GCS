@@ -7,6 +7,7 @@
 #include <QEventLoop>
 #include <QHostAddress>
 #include <QMessageAuthenticationCode>
+#include <QPointer>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSslCipher>
@@ -238,9 +239,13 @@ bool LteTransport::open(QString *error)
     // Resolves on the first successful handshake; after that the link reconnects by itself
     m_firstPending = true;
     QEventLoop loop;
+    m_openLoop = &loop;
+    QPointer<LteTransport> self(this);
     connect(this, &LteTransport::status, &loop, [this, &loop] { if (!m_firstPending) loop.quit(); });
     connectRelay();
     if (m_firstPending) loop.exec();
+    if (!self) return false;
+    m_openLoop = nullptr;
     if (!m_firstOk) {
         *error = m_firstError;
         close();
@@ -252,6 +257,8 @@ bool LteTransport::open(QString *error)
 void LteTransport::close()
 {
     m_stopped = true;
+    m_firstPending = false;
+    if (m_openLoop) m_openLoop->quit();
     m_reconnectTimer.stop();
     m_batchTimer.stop();
     m_statsTimer.stop();
@@ -288,14 +295,17 @@ void LteTransport::connectRelay()
     m_stage = 0;
     auto *s = new QSslSocket(this);
     m_sock = s;
-    // The relay certificate is pinned by fingerprint (it is usually self-signed).
-    // Without a pin the TLS session is still encrypted but the relay is not
-    // authenticated; the E2E layer protects the content.
-    s->setPeerVerifyMode(QSslSocket::VerifyNone);
+    // Self-signed relay certificates are authenticated by SHA-256 pin; without a pin,
+    // require standard CA verification so the relay is always authenticated.
     s->setProtocol(QSsl::TlsV1_2OrLater);
     s->setSocketOption(QAbstractSocket::LowDelayOption, 1);
     s->setSocketOption(QAbstractSocket::KeepAliveOption, 1);
-    connect(s, &QSslSocket::sslErrors, s, [s](const QList<QSslError> &) { s->ignoreSslErrors(); });
+    if (!m_pin.isEmpty()) {
+        s->setPeerVerifyMode(QSslSocket::VerifyNone);
+        connect(s, &QSslSocket::sslErrors, s, [s](const QList<QSslError> &) { s->ignoreSslErrors(); });
+    } else {
+        s->setPeerVerifyMode(QSslSocket::VerifyPeer);
+    }
     connect(s, &QSslSocket::encrypted, this, &LteTransport::onEncrypted);
     connect(s, &QSslSocket::readyRead, this, &LteTransport::onData);
     connect(s, &QSslSocket::errorOccurred, this, [this, s](QAbstractSocket::SocketError) {
@@ -335,6 +345,10 @@ void LteTransport::onData()
         return;
     }
     m_lineBuf.append(data);
+    if (m_lineBuf.size() > 4096) {
+        fail(u"Relay handshake line too long"_s, true);
+        return;
+    }
     qsizetype nl;
     while (!m_handshakeDone && (nl = m_lineBuf.indexOf('\n')) >= 0) {
         const QString line = QString::fromLatin1(m_lineBuf.left(nl)).trimmed();

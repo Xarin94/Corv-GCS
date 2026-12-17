@@ -1,6 +1,5 @@
 add_library(corv_core STATIC
     Geo.h Geo.cpp
-    RingBuffer.h
     LruCache.h
     DataRoot.h DataRoot.cpp
     Settings.h Settings.cpp

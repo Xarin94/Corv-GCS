@@ -83,7 +83,7 @@ QJsonArray defaultCells()
 SysConfig::SysConfig(VehicleHub *hub, CommandSender *cmd, QObject *parent) : QObject(parent), m_hub(hub), m_cmd(cmd)
 {
     s_instance = this;
-    for (const Rate &r : kRates) { m_rates << r.def; m_rateState << QString(); }
+    for (const Rate &r : kRates) { (void)r; m_rateState << QString(); }
 
     // Apply what the vehicle side and the 3D views need at start
     applyRelNav();
@@ -183,22 +183,13 @@ void SysConfig::applyFrameCap()
 
 QVariant SysConfig::jsonField(const QString &key, const QString &field, const QVariant &fallback) const
 {
-    QJsonObject o = Settings::instance().json(key).toObject();
-    if (o.isEmpty()) {
-        // Some keys were stored as JSON text by the Electron version
-        const QString raw = Settings::instance().value(key).toString();
-        if (!raw.isEmpty()) o = QJsonDocument::fromJson(raw.toUtf8()).object();
-    }
+    const QJsonObject o = Settings::instance().jsonObject(key);
     return o.contains(field) ? o.value(field).toVariant() : fallback;
 }
 
 void SysConfig::setJsonField(const QString &key, const QString &field, const QVariant &value)
 {
-    QJsonObject o = Settings::instance().json(key).toObject();
-    if (o.isEmpty()) {
-        const QString raw = Settings::instance().value(key).toString();
-        if (!raw.isEmpty()) o = QJsonDocument::fromJson(raw.toUtf8()).object();
-    }
+    QJsonObject o = Settings::instance().jsonObject(key);
     o.insert(field, QJsonValue::fromVariant(value));
     Settings::instance().setJson(key, o);
     emit jsonFieldChanged(key);
@@ -208,12 +199,7 @@ void SysConfig::setJsonField(const QString &key, const QString &field, const QVa
 
 QJsonObject SysConfig::relNav() const
 {
-    QJsonObject o = Settings::instance().json(QLatin1String(kRelNav)).toObject();
-    if (o.isEmpty()) {
-        const QString raw = Settings::instance().value(QLatin1String(kRelNav)).toString();
-        if (!raw.isEmpty()) o = QJsonDocument::fromJson(raw.toUtf8()).object();
-    }
-    return o;
+    return Settings::instance().jsonObject(QLatin1String(kRelNav));
 }
 
 void SysConfig::applyRelNav()
@@ -516,11 +502,7 @@ QVariantList SysConfig::hudFields() const
 
 QJsonArray SysConfig::hudCellsJson() const
 {
-    QJsonArray a = Settings::instance().json(QLatin1String(kHudCells)).toArray();
-    if (a.isEmpty()) {
-        const QString raw = Settings::instance().value(QLatin1String(kHudCells)).toString();
-        if (!raw.isEmpty()) a = QJsonDocument::fromJson(raw.toUtf8()).array();
-    }
+    const QJsonArray a = Settings::instance().jsonArray(QLatin1String(kHudCells));
     bool valid = a.size() == 6;
     for (const QJsonValue &v : a) valid = valid && isHudField(v.toObject().value(u"field"_s).toString());
     return valid ? a : defaultCells();
@@ -588,42 +570,45 @@ void SysConfig::resetHudCells() { saveHudCells(defaultCells()); }
 
 // ── Stream rates ─────────────────────────────────────────────────────────────
 
+SysConfig::VehicleRateState &SysConfig::rateState(int sysId)
+{
+    auto it = m_ratesBySys.find(sysId);
+    if (it == m_ratesBySys.end()) {
+        QVariantList defs;
+        for (const Rate &r : kRates) defs << r.def;
+        it = m_ratesBySys.insert(sysId, {QString(), std::move(defs)});
+    }
+    return it.value();
+}
+
+QVariantList SysConfig::streamRates() const
+{
+    if (const auto it = m_ratesBySys.constFind(m_rateSysId); it != m_ratesBySys.cend()) return it.value().rates;
+    QVariantList defs;
+    for (const Rate &r : kRates) defs << r.def;
+    return defs;
+}
+
 void SysConfig::syncRateVehicle(int sysId)
 {
-    if (m_rateSysId > 0) {
-        m_ratesBySys[m_rateSysId].prefix = m_ratePrefix;
-        m_ratesBySys[m_rateSysId].rates = m_rates;
-    }
     m_rateSysId = sysId;
-    if (sysId > 0 && m_ratesBySys.contains(sysId)) {
-        const VehicleRateState &st = m_ratesBySys[sysId];
-        m_ratePrefix = st.prefix;
-        m_rates = st.rates;
-    } else {
-        m_ratePrefix.clear();
-        m_rates.clear();
-        for (const Rate &r : kRates) m_rates << r.def;
-        if (sysId > 0) m_ratesBySys.insert(sysId, {QString(), m_rates});
-    }
     for (int i = 0; i < m_rateState.size(); ++i) m_rateState[i] = QString();
     emit streamRatesChanged();
 }
 
 void SysConfig::setStreamRate(int index, const QString &text)
 {
-    if (index < 0 || index >= m_rates.size()) return;
+    auto &rates = rateState(m_rateSysId).rates;
+    if (index < 0 || index >= rates.size()) return;
     bool ok = false;
     const int v = text.trimmed().toInt(&ok);
-    if (ok) {
-        m_rates[index] = std::clamp(v, 0, 50);
-        if (m_rateSysId > 0) m_ratesBySys[m_rateSysId].rates = m_rates;
-    }
+    if (ok) rates[index] = std::clamp(v, 0, 50);
 }
 
 // Which of the two names this firmware has: asked once per vehicle, with the first rate
 void SysConfig::withRatePrefix(int sysId, std::function<void(bool known)> then)
 {
-    if (!m_ratePrefix.isEmpty()) return then(true);
+    if (!rateState(sysId).prefix.isEmpty()) return then(true);
     QPointer<SysConfig> self(this);
     auto left = std::make_shared<int>(int(std::size(kRatePrefixes)));
     auto done = std::make_shared<bool>(false);
@@ -634,18 +619,10 @@ void SysConfig::withRatePrefix(int sysId, std::function<void(bool known)> then)
             if (!self || *done) return;
             if (ok) {
                 *done = true;
-                if (sysId > 0) {
-                    if (!self->m_ratesBySys.contains(sysId)) {
-                        QVariantList defs;
-                        for (const Rate &r : kRates) defs << r.def;
-                        self->m_ratesBySys.insert(sysId, {p, defs});
-                    }
-                    self->m_ratesBySys[sysId].prefix = p;
-                    self->m_ratesBySys[sysId].rates[0] = int(std::lround(value));
-                }
+                auto &st = self->rateState(sysId);
+                st.prefix = p;
+                st.rates[0] = int(std::lround(value));
                 if (self->m_rateSysId != sysId) return;
-                self->m_ratePrefix = p;
-                self->m_rates[0] = int(std::lround(value));
                 emit self->streamRatesChanged();
                 then(true);
             } else if (*left == 0) {
@@ -673,18 +650,17 @@ void SysConfig::readStreamRates()
     QPointer<SysConfig> self(this);
     withRatePrefix(sysId, [self, sysId](bool known) {
         if (!self || self->m_rateSysId != sysId) return;
+        const QString prefix = self->rateState(sysId).prefix;
         for (int i = 0; i < int(std::size(kRates)); ++i) {
             if (!known) {
                 self->flashRate(i, u"error"_s);   // nobody answered
                 continue;
             }
-            self->m_cmd->fetchParameter(self->m_ratePrefix + QLatin1String(kRates[i].param), 2000, 2, [self, sysId, i](bool ok, float value, int) {
+            self->m_cmd->fetchParameter(prefix + QLatin1String(kRates[i].param), 2000, 2, [self, sysId, i](bool ok, float value, int) {
                 if (!self) return;
-                if (ok && sysId > 0 && self->m_ratesBySys.contains(sysId))
-                    self->m_ratesBySys[sysId].rates[i] = int(std::lround(value));
+                if (ok) self->rateState(sysId).rates[i] = int(std::lround(value));
                 if (self->m_rateSysId != sysId) return;
                 if (!ok) return self->flashRate(i, u"error"_s);
-                self->m_rates[i] = int(std::lround(value));
                 emit self->streamRatesChanged();
             });
         }
@@ -699,12 +675,12 @@ void SysConfig::writeStreamRates()
     m_rateSysId = sysId;
     QPointer<SysConfig> self(this);
     // As typed: the probe for the parameter names writes the first one over
-    const QVariantList wanted = m_rates;
-    if (sysId > 0) m_ratesBySys[sysId].rates = wanted;
+    const QVariantList wanted = rateState(sysId).rates;
     withRatePrefix(sysId, [self, sysId, compId, wanted](bool known) {
         if (!self || self->m_rateSysId != sysId) return;
-        self->m_rates = wanted;
-        if (sysId > 0) self->m_ratesBySys[sysId].rates = wanted;
+        auto &st = self->rateState(sysId);
+        st.rates = wanted;
+        const QString prefix = st.prefix;
         for (int i = 0; i < int(std::size(kRates)); ++i) {
             if (!known) {
                 self->flashRate(i, u"error"_s);
@@ -713,20 +689,17 @@ void SysConfig::writeStreamRates()
             const Rate &r = kRates[i];
             const int rate = wanted[i].toInt();
             // SRn_* and MAVn_* are AP_Int16
-            self->m_cmd->setParameter(self->m_ratePrefix + QLatin1String(r.param), float(rate), MAV_PARAM_TYPE_INT16, [self, sysId, compId, i, r, rate](bool ok, float) {
+            const auto to = sysId > 0 ? std::optional<CommandSender::Target>({sysId, compId}) : std::nullopt;
+            self->m_cmd->setParameter(prefix + QLatin1String(r.param), float(rate), MAV_PARAM_TYPE_INT16, [self, sysId, compId, i, r, rate](bool ok, float) {
                 if (!self) return;
                 if (ok && r.stream >= 0) {
                     // The rates of the selected vehicle: the stream group, and the messages pinned by requestAllDataStreams
-                    if (sysId > 0) {
-                        self->m_cmd->requestDataStreamFor(sysId, compId, r.stream, rate, rate > 0 ? 1 : 0);
-                        for (int id : r.msgs) if (id >= 0) self->m_cmd->setMessageIntervalFor(sysId, compId, uint32_t(id), rate);
-                    } else {
-                        self->m_cmd->requestDataStream(r.stream, rate, rate > 0 ? 1 : 0);
-                        for (int id : r.msgs) if (id >= 0) self->m_cmd->setMessageInterval(uint32_t(id), rate);
-                    }
+                    const auto t = sysId > 0 ? CommandSender::Target{sysId, compId} : self->m_cmd->target();
+                    self->m_cmd->requestDataStreamFor(t.sys, t.comp, r.stream, rate, rate > 0 ? 1 : 0);
+                    for (int id : r.msgs) if (id >= 0) self->m_cmd->setMessageIntervalFor(t.sys, t.comp, uint32_t(id), rate);
                 }
                 if (self->m_rateSysId == sysId) self->flashRate(i, ok ? u"ok"_s : u"error"_s);
-            });
+            }, to);
         }
         emit self->streamRatesChanged();
     });

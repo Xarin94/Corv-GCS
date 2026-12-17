@@ -21,6 +21,8 @@ RtlOptions::RtlOptions(ParamStore *params, VehicleHub *hub, QObject *parent) : Q
                 {u"points"_s, u"SRTL POINTS"_s}, {u"accuracy"_s, u"SRTL ACCURACY (m)"_s}};
     // Another link may be another vehicle
     connect(hub, &VehicleHub::connectionChanged, this, &RtlOptions::clear);
+    // The fields are those of the vehicle WRITE goes to: what is known of the new one, else empty
+    connect(hub, &VehicleHub::selectedVehicleChanged, this, &RtlOptions::fill, Qt::QueuedConnection);
     // The answers show as they come
     connect(params, &ParamStore::changed, this, [this] {
         if (m_reading) fill();

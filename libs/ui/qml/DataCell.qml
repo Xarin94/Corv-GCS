@@ -82,7 +82,7 @@ Rectangle {
                 visible: cell.unit.length > 0
                 anchors.baseline: val.baseline
                 text: cell.unit
-                color: Theme.textMuted
+                color: Theme.hudTextLbl
                 font.family: Theme.fontData
                 font.pixelSize: cell.primary ? 12 : 11
                 font.weight: Font.Medium

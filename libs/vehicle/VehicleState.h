@@ -11,6 +11,7 @@
 
 #include <QColor>
 #include <QString>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -29,6 +30,18 @@ struct TrafficEntry {
     std::int64_t ts = 0;                   // received
     std::int64_t posTs = 0;                // when the position was measured
 };
+/// An aircraft heard again replaces what was known of it.
+inline void mergeTraffic(std::vector<TrafficEntry> &list, const TrafficEntry &e)
+{
+    const auto it = std::find_if(list.begin(), list.end(), [&](const TrafficEntry &t) { return t.icao24 == e.icao24; });
+    if (it != list.end()) *it = e;
+    else list.push_back(e);
+}
+/// Those not heard for 60 s go.
+inline void purgeTraffic(std::vector<TrafficEntry> &list, std::int64_t now)
+{
+    std::erase_if(list, [now](const TrafficEntry &t) { return now - t.ts >= 60000; });
+}
 
 struct CellNeighbour {
     int pci = 0;

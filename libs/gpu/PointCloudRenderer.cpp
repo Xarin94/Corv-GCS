@@ -1,4 +1,5 @@
 #include "gpu/PointCloudRenderer.h"
+#include "gpu/RhiUtil.h"
 
 #include "core/DebugLog.h"
 
@@ -17,21 +18,8 @@ struct Ubuf {
 };
 constexpr quint32 kPointBytes = 4 * sizeof(float);
 
-QShader loadShader(const QString &name)
-{
-    QFile f(name);
-    if (!f.open(QIODevice::ReadOnly)) {
-        LOG_E("gpu") << "shader missing:" << name;
-        return {};
-    }
-    return QShader::fromSerialized(f.readAll());
-}
-
-template <class T>
-void retire(std::unique_ptr<T> &p)
-{
-    if (p) p.release()->deleteLater();
-}
+using rhi::loadShader;
+using rhi::retire;
 } // namespace
 
 PointCloudRenderer::PointCloudRenderer(QRhi *rhi) : m_rhi(rhi)
@@ -127,13 +115,7 @@ std::unique_ptr<QRhiGraphicsPipeline> PointCloudRenderer::makePipeline(const QSh
     p->setDepthTest(depth);
     p->setDepthWrite(depthWrite);
     p->setDepthOp(QRhiGraphicsPipeline::LessOrEqual);
-    QRhiGraphicsPipeline::TargetBlend b;
-    b.enable = true;
-    b.srcColor = QRhiGraphicsPipeline::One;   // premultiplied
-    b.dstColor = QRhiGraphicsPipeline::OneMinusSrcAlpha;
-    b.srcAlpha = QRhiGraphicsPipeline::One;
-    b.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
-    p->setTargetBlends({b});
+    p->setTargetBlends({rhi::premulBlend()});
     p->create();
     return p;
 }

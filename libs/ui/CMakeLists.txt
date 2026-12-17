@@ -105,6 +105,7 @@ qt_add_qml_module(corv_ui
         qml/FftPanel.qml
         qml/SensorsPanel.qml
         qml/LeftBar.qml
+        qml/AnnunciatorCard.qml
         qml/AnnunciatorColumn.qml
         qml/ZoneAnnunciators.qml
         qml/GeoZoneLegend.qml

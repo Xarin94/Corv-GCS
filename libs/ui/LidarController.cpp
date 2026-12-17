@@ -111,8 +111,7 @@ LidarController::LidarController(MessageBus *bus, VehicleHub *hub, QObject *pare
 {
     s_instance = this;
     m_cfg = defaults();
-    QJsonObject saved = Settings::instance().json(kStorageKey).toObject();
-    if (saved.isEmpty()) saved = QJsonDocument::fromJson(Settings::instance().value(kStorageKey).toString().toUtf8()).object();
+    const QJsonObject saved = Settings::instance().jsonObject(kStorageKey);
     for (auto it = saved.constBegin(); it != saved.constEnd(); ++it)
         if (m_cfg.contains(it.key())) m_cfg.insert(it.key(), it.value().toVariant());
 

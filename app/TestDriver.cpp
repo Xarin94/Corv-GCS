@@ -349,11 +349,7 @@ void TestDriver::recordEvents()
         QObject::connect(hub, &DialogHub::confirmRequested, &m_context, confirm);
         QObject::connect(hub, &DialogHub::promptRequested, &m_context, prompt);
     }
-    if (auto *plan = PlanController::s_instance) {
-        QObject::connect(plan, &PlanController::toast, &m_context, toast);
-        QObject::connect(plan, &PlanController::confirmRequested, &m_context, confirm);
-        QObject::connect(plan, &PlanController::promptRequested, &m_context, prompt);
-    }
+    if (auto *plan = PlanController::s_instance) QObject::connect(plan, &PlanController::toast, &m_context, toast);
     if (auto *sys = SysConfig::s_instance) QObject::connect(sys, &SysConfig::toast, &m_context, toast);
     if (auto *gcs = GcsController::s_instance)
         QObject::connect(gcs, &GcsController::hudMessage, &m_context,

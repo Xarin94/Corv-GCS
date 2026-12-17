@@ -50,30 +50,13 @@ SetupPanel {
             border.width: Theme.hairline
         }
     }
-    component ConnBtn: Rectangle {
-        id: gb
-        property string text
+    component ConnBtn: GcsButton {
         property bool connect: false
-        signal clicked()
         width: 324
         height: 32
-        radius: Theme.radiusSm
-        color: connect ? Qt.rgba(34 / 255, 197 / 255, 94 / 255, gm.containsMouse ? 0.24 : 0.15)
-                       : (gm.containsMouse ? Theme.gcsButtonHover : Theme.gcsButton)
-        border.width: Theme.hairline
-        border.color: connect ? (gm.containsMouse ? Theme.accentGreen : Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.55))
-                              : (gm.containsMouse ? Theme.borderHover : Theme.borderInput)
-        Behavior on color { ColorAnimation { duration: 120 } }
-        Text {
-            anchors.centerIn: parent
-            text: Theme.tr(gb.text)
-            color: gb.connect ? "#4ADE80" : Theme.textMain
-            font.family: Theme.fontUi
-            font.pixelSize: 12
-            font.weight: Font.DemiBold
-            font.letterSpacing: 1
-        }
-        MouseArea { id: gm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: gb.clicked() }
+        fontSize: 12
+        spacing: 1
+        primary: connect
     }
 
     Column {
@@ -149,9 +132,7 @@ SetupPanel {
     Column {
         visible: panel.type === "mavlink-udp"
         spacing: 5
-        CfgLabel { text: qsTr("UDP HOST") }
-        ConnInput { id: udpHost; text: Gcs.setting("udp-host", "127.0.0.1") }
-        CfgLabel { text: qsTr("UDP PORT"); topPadding: 6 }
+        CfgLabel { text: qsTr("UDP PORT") }
         ConnInput { id: udpPort; text: Gcs.setting("udp-port", "14550") }
     }
     Column {
@@ -199,8 +180,8 @@ SetupPanel {
             onClicked: {
                 const t = panel.type
                 if (t === "mavlink-udp") {
-                    Gcs.setSetting("udp-host", udpHost.text); Gcs.setSetting("udp-port", udpPort.text)
-                    Gcs.connectType(t, udpHost.text, parseInt(udpPort.text))
+                    Gcs.setSetting("udp-port", udpPort.text)
+                    Gcs.connectType(t, "", parseInt(udpPort.text))
                 } else if (t === "mavlink-tcp" || t === "msp-tcp") {
                     Gcs.setSetting("tcp-host", tcpHost.text); Gcs.setSetting("tcp-port", tcpPort.text)
                     Gcs.connectType(t, tcpHost.text, parseInt(tcpPort.text))

@@ -67,7 +67,7 @@ public:
     void setAdsbEnabled(bool on);
     /// SYS CONFIG -> BATTERY GAUGE: volts per cell empty and full, cell count (0 = automatic).
     void setBatteryGauge(double cellEmpty, double cellFull, int cells);
-    /// SYS CONFIG -> ALTITUDE OFFSET: added to every altitude drawn (m). A log loaded or closed clears it.
+    /// SYS CONFIG -> ALTITUDE OFFSET: added to every altitude drawn (m), until it is set back to 0.
     void setAltitudeOffset(double metres);
     /// What a sub's depth is measured from: the water (else the ground) at a point. Before the first message.
     void setSurface(std::function<std::optional<double>(double lat, double lon)> fn);
@@ -121,6 +121,9 @@ private:
     void ensurePrimarySelection();
     VehicleState &activeState();
     void resetBaseVehicle();
+    void clearVehicles();
+    void allLinksGone();
+    StateMapper::Hooks hooksFor(int sysId);
     void publish();
     template <typename F>
     void post(F &&f);
@@ -144,6 +147,7 @@ private:
     RelativeNav::Settings m_relNavSettings;
     std::function<std::optional<double>(double, double)> m_surfaceFn;
     std::vector<TrafficEntry> m_sharedTraffic;
+    std::int64_t m_lastTrafficPurge = 0;
 
     mutable QMutex m_snapLock;
     std::shared_ptr<const VehicleState> m_snapshot;

@@ -1,4 +1,5 @@
 #include "gpu/RosSurfaceRenderer.h"
+#include "gpu/RhiUtil.h"
 
 #include "core/DebugLog.h"
 #include "scene/SurfaceRaster.h"
@@ -43,21 +44,8 @@ struct VolUbuf {
     float height[4];
 };
 
-QShader loadShader(const QString &name)
-{
-    QFile f(name);
-    if (!f.open(QIODevice::ReadOnly)) {
-        LOG_E("gpu") << "shader missing:" << name;
-        return {};
-    }
-    return QShader::fromSerialized(f.readAll());
-}
-
-template <class T>
-void retire(std::unique_ptr<T> &p)
-{
-    if (p) p.release()->deleteLater();
-}
+using rhi::loadShader;
+using rhi::retire;
 
 // Is a box (8 world corners) wholly outside one side of the view?
 bool outsideFrustum(const QMatrix4x4 &vp, const QVector3D *c)
@@ -286,14 +274,7 @@ std::unique_ptr<QRhiGraphicsPipeline> RosSurfaceRenderer::pipeline(const QShader
     p->setDepthTest(depthTest);
     p->setDepthWrite(depthWrite);
     p->setDepthOp(op);
-    QRhiGraphicsPipeline::TargetBlend b;
-    if (blend) {
-        b.enable = true;
-        b.srcColor = QRhiGraphicsPipeline::One;   // premultiplied
-        b.dstColor = QRhiGraphicsPipeline::OneMinusSrcAlpha;
-        b.srcAlpha = QRhiGraphicsPipeline::One;
-        b.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
-    }
+    QRhiGraphicsPipeline::TargetBlend b = blend ? rhi::premulBlend() : QRhiGraphicsPipeline::TargetBlend{};
     if (!colorWrite) b.colorWrite = {};
     p->setTargetBlends({b});
     p->create();

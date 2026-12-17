@@ -36,6 +36,18 @@ SetupController::SetupController(ParamStore *params, CommandSender *cmd, Vehicle
             emit paramsChanged();
         });
     });
+    // The extremes of one vehicle's sticks are not saved on another, nor are its relays the same
+    connect(m_hub, &VehicleHub::selectedVehicleChanged, this, [this](int) {
+        const bool running = m_rcCalibrating;
+        m_rcValue.fill(0);
+        rcCalReset();
+        if (running) {
+            m_rcStatus = u"Calibration stopped: another vehicle was selected"_s;
+            emit rcCalChanged();
+        }
+        m_relay.fill(false);
+        emit relaysChanged();
+    }, Qt::QueuedConnection);
     m_live.setInterval(250);
     connect(&m_live, &QTimer::timeout, this, &SetupController::tick);
     m_live.start();

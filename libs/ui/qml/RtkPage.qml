@@ -80,7 +80,7 @@ Flickable {
             }
             CfgRow { label: "USERNAME"; CfgInput { id: userIn; width: 200; text: page.saved.username || "" } }
             CfgRow { label: "PASSWORD"; CfgInput { id: passIn; width: 200; echoMode: TextInput.Password } }
-            CfgCheck { id: tlsChk; text: "USE TLS"; checked: !!page.saved.tls }
+            CfgCheck { id: tlsChk; text: "USE TLS"; checked: !!page.saved.tls; onToggled: (v) => checked = v }
             CfgRow {
                 label: "GGA UPLOAD (VRS)"
                 CfgSelect {

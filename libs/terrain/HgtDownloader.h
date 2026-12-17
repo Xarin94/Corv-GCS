@@ -35,6 +35,7 @@ public:
     void resetFailures()
     {
         m_failed.clear();
+        m_retryAfter.clear();
         m_noGlo30.clear();
     }
     bool busy(int latBase, int lonBase) const { return m_active.contains(key(latBase, lonBase)) || m_queued.contains(key(latBase, lonBase)); }
@@ -61,6 +62,7 @@ private:
     QNetworkAccessManager m_net;
     QQueue<QPair<int, int>> m_queue;
     QSet<int> m_queued, m_active, m_failed;
+    QHash<int, qint64> m_retryAfter;   // transient network errors: wait before asking again
     QSet<int> m_noGlo30;   // not in the Copernicus bucket (or not readable): SRTM is the fallback
     // Area run
     QSet<int> m_area;

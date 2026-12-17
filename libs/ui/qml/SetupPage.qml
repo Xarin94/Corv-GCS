@@ -45,7 +45,9 @@ Item {
     }
     function groupBusy(items) { return items.some(it => busy(it[0])) }
 
-    property var collapsed: { try { return JSON.parse(Gcs.setting("setup-nav-collapsed", "{}")) || {} } catch (e) { return {} } }
+    // Default specialized TOOLS group folded on first run so primary setup groups stay prominent
+    property var collapsed: { try { return JSON.parse(Gcs.setting("setup-nav-collapsed", "{\"tools\":true}")) || {} } catch (e) { return { tools: true } } }
+    readonly property var primaryPages: ({ "CONNECTION": true, "FLIGHT MODES": true, "FAILSAFE": true, "PARAMETERS": true })
     function setCollapsed(key, fold) {
         const c = Object.assign({}, collapsed)
         c[key] = fold
@@ -168,10 +170,11 @@ Item {
                                         width: parent.width - 28
                                         elide: Text.ElideRight
                                         text: Theme.tr(navEntry.modelData[0])
-                                        color: navEntry.active ? Theme.textMain : (navMouse.containsMouse ? Theme.textMutedBright : Theme.textMuted)
+                                        color: navEntry.active ? Theme.textMain
+                                             : (navMouse.containsMouse ? Theme.textMutedBright : (page.primaryPages[navEntry.modelData[0]] ? Theme.textNav : Theme.textMuted))
                                         font.family: Theme.fontUi
-                                        font.pixelSize: 11
-                                        font.weight: navEntry.active ? Font.DemiBold : Font.Medium
+                                        font.pixelSize: page.primaryPages[navEntry.modelData[0]] ? 11.5 : 11
+                                        font.weight: navEntry.active || page.primaryPages[navEntry.modelData[0]] ? Font.DemiBold : Font.Medium
                                         font.letterSpacing: 0.6
                                     }
                                     Text {
@@ -253,37 +256,40 @@ Item {
             }
         }
 
-        AccelCalPage { visible: page.current === "ACCELEROMETER"; anchors.fill: parent }
-        CompassCalPage { visible: page.current === "COMPASS"; anchors.fill: parent }
-        SensorCalPage { visible: page.current === "GYRO / BARO"; anchors.fill: parent }
-
-        RtkPage { visible: page.current === "RTK / GPS INJECT"; anchors.fill: parent }
-        TelForwardPage { visible: page.current === "TELEMETRY FORWARD"; anchors.fill: parent }
-        CellularLinkPage { visible: page.current === "CELLULAR LINK"; anchors.fill: parent }
-        JoystickPage { visible: page.current === "JOYSTICK / RC"; anchors.fill: parent }
-        FlightModesPage { visible: page.current === "FLIGHT MODES"; anchors.fill: parent }
-        FailsafePage { visible: page.current === "FAILSAFE"; anchors.fill: parent }
-        PidTuningPage { visible: page.current === "PID TUNING"; anchors.fill: parent }
-        ExtTuningPage { visible: page.current === "EXT TUNING"; anchors.fill: parent }
-        RadioCalPage { visible: page.current === "RADIO CAL"; anchors.fill: parent }
-        VibrationPage { visible: page.current === "VIBRATIONS"; anchors.fill: parent }
-        ServoRelayPage { visible: page.current === "SERVO / RELAY"; anchors.fill: parent }
-        DroneIdPage { visible: page.current === "DRONE ID"; anchors.fill: parent }
-        LidarPage { visible: page.current === "LIDAR"; anchors.fill: parent }
-        RosPage { visible: page.current === "ROS"; anchors.fill: parent }
-        SimulationPage { visible: page.current === "SIMULATION"; anchors.fill: parent }
-
-        LogDownloadPage {
-            visible: page.current === "LOG DOWNLOAD"
-            x: 24; y: 24
-            width: parent.width - 48
-            height: parent.height - 48
+        // Subpages are instantiated on first open and kept alive so form state persists across switches
+        component LazyPage: Loader {
+            property string pageName
+            property bool everShown: false
+            property bool inset: false
+            x: inset ? 24 : 0
+            y: inset ? 24 : 0
+            width: inset ? parent.width - 48 : parent.width
+            height: inset ? parent.height - 48 : parent.height
+            visible: page.current === pageName
+            onVisibleChanged: if (visible) everShown = true
+            Component.onCompleted: if (visible) everShown = true
+            active: everShown
         }
-        ParametersPage {
-            visible: page.current === "PARAMETERS"
-            x: 24; y: 24
-            width: parent.width - 48
-            height: parent.height - 48
-        }
+
+        LazyPage { pageName: "ACCELEROMETER"; source: "AccelCalPage.qml" }
+        LazyPage { pageName: "COMPASS"; source: "CompassCalPage.qml" }
+        LazyPage { pageName: "GYRO / BARO"; source: "SensorCalPage.qml" }
+        LazyPage { pageName: "RTK / GPS INJECT"; source: "RtkPage.qml" }
+        LazyPage { pageName: "TELEMETRY FORWARD"; source: "TelForwardPage.qml" }
+        LazyPage { pageName: "CELLULAR LINK"; source: "CellularLinkPage.qml" }
+        LazyPage { pageName: "JOYSTICK / RC"; source: "JoystickPage.qml" }
+        LazyPage { pageName: "FLIGHT MODES"; source: "FlightModesPage.qml" }
+        LazyPage { pageName: "FAILSAFE"; source: "FailsafePage.qml" }
+        LazyPage { pageName: "PID TUNING"; source: "PidTuningPage.qml" }
+        LazyPage { pageName: "EXT TUNING"; source: "ExtTuningPage.qml" }
+        LazyPage { pageName: "RADIO CAL"; source: "RadioCalPage.qml" }
+        LazyPage { pageName: "VIBRATIONS"; source: "VibrationPage.qml" }
+        LazyPage { pageName: "SERVO / RELAY"; source: "ServoRelayPage.qml" }
+        LazyPage { pageName: "DRONE ID"; source: "DroneIdPage.qml" }
+        LazyPage { pageName: "LIDAR"; source: "LidarPage.qml" }
+        LazyPage { pageName: "ROS"; source: "RosPage.qml" }
+        LazyPage { pageName: "SIMULATION"; source: "SimulationPage.qml" }
+        LazyPage { pageName: "LOG DOWNLOAD"; source: "LogDownloadPage.qml"; inset: true }
+        LazyPage { pageName: "PARAMETERS"; source: "ParametersPage.qml"; inset: true }
     }
 }

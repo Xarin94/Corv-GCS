@@ -124,8 +124,16 @@ void Depacketizer::pushH264(const QByteArray &p)
         aggregate(p, 1);
     } else if (type == 28) {   // FU-A
         const int fu = quint8(p[1]);
-        if (fu & 0x80) m_fragments = QByteArray(1, char((quint8(p[0]) & 0xe0) | (fu & 0x1f))) + p.mid(2);
-        else if (m_fragments) *m_fragments += p.mid(2);
+        if (fu & 0x80) {
+            m_fragments = QByteArray(1, char((quint8(p[0]) & 0xe0) | (fu & 0x1f))) + p.mid(2);
+        } else if (m_fragments) {
+            if (m_fragments->size() + p.size() > 4 * 1024 * 1024) {
+                m_fragments.reset();
+                m_broken = true;
+                return;
+            }
+            *m_fragments += p.mid(2);
+        }
         if ((fu & 0x40) && m_fragments) {
             addNal(*m_fragments);
             m_fragments.reset();
@@ -147,6 +155,11 @@ void Depacketizer::pushH265(const QByteArray &p)
             head[1] = p[1];
             m_fragments = head + p.mid(3);
         } else if (m_fragments) {
+            if (m_fragments->size() + p.size() > 4 * 1024 * 1024) {
+                m_fragments.reset();
+                m_broken = true;
+                return;
+            }
             *m_fragments += p.mid(3);
         }
         if ((fu & 0x40) && m_fragments) {
@@ -163,6 +176,11 @@ void Depacketizer::addNal(const QByteArray &nal)
     if (nal.isEmpty()) return;
     const int type = nalType(nal);
     if (isParamSet(type)) m_paramSets.insert(type, nal);
+    if (m_nals.size() >= 256) {
+        m_nals.clear();
+        m_broken = true;
+        return;
+    }
     m_nals << nal;
 }
 

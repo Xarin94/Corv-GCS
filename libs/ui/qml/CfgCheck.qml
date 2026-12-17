@@ -77,7 +77,7 @@ Item {
         hoverEnabled: true
         enabled: c.enabled
         cursorShape: c.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-        onClicked: { c.checked = !c.checked; c.toggled(c.checked) }
+        onClicked: c.toggled(!c.checked)
     }
     HoverTip { text: c.tip }
 }

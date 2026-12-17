@@ -67,6 +67,7 @@ Flickable {
                 tip: "Stored encrypted by the operating system keychain, never in plain text"
                 enabled: Lte.keychain
                 checked: Lte.keychain && !!page.saved.rememberKey
+                onToggled: (v) => checked = v
                 opacity: enabled ? 1 : 0.5
             }
             CfgNote {

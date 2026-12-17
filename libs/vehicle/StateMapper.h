@@ -108,7 +108,6 @@ private:
     std::int64_t m_lastGlobalPosTs = 0;
     bool m_imuPrimaryActive = false;
     std::int64_t m_imuPrimaryLastTime = 0;
-    std::int64_t m_lastTrafficPurge = 0;
     QString m_subSurfaceKey;
     std::int64_t m_gimbalDeviceTime = 0;     // last GIMBAL_DEVICE_ATTITUDE_STATUS: better than the old messages
     std::optional<LatLon> m_takeoff;         // heightOnElevation: where it is counted from

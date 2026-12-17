@@ -338,6 +338,52 @@ void SceneItem::setTarget(std::optional<LatLon> target)
     g_target = target;
 }
 
+QVariantMap SceneItem::pickGround(double x, double y) const
+{
+    if (m_lastRelative || width() <= 0 || height() <= 0) return {};
+    QMatrix4x4 proj;
+    proj.perspective(float(m_fov), float(width() / height()), float(kNear), float(kFar));
+    bool ok = false;
+    const QMatrix4x4 inv = (proj * m_lastView).inverted(&ok);
+    if (!ok) return {};
+    const float nx = float(2.0 * x / width() - 1.0);
+    const float ny = float(1.0 - 2.0 * y / height());
+    const QVector4D p0 = inv * QVector4D(nx, ny, -1.0f, 1.0f);
+    const QVector4D p1 = inv * QVector4D(nx, ny, 1.0f, 1.0f);
+    if (std::abs(p0.w()) < 1e-6f || std::abs(p1.w()) < 1e-6f) return {};
+    const QVector3D o = p0.toVector3DAffine();
+    const QVector3D dir = (p1.toVector3DAffine() - o).normalized();
+    auto groundAt = [&](double wx, double wz) {
+        const LatLon ll = metersToLatLon(wx, wz, m_lastOrigin);
+        return HgtStore::instance().elevation(ll.lat, ll.lon).value_or(0.0);
+    };
+    double prevT = 2.0;
+    if (double(o.y()) + double(dir.y()) * prevT <= groundAt(double(o.x()) + double(dir.x()) * prevT, double(o.z()) + double(dir.z()) * prevT))
+        return {};
+    double hitT = -1.0;
+    for (double t = 10.0; t <= 80000.0; ) {
+        const double wx = double(o.x()) + double(dir.x()) * t;
+        const double wz = double(o.z()) + double(dir.z()) * t;
+        if (double(o.y()) + double(dir.y()) * t <= groundAt(wx, wz)) {
+            double lo = prevT, hi = t;
+            for (int i = 0; i < 10; ++i) {
+                const double mid = 0.5 * (lo + hi);
+                const double md = double(o.y()) + double(dir.y()) * mid
+                    - groundAt(double(o.x()) + double(dir.x()) * mid, double(o.z()) + double(dir.z()) * mid);
+                if (md > 0) lo = mid;
+                else hi = mid;
+            }
+            hitT = 0.5 * (lo + hi);
+            break;
+        }
+        prevT = t;
+        t += std::max(8.0, t * 0.015);
+    }
+    if (hitT < 0) return {};
+    const LatLon hit = metersToLatLon(double(o.x()) + double(dir.x()) * hitT, double(o.z()) + double(dir.z()) * hitT, m_lastOrigin);
+    return {{u"ok"_s, true}, {u"lat"_s, hit.lat}, {u"lon"_s, hit.lon}};
+}
+
 namespace {
 // Gamepad look buttons and the views they turn (GUI thread)
 bool g_padUp = false, g_padDown = false, g_padLeft = false, g_padRight = false;
@@ -521,6 +567,9 @@ public:
         }
         m_frame.camPos = cam;
         m_overlayFrame.camPos = cam;
+        it->m_lastView = m_view;
+        it->m_lastOrigin = origin;
+        it->m_lastRelative = relative;
 
         // ── LiDAR point cloud (LidarCloud.js): the map from its own origin, the
         // live scan riding on the vehicle (level, or turned with it in the body frame) ──
@@ -630,7 +679,8 @@ public:
                 if (m.seq == s->missionCurrentSeq) markSymbol(L, m, segmentColour(pal, m.segType), true);
         }
 
-        // Target (GCS OPTIONS -> TARGET): a pole, a sphere on it and a ring
+        // Target (GCS OPTIONS -> TARGET): a pole, a sphere on it, a ring, and a 3D label (distance & ΔH)
+        m_targetLabel.reset();
         std::optional<LatLon> target;
         {
             QMutexLocker lock(&g_missionLock);
@@ -656,6 +706,11 @@ public:
             circle(kTargetSphereM, ex, ez, red, 2.5f);
             circle(kTargetRingM, ex, ez, ringRed, 4);
             symbol(L, ball, circlePx(6), red, 6);   // what is left of it far away
+
+            const double dh = y - (s->rawAlt + s->offsetAlt);
+            const double dAbs = std::hypot(flatDistance(s->lat, s->lon, target->lat, target->lon), dh);
+            const QColor lblCol = light ? QColor(0xc81e1e) : QColor(0xff5555);
+            m_targetLabel = LabelSpec{ball, u"TARGET"_s, u"\u0394H %1 \u00B7 %2"_s.arg(fmtDeltaH3D(dh), fmtDist3D(dAbs)), lblCol, kTrafficLabelPx};
         }
 
         // Other controlled MAVLink vehicles: marked as the ADS-B traffic is (larger the closer it is, a dot
@@ -964,6 +1019,7 @@ private:
         std::vector<LabelSpec> specs;
         if (m_homeBase)
             specs.push_back({*m_homeBase + QVector3D(0, float(kHomePoleM), 0), u"HOME"_s, {}, pal.label.isValid() ? pal.label : pal.home, kHomeLabelPx});
+        if (m_targetLabel) specs.push_back(*m_targetLabel);
         // Mission items: built with the route
         specs.insert(specs.end(), m_missionLabels.begin(), m_missionLabels.end());
         specs.insert(specs.end(), m_camMarkLabels.begin(), m_camMarkLabels.end());
@@ -1113,6 +1169,7 @@ private:
     {
         m_fleetMarks.clear();
         if (!fleet || fleet->size() <= 1 || s.isDemo()) {
+            m_fleetTrails.clear();
             m_fleetTrailLines.clear();
             m_fleetCount = fleet ? fleet->size() : 0;
             return;
@@ -1131,41 +1188,74 @@ private:
             m_fleetMarks.push_back({at, fv.color, fv.systemId, dh, dAbs, selHasPos});
         }
 
-        const bool trailDue = (now - m_fleetTrailAt >= kTrailRefreshMs)
-            || (s.systemId != m_fleetSysId)
+        const bool invalidate = (s.systemId != m_fleetSysId)
             || (epoch != m_fleetEpoch)
             || (clamp != m_fleetClamp)
             || (std::abs(s.offsetAlt - m_fleetOffset) > 1e-4)
             || (it->m_trailVersion != m_fleetTrailVer)
             || (fleet->size() != m_fleetCount);
 
-        if (!trailDue) return;
+        if (invalidate) {
+            m_fleetTrails.clear();
+            m_fleetSysId = s.systemId;
+            m_fleetEpoch = epoch;
+            m_fleetClamp = clamp;
+            m_fleetOffset = s.offsetAlt;
+            m_fleetTrailVer = it->m_trailVersion;
+            m_fleetCount = fleet->size();
+        }
+        if (!invalidate && now - m_fleetTrailAt < kTrailRefreshMs) return;
         m_fleetTrailAt = now;
-        m_fleetSysId = s.systemId;
-        m_fleetEpoch = epoch;
-        m_fleetClamp = clamp;
-        m_fleetOffset = s.offsetAlt;
-        m_fleetTrailVer = it->m_trailVersion;
-        m_fleetCount = fleet->size();
-        m_fleetTrailLines.clear();
 
+        // Update only vehicles whose trail grew or reset, reusing cached segments for the rest
+        bool anyChanged = invalidate;
         for (const FleetVehicle &fv : *fleet) {
             if (fv.selected || !fv.trail || fv.trail->empty()) continue;
             const auto &tr = *fv.trail;
-            QVector3D prev = world(tr.front().lat, tr.front().lon,
-                                   trailPointY(tr.front().lat, tr.front().lon, tr.front().alt, s.offsetAlt, 2, clamp, relative), origin);
-            for (std::size_t i = 1; i < tr.size(); ++i) {
-                const QVector3D cur = world(tr[i].lat, tr[i].lon,
-                                            trailPointY(tr[i].lat, tr[i].lon, tr[i].alt, s.offsetAlt, 2, clamp, relative), origin);
-                m_fleetTrailLines.push_back(LineSeg::make(prev, cur, fv.color, 3.0f, 0.35f, 1.8f));
-                prev = cur;
+            auto &cache = m_fleetTrails[fv.systemId];
+            const bool reset = cache.segs.empty() && tr.size() > 1
+                || cache.count > tr.size()
+                || (cache.count > 0 && (tr.front().lat != cache.firstLat || tr.front().lon != cache.firstLon));
+            if (reset) {
+                cache.segs.clear();
+                cache.count = 0;
             }
-            if (fv.hasPosition) {
-                const QVector3D head = world(fv.lat, fv.lon,
-                                             trailPointY(fv.lat, fv.lon, fv.rawAlt, s.offsetAlt, 1, clamp, relative), origin);
-                if ((head - prev).lengthSquared() > 0.04f)
-                    m_fleetTrailLines.push_back(LineSeg::make(prev, head, fv.color, 3.0f, 0.35f, 1.8f));
+            if (cache.count < tr.size()) {
+                anyChanged = true;
+                if (cache.count == 0) {
+                    cache.firstLat = tr.front().lat;
+                    cache.firstLon = tr.front().lon;
+                    cache.lastPt = world(tr.front().lat, tr.front().lon,
+                                         trailPointY(tr.front().lat, tr.front().lon, tr.front().alt, s.offsetAlt, 2, clamp, relative), origin);
+                    cache.count = 1;
+                }
+                for (std::size_t i = cache.count; i < tr.size(); ++i) {
+                    const QVector3D cur = world(tr[i].lat, tr[i].lon,
+                                                trailPointY(tr[i].lat, tr[i].lon, tr[i].alt, s.offsetAlt, 2, clamp, relative), origin);
+                    cache.segs.push_back(LineSeg::make(cache.lastPt, cur, fv.color, 3.0f, 0.35f, 1.8f));
+                    cache.lastPt = cur;
+                }
+                cache.count = tr.size();
             }
+            const QVector3D head = fv.hasPosition
+                ? world(fv.lat, fv.lon, trailPointY(fv.lat, fv.lon, fv.rawAlt, s.offsetAlt, 1, clamp, relative), origin)
+                : cache.lastPt;
+            const bool hasHead = fv.hasPosition && (head - cache.lastPt).lengthSquared() > 0.04f;
+            if (hasHead != cache.hasHead || (hasHead && (head - cache.headPt).lengthSquared() > 0.04f)) {
+                anyChanged = true;
+                cache.hasHead = hasHead;
+                cache.headPt = head;
+            }
+        }
+        if (!anyChanged) return;
+        m_fleetTrailLines.clear();
+        for (const FleetVehicle &fv : *fleet) {
+            if (fv.selected) continue;
+            const auto itc = m_fleetTrails.find(fv.systemId);
+            if (itc == m_fleetTrails.end()) continue;
+            const auto &c = itc->second;
+            m_fleetTrailLines.insert(m_fleetTrailLines.end(), c.segs.begin(), c.segs.end());
+            if (c.hasHead) m_fleetTrailLines.push_back(LineSeg::make(c.lastPt, c.headPt, fv.color, 3.0f, 0.35f, 1.8f));
         }
     }
 
@@ -1419,7 +1509,15 @@ private:
         double deltaH = 0, absDist = 0;
         bool hasRefPos = false;
     };
+    struct FleetTrailCache {
+        std::size_t count = 0;
+        double firstLat = 0, firstLon = 0;
+        QVector3D lastPt, headPt;
+        bool hasHead = false;
+        std::vector<LineSeg> segs;
+    };
     std::vector<FleetMark> m_fleetMarks;
+    std::unordered_map<int, FleetTrailCache> m_fleetTrails;
     std::vector<LineSeg> m_fleetTrailLines;
     std::int64_t m_fleetTrailAt = 0;
     int m_fleetSysId = -1, m_fleetEpoch = -1, m_fleetClamp = -1, m_fleetTrailVer = -1;
@@ -1439,7 +1537,8 @@ private:
     Mission3DInput m_mission;
     mission3d::Drawing m_missionDraw;
     std::optional<MissionPoint3D> m_missionHome;   // its take-off point
-    std::optional<QVector3D> m_homeBase;           // foot of the home marker, this frame
+    std::optional<QVector3D> m_homeBase;
+    std::optional<LabelSpec> m_targetLabel;           // foot of the home marker, this frame
     std::vector<LineSeg> m_missionLines;
     std::vector<LabelSpec> m_missionLabels;
     std::vector<LabelSpec> m_camMarkLabels;        // CAMERA GEOLOCATION, this frame

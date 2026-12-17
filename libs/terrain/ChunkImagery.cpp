@@ -44,15 +44,8 @@ int bandFor(double dist)
     return kBandCount - 1;
 }
 
-double tileXf(double lon, int z) { return (lon + 180.0) / 360.0 * double(1 << z); }
-
-double mercY(double lat)
-{
-    const double r = std::clamp(lat, -85.0511, 85.0511) * kDeg;
-    return (1 - std::log(std::tan(r) + 1 / std::cos(r)) / kPi) / 2;
-}
-
-double tileYf(double lat, int z) { return mercY(lat) * double(1 << z); }
+double tileXf(double lon, int z) { return mercatorX(lon) * double(1 << z); }
+double tileYf(double lat, int z) { return mercatorY(lat) * double(1 << z); }
 
 struct Bounds {
     double latTop, latBottom, lonLeft, lonRight;
@@ -130,7 +123,7 @@ std::shared_ptr<ChunkImage> compose(const ComposeInput &in)
     };
     for (int j = 0; j < S; ++j) {
         const double lat = in.b.latTop - (j + 0.5) / S * (in.b.latTop - in.b.latBottom);
-        const double Y = mercY(lat) * world - in.ty0 * kTile - 0.5;
+        const double Y = mercatorY(lat) * world - in.ty0 * kTile - 0.5;
         const int y0 = std::clamp(int(std::floor(Y)), 0, H - 1), y1 = std::min(y0 + 1, H - 1);
         const uint32_t fy = uint32_t(std::clamp(Y - std::floor(Y), 0.0, 1.0) * 256 + 0.5);
         const uint32_t *r0 = src + std::size_t(y0) * stride, *r1 = src + std::size_t(y1) * stride;
@@ -417,10 +410,11 @@ void ChunkImagery::pumpCompose()
         for (int ty = 0; ty < pick->tilesY; ++ty)
             for (int tx = 0; tx < pick->tilesX; ++tx) {
                 const std::size_t i = std::size_t(ty) * pick->tilesX + tx;
-                if (in.tiles[i].isNull() && TileStore::instance().failedForNow(m_provider, pick->zoom, pick->tx0 + tx, pick->ty0 + ty))
+                if (in.tiles[i].isNull()) {
                     pick->partial = true;
-                if (in.tiles[i].isNull() && pick->zoom > 0)
-                    in.parents[i] = TileStore::instance().cached(m_provider, pick->zoom - 1, (pick->tx0 + tx) / 2, (pick->ty0 + ty) / 2);
+                    if (pick->zoom > 0)
+                        in.parents[i] = TileStore::instance().cached(m_provider, pick->zoom - 1, (pick->tx0 + tx) / 2, (pick->ty0 + ty) / 2);
+                }
             }
         pick->composing = true;
         ++m_composing;

@@ -1,4 +1,5 @@
 #include "gpu/TerrainRenderer.h"
+#include "gpu/RhiUtil.h"
 
 #include "core/DebugLog.h"
 
@@ -34,15 +35,7 @@ constexpr std::size_t kMaxUploadsPerFrame = 24;
 constexpr qsizetype kImageBytesPerFrame = 2 * 1024 * 1024;
 constexpr std::size_t kMaxQueuedImages = 4;   // taken from the manager and not on the GPU yet
 
-QShader loadShader(const QString &name)
-{
-    QFile f(name);
-    if (!f.open(QIODevice::ReadOnly)) {
-        LOG_E("gpu") << "shader missing:" << name;
-        return {};
-    }
-    return QShader::fromSerialized(f.readAll());
-}
+using rhi::loadShader;
 
 struct Ubuf {
     float viewProj[16];
@@ -743,10 +736,14 @@ void TerrainRenderer::prepare(const TerrainFrame &f, QRhiRenderPassDescriptor *r
             const QVector3D lo(float(d.x0), float(d.minH), float(d.z0));
             const QVector3D hi(float(d.x0) + w, float(d.maxH), float(d.z0) + h);
             if (!boxVisible(planes, lo, hi)) continue;
-            ++m_visible;
             // Distance to the nearest point of the box
             const QVector3D p = f.camPos;
             const QVector3D q(std::clamp(p.x(), lo.x(), hi.x()), std::clamp(p.y(), lo.y(), hi.y()), std::clamp(p.z(), lo.z(), hi.z()));
+            if (f.schematic && f.schematicRadius > 0.f) {
+                const float dx = p.x() - q.x(), dz = p.z() - q.z();
+                if (dx * dx + dz * dz > f.schematicRadius * f.schematicRadius) continue;
+            }
+            ++m_visible;
             const float dist = (p - q).length();
             const float mpp = std::max(1e-3f, dist) * lodPixelScale;
             // Ground spacing of the samples: 30.9 m for SRTM1, ~93 m for SRTM3

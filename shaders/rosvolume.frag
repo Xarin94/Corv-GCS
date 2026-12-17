@@ -34,7 +34,7 @@ vec3 shade(vec3 col, vec3 n)
 {
     n = normalize(n);
     if (dot(n, cam.xyz - vWorld) < 0.0) n = -n;
-    const vec3 L = vec3(-0.5, 0.707, 0.5);
+    const vec3 L = vec3(-0.5, 0.70710678, -0.5);
     return col * (0.42 + 0.68 * max(dot(n, normalize(L)), 0.0));
 }
 

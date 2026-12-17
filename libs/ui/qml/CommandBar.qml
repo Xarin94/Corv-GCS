@@ -84,22 +84,25 @@ Rectangle {
         property string detail
         property string shortDetail: detail
         property int level: 0               // -1 no data, 0 nominal, 1 caution, 2 warning
+        property bool alwaysTinted: false
+        property color forcedTone: "transparent"
         property string tip
         property bool clickable: false
         default property alias lead: leadBox.data
         signal clicked()
 
-        readonly property color tone: level < 0 ? Theme.textDim : Theme.levelColor(level)
-        readonly property color glyphTone: level < 0 ? Theme.textDim : level === 0 ? Theme.textMutedBright : tone
+        readonly property bool tinted: alwaysTinted || level >= 1
+        readonly property color tone: forcedTone.a > 0 ? forcedTone : (level < 0 ? Theme.textDim : Theme.levelColor(level))
+        readonly property color glyphTone: forcedTone.a > 0 ? tone : (level < 0 ? Theme.textDim : level === 0 ? Theme.textMutedBright : tone)
         readonly property string shownDetail: bar.tight ? "" : bar.compact ? shortDetail : detail
 
         implicitWidth: chipRow.implicitWidth + 18
         implicitHeight: 40
         radius: Theme.radiusSm
-        color: level >= 1 ? Qt.rgba(tone.r, tone.g, tone.b, 0.13)
+        color: tinted ? Qt.rgba(tone.r, tone.g, tone.b, chipHover.hovered && clickable ? 0.22 : 0.15)
              : (chipHover.hovered && clickable ? Theme.hoverWash : "transparent")
         border.width: 1
-        border.color: level >= 1 ? Qt.rgba(tone.r, tone.g, tone.b, 0.55)
+        border.color: tinted ? Qt.rgba(tone.r, tone.g, tone.b, chipHover.hovered && clickable ? 0.85 : 0.62)
                     : (chipHover.hovered && clickable ? Theme.borderInput : "transparent")
         Behavior on color { ColorAnimation { duration: 160 } }
 
@@ -119,7 +122,7 @@ Rectangle {
                 spacing: 1
                 Text {
                     text: Theme.tr(chip.title)
-                    color: chip.level >= 1 ? chip.tone : Theme.textMuted
+                    color: chip.tinted ? chip.tone : Theme.textMuted
                     font.family: Theme.fontUi
                     font.pixelSize: 10
                     font.weight: Font.Bold
@@ -130,7 +133,8 @@ Rectangle {
                     Text {
                         id: chipVal
                         text: Theme.tr(chip.value)
-                        color: chip.level < 0 ? Theme.textMuted : chip.level === 0 ? Theme.textMain : chip.tone
+                        color: chip.forcedTone.a > 0 ? (chip.level === 0 ? Theme.textMain : chip.tone)
+                             : (chip.level < 0 ? Theme.textMuted : chip.level === 0 ? Theme.textMain : chip.tone)
                         font.family: Theme.fontData
                         font.pixelSize: 13
                         font.weight: Font.DemiBold
@@ -224,14 +228,17 @@ Rectangle {
                 readonly property bool hb: bar.linked && Vehicle.heartbeatAlive
                 readonly property int bars: bar.linked && !Vehicle.receiveOnly ? Vehicle.signalBars : -1
                 title: "LINK"
-                value: !bar.linked ? "OFFLINE"
-                     : !hb ? "NO HEARTBEAT"
+                value: !bar.linked ? "DISCONNECTED"
+                     : !hb ? "NO DATA"
                      : Vehicle.rssi >= 0 ? (bar.lte ? Math.round(Vehicle.rssiDbm) + " dBm" : "RSSI " + Vehicle.rssi + (Vehicle.remRssi >= 0 ? "/" + Vehicle.remRssi : ""))
                      : Vehicle.linkQuality > 0 && !Vehicle.receiveOnly ? "LQ " + Math.round(Vehicle.linkQuality) + "%"
                      : Vehicle.linkType
                 detail: hb ? Vehicle.linkType + " " + (Vehicle.linkKbps >= 100 ? Math.round(Vehicle.linkKbps) : Vehicle.linkKbps.toFixed(1)) + " kbps" : ""
                 shortDetail: hb ? Vehicle.linkType : ""
-                level: !bar.linked ? -1 : !hb ? 2 : bars >= 0 && bars <= 1 ? 2 : bars === 2 ? 1 : 0
+                // Green when connected with live data, orange when connected with no data, red when disconnected
+                alwaysTinted: true
+                forcedTone: !bar.linked ? Theme.accentRed : !hb ? Theme.accentOrange : Theme.accentGreen
+                level: !bar.linked ? 2 : !hb ? 1 : 0
                 clickable: true
                 tip: "Telemetry link: signal, link type and data rate. Click to open connection settings"
                 onClicked: bar.linkRequested()
@@ -249,8 +256,8 @@ Rectangle {
                 detail: fresh ? sats + " · HDOP " + (Vehicle.gpsHdop < 99 ? Vehicle.gpsHdop.toFixed(1) : "--") : ""
                 shortDetail: fresh ? sats : ""
                 level: !bar.hasState || (bar.lte && Vehicle.gpsReceiver === 0) ? -1
-                     : !fresh || Vehicle.gpsFix < 3 ? 2
-                     : Vehicle.gpsHdop > 2 && Vehicle.gpsHdop < 99 ? 1 : 0
+                     : !fresh || Vehicle.gpsFix < 2 ? 2
+                     : Vehicle.gpsFix === 2 || (Vehicle.gpsHdop > 2 && Vehicle.gpsHdop < 99.9) ? 1 : 0
                 clickable: true
                 tip: "Satellite positioning: fix type, satellites and HDOP. Click for RTK / GPS settings"
                 onClicked: bar.gnssRequested()

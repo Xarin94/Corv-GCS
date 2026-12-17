@@ -8,6 +8,8 @@
 #include <QTcpSocket>
 #include <QUdpSocket>
 
+class QEventLoop;
+
 namespace corv {
 
 /// Listens on a UDP port; tracks all active remote peers for multi-vehicle routing and broadcast.
@@ -15,7 +17,7 @@ class UdpTransport : public Transport
 {
     Q_OBJECT
 public:
-    UdpTransport(QString host, quint16 port, QString protocol = QStringLiteral("MAVLink"), QObject *parent = nullptr);
+    UdpTransport(quint16 port, QString protocol = QStringLiteral("MAVLink"), QObject *parent = nullptr);
     ~UdpTransport() override;
 
     bool open(QString *error) override;
@@ -37,14 +39,14 @@ private:
     void prunePeers(qint64 now);
 
     QUdpSocket *m_sock = nullptr;
-    QString m_host;
     quint16 m_port;
     QString m_protocol;
     QHash<QString, Peer> m_peers;
     QString m_currentPeer;
 };
 
-/// TCP client (SITL on 5760): six attempts two seconds apart, SITL may still be binding.
+/// TCP client (SITL on 5760): six attempts two seconds apart, SITL may still be binding. The
+/// events of the thread go on meanwhile: the vehicles on the other links must not lose theirs.
 class TcpTransport : public Transport
 {
     Q_OBJECT
@@ -59,10 +61,12 @@ public:
     QString kind() const override { return m_protocol == QLatin1String("MAVLink") ? QStringLiteral("TCP") : m_protocol; }
 
     static constexpr int kAttempts = 6;
+    static constexpr int kConnectMs = 3000;
     static constexpr int kRetryMs = 2000;
 
 private:
     QTcpSocket *m_sock = nullptr;
+    QEventLoop *m_openLoop = nullptr;
     QString m_host;
     quint16 m_port;
     QString m_protocol;

@@ -143,20 +143,13 @@ void AdsbClient::onReply(QNetworkReply *reply)
         if (skipped >= 0)
             LOG_W("adsb") << "OpenSky fetch failed:" << error
                           << (skipped ? u"(+%1 more failures)"_s.arg(skipped) : QString());
-        return;
     }
     if (!m_enabled) return;   // switched off while the request was in flight: drop it
-    // Merge (replace by icao24, add new), then purge what is not heard for 60 s
+    // Also after a failure, with nothing to add: what is not heard any more goes
     m_hub->mutate([fetched](VehicleState &s) {
         if (!s.adsbEnabled) return;
-        for (const TrafficEntry &ac : fetched) {
-            auto it = std::find_if(s.traffic.begin(), s.traffic.end(), [&](const TrafficEntry &t) { return t.icao24 == ac.icao24; });
-            if (it != s.traffic.end()) *it = ac;
-            else s.traffic.push_back(ac);
-        }
-        const std::int64_t now = wallMs();
-        s.traffic.erase(std::remove_if(s.traffic.begin(), s.traffic.end(), [&](const TrafficEntry &t) { return now - t.ts >= kMaxAgeMs; }),
-                        s.traffic.end());
+        for (const TrafficEntry &ac : fetched) mergeTraffic(s.traffic, ac);
+        purgeTraffic(s.traffic, wallMs());
     });
 }
 

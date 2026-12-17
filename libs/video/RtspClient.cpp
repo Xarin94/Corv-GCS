@@ -180,7 +180,13 @@ void RtspClient::request(const QString &method, const QString &url, const Header
 void RtspClient::onData()
 {
     if (m_closed) return;
+    constexpr qsizetype kMaxBuf = 1024 * 1024;
+    constexpr qsizetype kMaxBody = 256 * 1024;
     m_buf += m_socket->readAll();
+    if (m_buf.size() > kMaxBuf) {
+        finish(u"RTSP buffer overflow"_s);
+        return;
+    }
     QPointer<RtspClient> self(this);
     qsizetype off = 0;
     const QByteArray buf = m_buf;   // shared, not copied: a handler may stop the client
@@ -203,8 +209,14 @@ void RtspClient::onData()
             const QString head = QString::fromLatin1(buf.mid(off, headerEnd - off));
             static const QRegularExpression cl(u"\\r\\ncontent-length:\\s*(\\d+)"_s, QRegularExpression::CaseInsensitiveOption);
             const auto m = cl.match(head);
-            const qsizetype bodyLen = m.hasMatch() ? m.captured(1).toLongLong() : 0;
-            if (buf.size() < headerEnd + 4 + bodyLen) break;
+            bool clOk = true;
+            const qint64 rawLen = m.hasMatch() ? m.captured(1).toLongLong(&clOk) : 0;
+            if (!clOk || rawLen < 0 || rawLen > kMaxBody) {
+                finish(u"Invalid RTSP Content-Length"_s);
+                return;
+            }
+            const qsizetype bodyLen = qsizetype(rawLen);
+            if (buf.size() - (headerEnd + 4) < bodyLen) break;
             const QString body = QString::fromUtf8(buf.mid(headerEnd + 4, bodyLen));
             off = headerEnd + 4 + bodyLen;
             onResponse(head, body);

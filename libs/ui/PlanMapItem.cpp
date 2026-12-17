@@ -1,4 +1,5 @@
 #include "ui/PlanMapItem.h"
+#include "ui/MapDraw.h"
 
 #include "core/Geo.h"
 #include "mission/Platforms.h"
@@ -246,17 +247,12 @@ Qt::CursorShape PlanMapItem::toolCursor(Qt::CursorShape select) const
 
 // ── Projection ───────────────────────────────────────────────────────────────
 
-QPointF PlanMapItem::project(double lat, double lng) const
-{
-    const double n = kTile * std::pow(2.0, m_zoom);
-    const double s = std::sin(std::clamp(lat, -85.0511, 85.0511) * M_PI / 180);
-    return {(lng + 180.0) / 360.0 * n, (0.5 - std::log((1 + s) / (1 - s)) / (4 * M_PI)) * n};
-}
+QPointF PlanMapItem::project(double lat, double lng) const { return mapdraw::project(lat, lng, m_zoom); }
 
 LL PlanMapItem::unproject(QPointF w) const
 {
-    const double n = kTile * std::pow(2.0, m_zoom);
-    return {std::atan(std::sinh(M_PI * (1 - 2 * w.y() / n))) * 180 / M_PI, w.x() / n * 360.0 - 180.0};
+    const LatLon ll = mapdraw::unproject(w, m_zoom);
+    return {ll.lat, ll.lon};
 }
 
 QPointF PlanMapItem::origin() const
@@ -332,34 +328,7 @@ void PlanMapItem::fitRoute()
 
 void PlanMapItem::drawTiles(QPainter *p, const QString &provider, int maxNative)
 {
-    // Between two zoom levels, the nearest one's tiles scaled
-    const int z = std::min(int(std::lround(m_zoom)), maxNative);
-    // Edges on whole device pixels: no seams between scaled tiles
-    const double dpr = p->device() ? p->device()->devicePixelRatioF() * p->worldTransform().m11() : 1.0;
-    auto snap = [dpr](double v) { return std::round(v * dpr) / dpr; };
-    const double ts = kTile * std::pow(2.0, m_zoom - z);
-    const QPointF o = origin();
-    const int maxIndex = (1 << z) - 1;
-    const int tx0 = int(std::floor(o.x() / ts)), ty0 = int(std::floor(o.y() / ts));
-    const int tx1 = int(std::floor((o.x() + width()) / ts)), ty1 = int(std::floor((o.y() + height()) / ts));
-    TileStore &store = TileStore::instance();
-    for (int ty = std::max(ty0, 0); ty <= std::min(ty1, maxIndex); ++ty) {
-        for (int tx = tx0; tx <= tx1; ++tx) {
-            const int x = ((tx % (maxIndex + 1)) + maxIndex + 1) % (maxIndex + 1);
-            const QRectF dst(QPointF(snap(tx * ts - o.x()), snap(ty * ts - o.y())), QPointF(snap((tx + 1) * ts - o.x()), snap((ty + 1) * ts - o.y())));
-            const QImage img = store.tile(provider, z, x, ty);
-            if (!img.isNull()) { p->drawImage(dst, img); continue; }
-            // Missing: a parent tile, up to three levels up, scaled
-            for (int up = 1; up <= 3 && z - up >= 0; ++up) {
-                const int f = 1 << up;
-                const QImage parent = store.tile(provider, z - up, x / f, ty / f);
-                if (parent.isNull()) continue;
-                const double sub = double(kTile) / f;
-                p->drawImage(dst, parent, QRectF((x % f) * sub, (ty % f) * sub, sub, sub));
-                break;
-            }
-        }
-    }
+    mapdraw::drawTiles(p, origin(), {width(), height()}, m_zoom, provider, 0, maxNative, 3, 1.0);
 }
 
 void PlanMapItem::drawCoverage(QPainter *p)

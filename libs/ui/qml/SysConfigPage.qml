@@ -808,8 +808,8 @@ Item {
                         Column {
                             width: parent.width
                             spacing: 2
-                            CfgCheck { id: oSat; width: parent.width; text: "Satellite tiles"; checked: true }
-                            CfgCheck { id: oSrtm; width: parent.width; text: "Elevation (GLO-30, 30 m)"; checked: true }
+                            CfgCheck { id: oSat; width: parent.width; text: "Satellite tiles"; checked: true; onToggled: (v) => checked = v }
+                            CfgCheck { id: oSrtm; width: parent.width; text: "Elevation (GLO-30, 30 m)"; checked: true; onToggled: (v) => checked = v }
                         }
                     }
                     SysRow {
@@ -917,14 +917,6 @@ Item {
                             text: "IMPORT…"
                             tip: SysConfig.legacySettings
                             onClicked: SysConfig.importLegacySettings()
-                        }
-                    }
-                    SysRow {
-                        label: "DEVTOOLS"
-                        GcsButton {
-                            width: parent.width
-                            text: "OPEN DEVTOOLS"
-                            onClicked: SysConfig.toast("No DevTools in this version: the debug log below has the same record")
                         }
                     }
                     SysRow {

@@ -90,7 +90,7 @@ bool fields(const uchar *buf, qsizetype start, qsizetype end, F cb)
             cb(field, wire, v, 0, 0);
         } else if (wire == 2) {
             quint64 len;
-            if (!readVarint(buf, end, pos, len) || pos + qsizetype(len) > end) return false;
+            if (!readVarint(buf, end, pos, len) || len > quint64(end - pos)) return false;
             cb(field, wire, 0, pos, pos + qsizetype(len));
             pos += qsizetype(len);
         } else if (wire == 1) {
@@ -125,21 +125,21 @@ struct Value {
 Value decodeValue(const uchar *b, qsizetype start, qsizetype end)
 {
     Value v;
-    fields(b, start, end, [&](int f, int, quint64 val, qsizetype a, qsizetype e) {
-        if (f == 1) {
+    fields(b, start, end, [&](int f, int wire, quint64 val, qsizetype a, qsizetype e) {
+        if (f == 1 && wire == 2) {
             v.isString = true;
             v.s = QString::fromUtf8(reinterpret_cast<const char *>(b + a), e - a);
-        } else if (f == 2) {
+        } else if (f == 2 && wire == 5 && e - a == 4) {
             float x;
             std::memcpy(&x, b + a, 4);
             v.d = x;
-        } else if (f == 3) {
+        } else if (f == 3 && wire == 1 && e - a == 8) {
             std::memcpy(&v.d, b + a, 8);
-        } else if (f == 4 || f == 5) {
+        } else if ((f == 4 || f == 5) && wire == 0) {
             v.d = double(val);
-        } else if (f == 6) {
+        } else if (f == 6 && wire == 0) {
             v.d = double(zigzag(val));
-        } else if (f == 7) {
+        } else if (f == 7 && wire == 0) {
             v.d = val ? 1 : 0;
         }
     });
@@ -209,7 +209,7 @@ std::vector<DirEntry> parseDirectory(const QByteArray &gz, bool *ok)
     const qsizetype end = buf.size();
     qsizetype pos = 0;
     quint64 n;
-    if (!readVarint(b, end, pos, n) || n > 10000000) return {};
+    if (!readVarint(b, end, pos, n) || n > 10000000 || n > quint64(end - pos) / 4) return {};
     std::vector<DirEntry> e(n);
     quint64 last = 0, v;
     for (quint64 k = 0; k < n; ++k) {

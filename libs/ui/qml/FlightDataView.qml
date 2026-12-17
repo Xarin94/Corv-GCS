@@ -204,7 +204,7 @@ Item {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: Theme.tr(rs.title)
-                    color: Theme.hudTextLbl
+                    color: Theme.hudTextSub
                     font.family: Theme.fontUi
                     font.pixelSize: 10
                     font.weight: Font.Bold
@@ -347,12 +347,21 @@ Item {
             readonly property bool locating: !view.swapped && Fpv.mode > 0 && CamGeo.enabled
             onClicked: (x, y) => {
                 if (view.swapped) view.swapped = false
+                else if (Target.picking) {
+                    const hit = scene.pickGround(x, y)
+                    if (hit.ok) {
+                        Target.setCoords(hit.lat, hit.lon)
+                        Gcs.notify("Target set: " + hit.lat.toFixed(5) + ", " + hit.lon.toFixed(5))
+                    } else {
+                        Gcs.notify("Click on the terrain to place the target", "warning")
+                    }
+                }
                 else if (locating) CamGeo.locateView(x, y, width, height)
             }
             HoverHandler {
                 id: sceneHover
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
-                cursorShape: view.swapped ? Qt.PointingHandCursor : (scene.locating ? Qt.CrossCursor : Qt.ArrowCursor)
+                cursorShape: view.swapped ? Qt.PointingHandCursor : (Target.picking || scene.locating ? Qt.CrossCursor : Qt.ArrowCursor)
             }
             property bool restored: false
             Component.onCompleted: {
@@ -429,22 +438,22 @@ Item {
             }
         }
 
-        // Map zoom capsule (always visible at calm opacity so Windows touch tablets without hover can zoom)
-        // Note: uses `btnSize` (not `side`, which would be shadowed by `GcsSidebar { id: side }`)
-        Column {
+        // Map zoom capsule: anchored at the stationary bottom-left of the PiP (never shifts when PiP
+        // expands up-right on hover), or bottom-left beside the PiP when swapped to full-screen 2D map.
+        Row {
             id: mapZoom
             objectName: "mapZoom"
-            readonly property real btnSize: view.swapped ? 34 : 28
+            readonly property real btnSize: view.swapped ? 32 : 26
             visible: true
-            opacity: view.swapped || mapHover.hovered || mzStripHover.hovered ? 1.0 : 0.74
+            opacity: view.swapped || mapHover.hovered || mzStripHover.hovered ? 1.0 : 0.82
             Behavior on opacity { NumberAnimation { duration: 140 } }
-            x: view.swapped ? miniFrame.x + miniFrame.width + 10 : miniFrame.x + miniFrame.width - mapZoom.btnSize - 8
-            y: view.swapped ? miniFrame.y + miniFrame.height - height : miniFrame.y + 8
-            z: 8
+            x: view.swapped ? miniFrame.x + miniFrame.width + 10 : miniFrame.x + 8
+            y: view.swapped ? miniFrame.y + miniFrame.height - mapZoom.btnSize : miniFrame.y + miniFrame.height - mapZoom.btnSize - 8
+            z: 9
             spacing: 4
             HoverHandler { id: mzStripHover }
             Repeater {
-                model: ["+", "−", "◎"]
+                model: ["−", "+", "◎"]
                 delegate: Rectangle {
                     id: mz
                     required property string modelData
@@ -463,15 +472,15 @@ Item {
                         text: mz.modelData
                         color: Theme.textMain
                         font.family: Theme.fontUi
-                        font.pixelSize: Math.round(mapZoom.btnSize * 0.52)
+                        font.pixelSize: Math.round(mapZoom.btnSize * 0.56)
                         font.weight: Font.DemiBold
                     }
                     HoverHandler { id: mzHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler {
                         gesturePolicy: TapHandler.ReleaseWithinBounds
                         onTapped: {
-                            if (mz.index === 0) miniMap.zoomIn()
-                            else if (mz.index === 1) miniMap.zoomOut()
+                            if (mz.index === 0) miniMap.zoomOut()
+                            else if (mz.index === 1) miniMap.zoomIn()
                             else miniMap.recentre()
                         }
                     }
@@ -502,7 +511,7 @@ Item {
             id: rotorFloat
             objectName: "rotorFloat"
             visible: rotor.shown || gimbal.shown
-            x: miniFrame.x + miniFrame.width + Theme.gutter + (view.swapped ? mapZoom.btnSize + 10 : 0)
+            x: miniFrame.x + miniFrame.width + Theme.gutter + (view.swapped ? mapZoom.width + 10 : 0)
             y: miniFrame.y + miniFrame.height - height
             z: 7
             spacing: 18
@@ -912,10 +921,10 @@ Item {
     Item {
         id: rail
         objectName: "telemetryRail"
-        x: view.width - width - 12
-        y: 10
+        x: view.width - width - 14
+        y: 12
         width: Theme.rightRailW
-        height: view.height - 20
+        height: view.height - 24
         z: 12
 
         // Progressive disclosure: FLIGHT and NAVIGATION stay open; secondary cards fold to their headers when short
@@ -947,7 +956,7 @@ Item {
             Column {
                 id: railCol
                 width: rail.width
-                spacing: 8
+                spacing: 10
 
                 // ── FLIGHT: Basic-T 2-column matrix (Left: Speed/Load [0,1,2] · Right: Altitude/AGL [3,4,5]) ──
                 // For ArduRover & ArduSub (`Vehicle.groundSpeedOnly`), Cell 0 automatically switches from
@@ -1301,6 +1310,7 @@ Item {
         visible: x > -width
         Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
         onClearTrail: { Gcs.clearTrails(); miniMap.clearTrail(); scene.clearTrail() }
+        onCloseRequested: view.sidebarOpen = false
     }
 
     Column {
@@ -1310,6 +1320,15 @@ Item {
         spacing: 6
         Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
+        // Operational drawer first (prominent), separated from engineering diagnostics
+        EdgeTab {
+            label: "GCS OPTIONS"
+            primary: true
+            tip: view.sidebarOpen ? "Close GCS OPTIONS" : "Open GCS OPTIONS"
+            open: view.sidebarOpen
+            onClicked: view.sidebarOpen = !view.sidebarOpen
+        }
+        Rectangle { width: 16; height: 1; x: 4; color: Theme.borderInput }
         EdgeTab {
             label: "EKF STATUS"
             tip: Ekf.enabled ? "Close EKF STATUS" : "Open EKF STATUS"
@@ -1327,12 +1346,6 @@ Item {
             tip: Fft.enabled ? "Close FFT" : "Open FFT"
             open: Fft.enabled
             onClicked: Fft.enabled = !Fft.enabled
-        }
-        EdgeTab {
-            label: "GCS OPTIONS"
-            tip: view.sidebarOpen ? "Close GCS OPTIONS" : "Open GCS OPTIONS"
-            open: view.sidebarOpen
-            onClicked: view.sidebarOpen = !view.sidebarOpen
         }
     }
 

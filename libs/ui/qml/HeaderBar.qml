@@ -144,52 +144,67 @@ Rectangle {
             spacing: 3
             Repeater {
                 model: header.tabs
-                delegate: Rectangle {
+                delegate: Row {
+                    id: tabSlot
                     required property string modelData
                     required property int index
-                    readonly property bool active: header.currentTab === index
-                    readonly property bool off: index === 1 && !Plan.missionsSupported
-                    opacity: off ? 0.35 : 1
-                    width: label.implicitWidth + 28
-                    height: 30
-                    radius: Theme.radiusSm
-                    color: active ? Theme.bgActiveTab : (tabMouse.containsMouse && !off ? Theme.hoverWash : "transparent")
-                    border.width: active ? 1 : 0
-                    border.color: Theme.borderInput
-                    Behavior on color { ColorAnimation { duration: 130 } }
-
-                    ToolTip.visible: off && tabMouse.containsMouse
-                    ToolTip.text: Theme.tr(Plan.noMissionReason)
-                    ToolTip.delay: 400
-
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: 6
-                        Rectangle {
-                            visible: parent.parent.active
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 5
-                            height: 5
-                            radius: 2.5
-                            color: Theme.accentBlue
-                        }
-                        Text {
-                            id: label
-                            text: Theme.tr(parent.parent.modelData)
-                            color: parent.parent.active ? Theme.textMain : (tabMouse.containsMouse ? Theme.textMutedBright : Theme.textMuted)
-                            font.family: Theme.fontUi
-                            font.pixelSize: 12
-                            font.weight: parent.parent.active ? Font.DemiBold : Font.Medium
-                            font.letterSpacing: 1.1
-                        }
+                    readonly property bool primary: index < 2   // FLIGHT DATA / FLIGHT PLAN vs SETUP / SYS CONFIG
+                    spacing: 3
+                    // Subtle separator between primary flight operations and secondary configuration tabs
+                    Rectangle {
+                        visible: tabSlot.index === 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 1
+                        height: 16
+                        color: Theme.borderInput
                     }
+                    Rectangle {
+                        id: tabBtn
+                        readonly property bool active: header.currentTab === tabSlot.index
+                        readonly property bool off: tabSlot.index === 1 && !Plan.missionsSupported
+                        opacity: off ? 0.35 : 1
+                        width: label.implicitWidth + (tabSlot.primary ? 30 : 22)
+                        height: 30
+                        radius: Theme.radiusSm
+                        color: active ? Theme.bgActiveTab : (tabMouse.containsMouse && !off ? Theme.hoverWash : "transparent")
+                        border.width: active ? 1 : 0
+                        border.color: Theme.borderInput
+                        Behavior on color { ColorAnimation { duration: 130 } }
 
-                    MouseArea {
-                        id: tabMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: parent.off ? Qt.ForbiddenCursor : Qt.PointingHandCursor
-                        onClicked: header.openTab(parent.index)
+                        ToolTip.visible: off && tabMouse.containsMouse
+                        ToolTip.text: Theme.tr(Plan.noMissionReason)
+                        ToolTip.delay: 400
+
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Rectangle {
+                                visible: tabBtn.active
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 5
+                                height: 5
+                                radius: 2.5
+                                color: Theme.accentBlue
+                            }
+                            Text {
+                                id: label
+                                text: Theme.tr(tabSlot.modelData)
+                                color: tabBtn.active ? Theme.textMain
+                                     : (tabMouse.containsMouse ? Theme.textMutedBright : (tabSlot.primary ? Theme.textNav : Theme.textMuted))
+                                font.family: Theme.fontUi
+                                font.pixelSize: tabSlot.primary ? 12 : 11
+                                font.weight: tabBtn.active || tabSlot.primary ? Font.DemiBold : Font.Medium
+                                font.letterSpacing: tabSlot.primary ? 1.1 : 0.9
+                            }
+                        }
+
+                        MouseArea {
+                            id: tabMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: tabBtn.off ? Qt.ForbiddenCursor : Qt.PointingHandCursor
+                            onClicked: header.openTab(tabSlot.index)
+                        }
                     }
                 }
             }

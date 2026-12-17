@@ -40,6 +40,22 @@ QVariant Settings::value(const QString &key, const QVariant &fallback) const
     return it == m_data.constEnd() ? fallback : it->toVariant();
 }
 
+QJsonObject Settings::jsonObject(const QString &key) const
+{
+    const QJsonValue v = m_data.value(key);
+    if (v.isObject()) return v.toObject();
+    if (v.isString()) return QJsonDocument::fromJson(v.toString().toUtf8()).object();
+    return {};
+}
+
+QJsonArray Settings::jsonArray(const QString &key) const
+{
+    const QJsonValue v = m_data.value(key);
+    if (v.isArray()) return v.toArray();
+    if (v.isString()) return QJsonDocument::fromJson(v.toString().toUtf8()).array();
+    return {};
+}
+
 void Settings::setValue(const QString &key, const QVariant &value)
 {
     setJson(key, QJsonValue::fromVariant(value));

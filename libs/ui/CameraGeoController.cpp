@@ -39,9 +39,7 @@ constexpr int kMaxMarks = 500;
 
 QJsonObject settingsObject(const QString &key)
 {
-    QJsonObject o = Settings::instance().json(key).toObject();
-    if (o.isEmpty()) o = QJsonDocument::fromJson(Settings::instance().value(key).toString().toUtf8()).object();
-    return o;
+    return Settings::instance().jsonObject(key);
 }
 
 double num(const QJsonObject &o, const char *key, double def, double lo, double hi)

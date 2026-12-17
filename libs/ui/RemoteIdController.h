@@ -69,7 +69,7 @@ signals:
 private:
     bool connected() const;
     void setStatus(const QString &text, bool ok, bool busy = false);
-    void sendRound(int idType, int uaType, const QByteArray &uasId, const QByteArray &operatorId, const QByteArray &selfId);
+    void sendRound(uint8_t target, int idType, int uaType, const QByteArray &uasId, const QByteArray &operatorId, const QByteArray &selfId);
     void offerReboot(const QString &why);
 
     LinkManager *m_link;

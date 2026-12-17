@@ -227,8 +227,6 @@ public:
     Q_INVOKABLE void resetOperator();
     Q_INVOKABLE void contextAction(const QString &act, double lat, double lng, const QString &segId, int pointIdx);
     Q_INVOKABLE void issueClicked(const QString &segId);
-    /// Answer to a confirmRequested / promptRequested.
-    Q_INVOKABLE void answer(int token, bool ok, const QString &text = {});
     Q_INVOKABLE void pageShown(bool shown);
 
     // ── PlanMapItem / ProfileItem ──
@@ -301,8 +299,6 @@ signals:
     void openPopover(const QString &which);    // route | camera | radio | ""
     void libraryOpenChanged(bool open);
     void toast(const QString &text);
-    void confirmRequested(int token, const QString &message);
-    void promptRequested(int token, const QString &message, const QString &value);
     void saveFileRequested(const QString &suggestedName);
 
 private:
@@ -396,7 +392,7 @@ private:
     CommandSender *m_cmd;
     QJsonObject m_route;
     mission::CompiledRoute m_compiled;
-    QStringList m_onVehicle;   // vehicleMissionLabels()
+    QHash<int, QStringList> m_onVehicle;   // vehicleMissionLabels(), by SYS ID
     QString m_compiledHomeKind;
     int m_compileRev = 0;
     QTimer m_compileTimer, m_linkTimer, m_pollTimer, m_terrainRetry;
@@ -443,9 +439,6 @@ private:
     QString m_libRoot;
     bool m_libPortable = true;
 
-    // Dialogs
-    int m_nextToken = 1;
-    QHash<int, std::function<void(bool, const QString &)>> m_pending;
     int m_inavLimit = 0;
     std::optional<mission::LL> m_centeredAt;
 };

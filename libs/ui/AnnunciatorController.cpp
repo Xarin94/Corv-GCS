@@ -125,7 +125,7 @@ constexpr int kEkfGpsGlitching = 1 << 15;
 // Thresholds (Mission Planner's HUD rules)
 constexpr double kEkfWarn = 0.8, kEkfCaut = 0.5, kVibeWarn = 60, kVibeCaut = 30, kHdopCaut = 2.0;
 constexpr double kHdopUnknown = 99.9;   // GpsReceivers: the receiver does not report it (DJI)
-constexpr int kBattLowPct = 20, kLinkWeakPct = 50, kRssiWeak = 60;   // RADIO_STATUS rssi is 0-254
+constexpr int kLinkWeakPct = 50, kRssiWeak = 60;   // RADIO_STATUS rssi is 0-254
 constexpr std::int64_t kStaleMs = 5000, kHeartbeatLostMs = 3000, kClipHoldMs = 10000, kTextHoldMs = 10000;
 constexpr std::int64_t kDemoOnMs = 3200, kDemoOffMs = 1000;
 
@@ -191,6 +191,14 @@ AnnunciatorController::AnnunciatorController(VehicleHub *hub, QObject *parent) :
         m_silenced.clear();
         update();
     });
+    // Another vehicle on screen: its clipping is not compared with the other's, and what was said of that one goes
+    connect(m_hub, &VehicleHub::selectedVehicleChanged, this, [this](int) {
+        m_lastClipSum = -1;
+        m_lastClipChange = 0;
+        m_timed.clear();
+        m_silenced.clear();
+        update();
+    }, Qt::QueuedConnection);
     m_timer.setInterval(100);
     connect(&m_timer, &PacedTimer::timeout, this, &AnnunciatorController::update);
     m_timer.start();
@@ -284,12 +292,23 @@ QSet<QString> AnnunciatorController::evaluate(std::int64_t now)
         if (s.gnssSpoofing >= 2) on.insert(u"gpsSpoof"_s);
     }
     if (s.magCalTime && now - s.magCalTime < kStaleMs) on.insert(u"magCal"_s);
-    if (s.batteryVoltage > 0) {
-        const double vWarn = Settings::instance().value(u"bat-cell-vwarn"_s, 3.50).toDouble();
-        const double vCrit = Settings::instance().value(u"bat-cell-vcrit"_s, 3.30).toDouble();
-        const double vCell = s.batteryCells > 0 ? s.batteryVoltage / s.batteryCells : 0.0;
-        if (vCell > 0 && vCell <= vCrit) on.insert(u"batt"_s);
-        else if ((vCell > 0 && vCell <= vWarn) || (s.batteryRemaining >= 0 && s.batteryRemaining <= kBattLowPct)) on.insert(u"battLow"_s);
+    {
+        // Same thresholds as BatteryState.qml (per-cell voltage and percentage derived from the same span)
+        const auto &st = Settings::instance();
+        const double vMin = st.value(u"bat-cell-vmin"_s, 3.30).toDouble();
+        const double vMax = st.value(u"bat-cell-vmax"_s, 4.20).toDouble();
+        const double vWarn = st.value(u"bat-cell-vwarn"_s, 3.50).toDouble();
+        const double vCrit = st.value(u"bat-cell-vcrit"_s, 3.30).toDouble();
+        const int fixedCells = std::clamp(st.value(u"bat-cells"_s, 0).toInt(), 0, 24);
+        const int cells = s.batteryCells > 0 ? s.batteryCells : fixedCells;
+        const double vSpan = std::max(0.1, vMax - vMin);
+        const double critFrac = std::clamp((vCrit - vMin) / vSpan, 0.18, 0.80);
+        const double warnFrac = std::clamp((vWarn - vMin) / vSpan, critFrac + 0.16, 0.92);
+        const double vCell = (s.batteryVoltage > 0 && cells > 0) ? s.batteryVoltage / cells : 0.0;
+        const int pct = s.batteryRemaining >= 0 ? s.batteryRemaining
+                      : (vCell > 0 ? int(std::lround(std::clamp((vCell - vMin) / vSpan * 100.0, 0.0, 100.0))) : -1);
+        if ((vCell > 0 && vCell <= vCrit) || (pct >= 0 && pct / 100.0 <= critFrac)) on.insert(u"batt"_s);
+        else if ((vCell > 0 && vCell <= vWarn) || (pct >= 0 && pct / 100.0 <= warnFrac)) on.insert(u"battLow"_s);
     }
     // Link quality only exists where SYS_STATUS does (MSP never sends it)
     const bool lqWeak = now - s.sysStatusTime < kStaleMs && s.linkQuality < kLinkWeakPct;

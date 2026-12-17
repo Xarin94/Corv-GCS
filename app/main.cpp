@@ -104,7 +104,7 @@ int main(int argc, char *argv[])
         if (const QString old = electronSettings::findStore(); !old.isEmpty()) imported = electronSettings::importInto(electronSettings::read(old));
     LOG_I("app") << "CORV GCS" << CORV_VERSION << "starting, data root" << DataRoot::root();
 
-    // Bundled UI fonts (Space Grotesk, IBM Plex Sans, IBM Plex Mono, Rajdhani, Roboto Mono)
+    // Bundled UI fonts (Space Grotesk, IBM Plex Sans, IBM Plex Mono)
     for (const QString &f : QDir(u":/fonts"_s).entryList())
         if (QFontDatabase::addApplicationFont(u":/fonts/"_s + f) < 0)
             LOG_D("app") << "font not loaded:" << f;
@@ -173,10 +173,10 @@ int main(int argc, char *argv[])
     if (p.isSet(connectOpt)) {
         const QStringList parts = p.value(connectOpt).split(':'_L1);
         if (parts.size() == 3) {
-            const QString t = parts[0].toUpper();
+            const QString t = parts[0].toLower();
             QTimer::singleShot(300, &gcs, [&gcs, t, parts] {
-                if (t.startsWith("DJI-"_L1)) gcs.connectType(t.toLower(), parts[1], parts[2].toInt());
-                else gcs.connectLink(t, parts[1], parts[2].toInt());
+                // "TCP" is the MAVLink one; the others by their id ("dji-udp")
+                gcs.connectType(t.contains('-'_L1) ? t : u"mavlink-"_s + t, parts[1], parts[2].toInt());
             });
         }
     }

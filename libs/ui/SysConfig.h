@@ -148,7 +148,7 @@ public:
     Q_INVOKABLE void setHudCellUnit(int index, const QString &unit);
     Q_INVOKABLE void resetHudCells();
 
-    QVariantList streamRates() const { return m_rates; }
+    QVariantList streamRates() const;
     QVariantList streamRateState() const { return m_rateState; }
     Q_INVOKABLE void setStreamRate(int index, const QString &text);
     Q_INVOKABLE void readStreamRates();
@@ -198,13 +198,13 @@ private:
         QString prefix;
         QVariantList rates;
     };
+    VehicleRateState &rateState(int sysId);
 
     VehicleHub *m_hub;
     CommandSender *m_cmd;
     QTimer m_statusTimer;
     QString m_navStatus = QStringLiteral("--");
-    QVariantList m_rates, m_rateState;
-    QString m_ratePrefix;   // SR0_ or MAV1_, once the vehicle told
+    QVariantList m_rateState;
     QHash<int, VehicleRateState> m_ratesBySys;
     int m_rateSysId = 0;
     // Offline run

@@ -4,12 +4,15 @@
 // thread (LinkManager::send); answers (COMMAND_ACK, PARAM_VALUE, MISSION_*)
 // come back through the MessageBus. Asynchronous results go to a callback
 // called on the GUI thread exactly once: ok, plus a short text for the HUD.
+// Whatever takes more than one message stays with the vehicle it started on,
+// also when another one is selected meanwhile.
 #pragma once
 
 #include "link/MavMessage.h"
 
 #include <QObject>
 #include <functional>
+#include <optional>
 
 namespace corv {
 
@@ -36,6 +39,9 @@ public:
         QString resultName;
     };
     using AckDone = std::function<void(bool gotAck, const Ack &ack)>;
+    struct Target { int sys = 1, comp = 1; };
+    /// The selected vehicle: where a command without a Target goes.
+    Target target() const;
 
     CommandSender(LinkManager *link, MessageBus *bus, VehicleHub *hub, QObject *parent = nullptr);
 
@@ -45,7 +51,7 @@ public:
     void commandInt(uint16_t command, uint8_t frame, float p1, float p2, float p3, float p4, int32_t x, int32_t y, float z);
     /// COMMAND_LONG and wait for its COMMAND_ACK (IN_PROGRESS is not final). The listener goes in first.
     void commandWithAck(uint16_t command, float p1, float p2, float p3, float p4, float p5, float p6, float p7,
-                        int timeoutMs, AckDone done);
+                        int timeoutMs, AckDone done, std::optional<Target> to = {});
 
     Q_INVOKABLE void armVehicle(bool force = false);
     Q_INVOKABLE void disarmVehicle(bool force = false);
@@ -65,9 +71,7 @@ public:
     void setHome(std::optional<double> lat, std::optional<double> lon, std::optional<double> alt, AckDone done = {});
     Q_INVOKABLE void requestHomePosition();
     void requestHomePositionFor(int sysId, int compId = 1);
-    /// AUTOPILOT_VERSION, for the firmware version.
-    void requestAutopilotVersion();
-    void requestAutopilotVersionFor(int sysId, int compId = 1);
+    void requestAutopilotVersionFor(int sysId, int compId = 1);   // the firmware version
     void requestGimbalLimitsFor(int sysId, int compId = 1);   // GIMBAL_MANAGER_INFORMATION
     Q_INVOKABLE void rebootAutopilot();
     void sendRcChannelsOverride(const std::array<uint16_t, 18> &channels);
@@ -84,26 +88,26 @@ public:
     void sendAccelCalPosition(int position, AckDone done);
     void startMagCal(int mask, bool retry, bool autosave, float delay, bool autoreboot, AckDone done);
     void acceptMagCal(int mask, AckDone done);
-    void cancelMagCal(int mask, AckDone done);
+    void cancelMagCal(int mask, AckDone done, std::optional<Target> to = {});
     void magCalFixedYaw(float yawDeg, int mask, float lat, float lon, AckDone done);
 
     // Streams
     void requestDataStream(int streamId, int rate, int start = 1);
     void requestDataStreamFor(int sysId, int compId, int streamId, int rate, int start = 1);
-    void setMessageInterval(uint32_t msgId, double rateHz);
     void setMessageIntervalFor(int sysId, int compId, uint32_t msgId, double rateHz);
-    void resetMessageInterval(uint32_t msgId);
     void resetMessageIntervalFor(int sysId, int compId, uint32_t msgId);
     Q_INVOKABLE void requestAllDataStreams();
     void requestAllDataStreamsFor(int sysId, int compId = 1);
 
     // Parameters
-    void setParameter(const QString &id, float value, int type, std::function<void(bool ok, float value)> done);
+    void setParameter(const QString &id, float value, int type, std::function<void(bool ok, float value)> done,
+                      std::optional<Target> to = {});
     void requestAllParameters();
     void requestParameter(const QString &id);
     /// One of the list by its place in it (what a PARAM_REQUEST_LIST lost).
     void requestParameterIndex(int index);
-    void fetchParameter(const QString &id, int timeoutMs, int retries, std::function<void(bool ok, float value, int type)> done);
+    void fetchParameter(const QString &id, int timeoutMs, int retries, std::function<void(bool ok, float value, int type)> done,
+                        std::optional<Target> to = {});
 
     // Mission upload (MISSION_COUNT -> REQUEST_INT/REQUEST -> ITEM_INT -> ACK)
     void uploadMission(const QList<MissionItem> &items, Done done);
@@ -112,13 +116,21 @@ public:
     void downloadMission(std::function<void(int done, int total)> progress,
                          std::function<void(bool ok, const QString &error, const QList<MissionItem> &items)> finished);
 
-    int targetSystem() const;
-    int targetComponent() const;
+    int targetSystem() const { return target().sys; }
+    int targetComponent() const { return target().comp; }
 
 private:
     /// `then(true)` once the state satisfies cond, `then(false)` after the timeout.
     void waitFor(std::function<bool(const VehicleState &)> cond, int timeoutMs, std::function<void(bool)> then);
     void sendMsg(const mavlink_message_t &m);
+    void commandLongTo(Target to, uint16_t command, float p1 = 0, float p2 = 0, float p3 = 0, float p4 = 0, float p5 = 0,
+                       float p6 = 0, float p7 = 0);
+    void requestMessageFor(Target to, uint32_t msgId);
+    void readParameter(Target to, const QString &name, int index);
+    struct Exchange;
+    void awaitAck(int sys, uint16_t command, int timeoutMs, AckDone done);
+    void awaitParam(const QString &name, int sys, int intervalMs, int tries, std::function<void(int attempt)> send,
+                    std::function<void(const mavlink_param_value_t *)> done);
 
     LinkManager *m_link;
     MessageBus *m_bus;
