@@ -345,7 +345,7 @@ void CommandSender::awaitParam(const QString &name, int sys, int intervalMs, int
 
 void CommandSender::setParameter(const QString &id, float value, int type, std::function<void(bool, float)> done, std::optional<Target> to)
 {
-    constexpr int kTries = 3;
+    static constexpr int kTries = 3;
     const Target t = to.value_or(target());
     const QString name = id.trimmed();
     awaitParam(name, t.sys, 2000, kTries,
