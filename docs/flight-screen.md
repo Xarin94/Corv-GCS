@@ -605,6 +605,36 @@ too far for its isolines to keep apart they are left out.
 - The predicted trajectory is switched on with AR and goes back as it was; **P** hides it.
 - The pitch ladder and the flight path marker of the HUD stay those of the aircraft, not of the camera.
 
+### People and vehicles {#people-and-vehicles}
+
+**GCS OPTIONS → PEOPLE AND VEHICLES** looks for people and vehicles in the FPV stream and puts them **on the
+ground** in the 3D view, satellite or schematic, first or third person: a yellow square for a person, a light
+blue one for a vehicle, with
+
+*PERSON 2 · ΔH −45 m · 93 m · 5 km/h*
+
+the height of the ground it stands on against the aircraft, the distance in a straight line and, when it moves,
+its **speed over the ground**; a line shows where it will be in 5 seconds. In AR the squares are on the
+picture. The stream does not have to be on screen: while the option is on it runs behind any view.
+
+- The foot of what is recognised is put on the elevation data, with the gimbal, the zoom and the position of the
+  moment the picture was taken, as for a [point located on the picture](#locating-points-on-the-picture): the
+  same settings and the same errors. What stands on a roof or a bridge is placed on the ground behind it.
+- A contact is shown after three sights. A Kalman filter follows it from a picture to the next and gives the
+  speed; faint sights keep it where the filter expects it and never make a new one. Out of sight it turns darker,
+  with the seconds since, and goes after two minutes.
+- Nothing closer than 2 m, cut by the bottom of the picture, or so near the horizon that its place is unsure by
+  more than 150 m.
+- **It is an aid, not a search.** It misses people who are small, lying down or under trees, and sometimes takes
+  something else for one. Never conclude from an empty screen that nobody is there.
+
+**The network is not part of the program.** Put one or more YOLO networks exported to ncnn
+(`yolo export format=ncnn`: a folder with `model.ncnn.param`, `model.ncnn.bin` and `metadata.yaml`) in
+`data/models/detect`. With two, the one with the smaller input sees the whole picture and the other its tiles:
+640 × 480 and 896 × 896 do well. COCO and VisDrone class names are known. Mind the licence of the network you
+choose: those of Ultralytics are AGPL-3.0. It runs on the GPU (Vulkan), or on the CPU where there is none. The line
+under the option says which network is in use and how many pictures a second it goes through.
+
 ### Locating points on the picture
 
 ![A click on the picture places a point on the ground](images/camera-geolocation.jpg)

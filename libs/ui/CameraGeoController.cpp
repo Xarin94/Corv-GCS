@@ -180,7 +180,32 @@ std::optional<CameraLook> CameraGeoController::lookOf(const VideoFrame &f, QStri
     l.mountYaw = v->camera.mountYawDeg * kDeg;
     l.hfovDeg = v->camera.hfovDeg;
     l.aspect = double(f.width) / f.height;
+    l.gimbal = p->hasGimbal;
+    l.takenMs = takenMs(f);
     return l;
+}
+
+std::optional<camgeo::Fix> CameraGeoController::groundAt(const VideoFrame &f, double u, double v, QString *why) const
+{
+    const auto s = m_hub ? m_hub->snapshot() : nullptr;
+    if (s && s->relativeMode) {
+        *why = u"Needs a GPS position"_s;
+        return std::nullopt;
+    }
+    if (!lookOf(f, why)) return std::nullopt;   // says what is missing
+    const auto p = m_history->at(takenMs(f));
+    const auto view = p ? viewOf(*p) : std::nullopt;
+    if (!view) return std::nullopt;
+    const double aspect = double(f.width) / f.height;
+    camgeo::Miss miss = camgeo::Miss::None;
+    if (auto fix = solve(*view, u, v, aspect, &miss, m_cfg.flatGround)) return fix;
+    if (miss == camgeo::Miss::NoData && !m_cfg.flatGround) {
+        const int la = int(std::floor(p->lat)), lo = int(std::floor(p->lon));
+        if (HgtStore::instance().missing(la, lo)) HgtDownloader::instance().ensure(la, lo);
+        if (auto fix = solve(*view, u, v, aspect, &miss, true)) return fix;
+        *why = missText(camgeo::Miss::NoData);
+    }
+    return std::nullopt;
 }
 
 std::optional<camgeo::Fix> CameraGeoController::solve(const View &view, double u, double v, double aspect, camgeo::Miss *miss, bool flat) const

@@ -35,6 +35,7 @@ libs/services log replay (.tlog / .bin index, replay engine on the log thread), 
               geozones, LTE cell database (CellDb)
 libs/scene    renderer-neutral data (TerrainData, models, geozones, cell overlay)
 libs/gpu      QRhi renderer and the SceneItem (the only code that includes QRhi)
+libs/detect   people and vehicles in the picture (ncnn, optional), their contacts on the ground
 libs/video    FPV: RTSP client, RTP, decoder (FFmpeg, optional)
 libs/ui       QML module Corv.Ui: HUD instruments, view models, windows
 app/          main.cpp, TestDriver (test commands), DebugServer (--debug-port)

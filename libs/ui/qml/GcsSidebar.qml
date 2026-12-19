@@ -325,6 +325,23 @@ Rectangle {
                     font.pixelSize: 10
                 }
                 Check {
+                    objectName: "contactsCheck"
+                    visible: Contacts.available
+                    text: "PEOPLE AND VEHICLES"
+                    tip: "Looks for people and vehicles in the FPV stream and puts them on the ground in the 3D view, with their height difference and distance"
+                    checked: Contacts.enabled
+                    onToggled: (on) => Contacts.enabled = on
+                }
+                Text {
+                    visible: Contacts.enabled
+                    width: parent ? parent.width : 226
+                    wrapMode: Text.Wrap
+                    text: Theme.tr(Contacts.status) + (Contacts.people + Contacts.vehicles > 0 ? " · " + Contacts.people + " " + Theme.tr("people") + ", " + Contacts.vehicles + " " + Theme.tr("vehicles") : "")
+                    color: Theme.textDim
+                    font.family: Theme.fontUi
+                    font.pixelSize: 10
+                }
+                Check {
                     text: "LTE OVERLAY"
                     tip: "LTE cell rows in the position panel, on the cellular link"
                     checked: !!Lte.cellMap.table

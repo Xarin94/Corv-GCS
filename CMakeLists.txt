@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 # The one place the version lives: window title, debug log header and installer read it from here.
-project(CorvGcs VERSION 2.2.1 LANGUAGES CXX)
+project(CorvGcs VERSION 2.2.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -55,7 +55,7 @@ enable_testing()
 foreach(dir IN ITEMS
         third_party
         libs/core libs/link libs/vehicle libs/input libs/mission libs/terrain libs/scene libs/gpu
-        libs/sensors libs/video libs/services libs/ui
+        libs/sensors libs/video libs/detect libs/services libs/ui
         app tools/linkcli tests)
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${dir}/CMakeLists.txt)
         add_subdirectory(${dir})

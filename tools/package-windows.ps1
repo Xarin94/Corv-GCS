@@ -90,6 +90,21 @@ if (-not $ffmpeg) {
 }
 if ($ffmpeg) { $env:FFMPEG_ROOT = $ffmpeg; Write-Host "FFmpeg: $ffmpeg" }
 
+# ── ncnn (people and vehicles in the FPV picture), BSD 3-clause. The networks are not shipped ──
+$ncnn = $env:NCNN_ROOT
+if (-not $ncnn) {
+    $local = Join-Path $tools "ncnn"
+    if (-not (Test-Path (Join-Path $local "lib\ncnn.lib")) -and -not $NoDownload) {
+        $unpack = Join-Path $tools "ncnn-unpack"
+        Get-Zip "https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-windows-vs2022-shared.zip" `
+                "ncnn-20261020-windows-vs2022-shared" $unpack "7f39107af5ee4c1e657b8fd01e8b3cad6c0ab7fdbb0713532f01937134285b3d"
+        Move-Item (Get-ChildItem $unpack -Directory -Recurse -Filter "x64" | Select-Object -First 1).FullName $local
+        Remove-Item $unpack -Recurse -Force
+    }
+    if (Test-Path (Join-Path $local "lib\ncnn.lib")) { $ncnn = $local }
+}
+if ($ncnn) { $env:NCNN_ROOT = $ncnn; Write-Host "ncnn: $ncnn" }
+
 # ── Build ──
 if (-not $SkipBuild) {
     & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build.ps1") -Preset $Preset -VersionLabel $VersionLabel
@@ -173,6 +188,21 @@ https://ffmpeg.org/download.html - the build and its sources: https://github.com
     Write-Warning "built without FFmpeg: the package has no FPV video"
 }
 
+# ncnn when the build links it, and the OpenMP runtime it needs, app-local as the rest of VC++
+$ncnnNotice = ""
+if (Select-String -Path $exe -Pattern "ncnn.dll" -SimpleMatch -Quiet) {
+    $dll = Join-Path $ncnn "bin\ncnn.dll"
+    if (-not (Test-Path $dll)) { throw "the build links ncnn but ncnn.dll was not found in $ncnn\bin" }
+    Copy-Item $dll $stage
+    $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+    $omp = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.OpenMP\vcomp140.dll" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+    if (-not $omp) { throw "vcomp140.dll, which ncnn.dll needs, was not found in the Visual C++ redistributables" }
+    Copy-Item $omp.FullName $stage
+    $ncnnNotice = "ncnn (BSD 3-Clause License), ncnn.dll: https://github.com/Tencent/ncnn"
+} else {
+    Write-Warning "built without ncnn: the package does not recognise people and vehicles"
+}
+
 Copy-Item (Join-Path $root "LICENSE") $stage
 # The bundled LTE cells (CC BY-SA 4.0, see celldb\README.md)
 Copy-Item -Recurse (Join-Path $root "resources\celldb") (Join-Path $stage "celldb")
@@ -190,9 +220,10 @@ MAVLink C library, generated headers (MIT): https://github.com/mavlink/c_library
 Space Grotesk, IBM Plex Sans, IBM Plex Mono and Rajdhani fonts (SIL Open Font License 1.1), Roboto Mono fonts (Apache License 2.0)
 SDL 3 (zlib license), SDL3.dll: https://github.com/libsdl-org/SDL
 $ffmpegNotice
+$ncnnNotice
 LTE cells in celldb\: OpenCelliD (https://opencellid.org, CC BY-SA 4.0) and the Mozilla Location
 Service (public domain); the merged file is distributed under CC BY-SA 4.0 (celldb\README.md).
-Microsoft Visual C++ runtime (msvcp140*.dll, vcruntime140*.dll, concrt140.dll): redistributed
+Microsoft Visual C++ runtime (msvcp140*.dll, vcruntime140*.dll, concrt140.dll, vcomp140.dll): redistributed
 under the Visual Studio redistribution terms.
 "@ | Set-Content -Encoding utf8 (Join-Path $stage "THIRD-PARTY-NOTICES.txt")
 

@@ -60,6 +60,15 @@ if ($ffmpeg) {
     $env:PATH = "$(Join-Path $ffmpeg 'bin');$env:PATH"
 }
 
+# ncnn (people and vehicles in the FPV picture) from NCNN_ROOT, else build\tools\ncnn: include\,
+# lib\ncnn.lib and bin\ncnn.dll; without it no detection
+$ncnn = $env:NCNN_ROOT
+if (-not $ncnn -and (Test-Path (Join-Path $root "build\tools\ncnn\lib\ncnn.lib"))) { $ncnn = Join-Path $root "build\tools\ncnn" }
+if ($ncnn) {
+    $sslArgs += "-DNCNN_ROOT=$ncnn"
+    $env:PATH = "$(Join-Path $ncnn 'bin');$env:PATH"
+}
+
 Push-Location $root
 try {
     # Always passed, so a dev build after a release build drops the cached label

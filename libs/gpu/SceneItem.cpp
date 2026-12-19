@@ -15,6 +15,7 @@
 #include "scene/CameraLook.h"
 #include "scene/CameraMarks.h"
 #include "scene/CellOverlay.h"
+#include "scene/GroundContacts.h"
 #include "scene/Mission3D.h"
 #include "scene/PointCloudData.h"
 #include "scene/RenderQuality.h"
@@ -58,6 +59,8 @@ namespace {
 constexpr double kTriGridFullAgl = 150;   // TERRAIN_GRID.fullAgl
 constexpr double kTriGridMaxAgl = 200;    // TERRAIN_GRID.maxAgl
 constexpr double kNear = 1.0, kFar = 300000.0;
+constexpr double kPersonM = 2.0, kVehicleM = 5.0, kContactMinPx = 10, kContactMaxPx = 90;
+constexpr std::size_t kMaxContacts = 60;
 
 // Trail (Scene3D.js)
 constexpr std::size_t kMaxTrailPoints = 50000;
@@ -747,6 +750,38 @@ public:
             symbol(L, fm.at, circlePx(2, 8), fm.color, 4, 0.5f);
         }
 
+        // PEOPLE AND VEHICLES: a square round each contact, as large as it would be there but never
+        // too small to see, its way over the next 5 s when it moves; darker once out of sight
+        m_contactLabels.clear();
+        if (!relative) {
+            const GroundContactsPtr contacts = groundContacts::get();
+            const double ownAlt = s->rawAlt + s->offsetAlt;
+            const double focal = std::max(1.0, it->height()) / (2 * std::tan(m_frame.fovDeg * kDeg / 2));
+            std::vector<std::pair<double, const GroundContact *>> near;
+            for (const GroundContact &c : *contacts) near.push_back({std::hypot(flatDistance(s->lat, s->lon, c.lat, c.lon), c.alt - ownAlt), &c});
+            std::sort(near.begin(), near.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+            if (near.size() > kMaxContacts) near.resize(kMaxContacts);
+            for (const auto &[range, cp] : near) {
+                const GroundContact &c = *cp;
+                const double age = std::max(0.0, double(now - c.seenMs) / 1000);
+                // Where it is now; over the picture, where it was when that was taken
+                const double ahead = !c.live ? 0 : ar && m_look ? std::clamp(double(m_look->takenMs - c.seenMs) / 1000, -2.0, 2.0) : std::min(age, 2.0);
+                const double lat = c.lat + c.vn * ahead / kMetersPerDegLat, lon = c.lon + c.ve * ahead / (kMetersPerDegLat * std::cos(c.lat * kDeg));
+                const double size = c.person ? kPersonM : kVehicleM;
+                const QVector3D foot = world(lat, lon, ground(lat, lon).value_or(c.alt), origin), at = foot + QVector3D(0, float(size / 2), 0);
+                QColor col = c.person ? (light ? QColor(0x8A6A00) : QColor(0xFFE14A)) : (light ? QColor(0x0A5FA8) : QColor(0x4AD8FF));
+                if (!c.live) col = light ? col.lighter(150) : col.darker(170);
+                const double half = std::clamp(0.7 * size * focal / std::max(1.0, double((at - cam).length())), kContactMinPx, kContactMaxPx);
+                symbol(L, at, squarePx(half), col, c.live ? 3.f : 2.f, 0.6f);
+                if (c.live && (c.vn != 0 || c.ve != 0))
+                    L.push_back(LineSeg::make(foot + QVector3D(0, 0.5f, 0), foot + QVector3D(float(c.ve * 5), 0.5f, float(-c.vn * 5)), col, 2.5f, 0.5f, 1.5f));
+                QString sub = u"\u0394H %1 \u00B7 %2"_s.arg(fmtDeltaH3D(c.alt - ownAlt), fmtDist3D(range));
+                if (const double v = std::hypot(c.vn, c.ve); c.live && v > 0) sub += u" \u00B7 %1 km/h"_s.arg(std::lround(v * 3.6));
+                if (!c.live) sub += u" \u00B7 %1 s"_s.arg(int(age));
+                m_contactLabels.push_back({at, (c.person ? u"PERSON %1"_s : u"VEHICLE %1"_s).arg(c.id), sub, col, float(half) + 8});
+            }
+        }
+
         // CAMERA GEOLOCATION: the points located on the picture, with their labels. Not in
         // AR: the picture marks them itself
         m_camMarkLabels.clear();
@@ -1048,6 +1083,7 @@ private:
         // Mission items: built with the route
         specs.insert(specs.end(), m_missionLabels.begin(), m_missionLabels.end());
         specs.insert(specs.end(), m_camMarkLabels.begin(), m_camMarkLabels.end());
+        specs.insert(specs.end(), m_contactLabels.begin(), m_contactLabels.end());
         // Other controlled MAVLink vehicles: ID, ΔH and 3D absolute distance beside each colored square
         for (const FleetMark &fm : m_fleetMarks) {
             const QColor col = light ? fm.color.darker(145) : fm.color;
@@ -1568,6 +1604,7 @@ private:
     std::optional<LabelSpec> m_targetLabel;           // foot of the home marker, this frame
     std::vector<LineSeg> m_missionLines;
     std::vector<LabelSpec> m_missionLabels;
+    std::vector<LabelSpec> m_contactLabels;        // PEOPLE AND VEHICLES, this frame
     std::vector<LabelSpec> m_camMarkLabels;        // CAMERA GEOLOCATION, this frame
     // Traffic
     struct TrafficMark {

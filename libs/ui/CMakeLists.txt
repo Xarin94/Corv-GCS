@@ -46,6 +46,7 @@ qt_add_qml_module(corv_ui
         RtlOptions.h RtlOptions.cpp
         RemoteIdController.h RemoteIdController.cpp
         FramePreviewController.h FramePreviewController.cpp
+        ContactsController.h ContactsController.cpp
         SarController.h SarController.cpp
         CameraGeoController.h CameraGeoController.cpp
         GimbalItem.h GimbalItem.cpp
@@ -134,7 +135,7 @@ qt_add_qml_module(corv_ui
         qml/SimulationPage.qml
 )
 target_include_directories(corv_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
-target_link_libraries(corv_ui PUBLIC corv_mission corv_vehicle corv_services corv_gpu corv_input corv_sensors corv_video Qt6::Quick Qt6::Qml Qt6::QuickControls2 Qt6::Network Qt6::Sql Qt6::Concurrent)
+target_link_libraries(corv_ui PUBLIC corv_mission corv_vehicle corv_services corv_gpu corv_input corv_sensors corv_video corv_detect Qt6::Quick Qt6::Qml Qt6::QuickControls2 Qt6::Network Qt6::Sql Qt6::Concurrent)
 # Development fallback for the 3D models: <source>/resources/models
 target_compile_definitions(corv_ui PRIVATE CORV_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 

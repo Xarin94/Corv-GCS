@@ -48,7 +48,7 @@ public:
 
     int mode() const { return m_mode; }
     bool active() const { return m_mode != 0; }
-    bool connecting() const { return m_connecting; }
+    bool connecting() const { return m_connecting && !m_quiet; }
     bool connected() const { return m_connected; }
     QString tip() const;
     QString streamInfo() const { return m_info; }
@@ -62,6 +62,8 @@ public:
     /// The header's FPV button.
     Q_INVOKABLE void click();
     Q_INVOKABLE void stop();
+    /// PEOPLE AND VEHICLES is on: the stream runs behind any view, and is tried again when it ends.
+    void setBackground(bool on);
     /// fpv-settings changed in SYS CONFIG.
     void settingsChanged() { emit urlChanged(); }
 
@@ -71,7 +73,7 @@ signals:
     void urlChanged();
 
 private:
-    void start();
+    void start(bool quiet = false);
     void showStatus(const QString &text, bool error = false);
     int fps() const;
     double pictureAspect() const;
@@ -82,9 +84,11 @@ private:
     FpvStream *m_stream;
     int m_mode = 0;
     bool m_connecting = false, m_connected = false;
+    bool m_background = false;
+    bool m_quiet = false;            // connecting for the background: nothing on screen about it
     QString m_info, m_status;
     bool m_statusError = false;
-    QTimer m_statusTimer, m_aspectTimer;
+    QTimer m_statusTimer, m_aspectTimer, m_retryTimer;
     double m_aspect = 0;
 };
 

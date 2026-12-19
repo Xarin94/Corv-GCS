@@ -34,6 +34,11 @@ if(WIN32)
     target_sources(corv-gcs PRIVATE ${CMAKE_SOURCE_DIR}/packaging/windows/corv-gcs.rc)
 endif()
 
+# ncnn.dll next to the executable (people and vehicles), when the build has it
+if(WIN32 AND NCNN_ROOT AND EXISTS "${NCNN_ROOT}/bin/ncnn.dll")
+    add_custom_command(TARGET corv-gcs POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${NCNN_ROOT}/bin/ncnn.dll" $<TARGET_FILE_DIR:corv-gcs>)
+endif()
 # SDL3.dll next to the executable (joystick input), when the build has it
 if(TARGET SDL3::SDL3)
     add_custom_command(TARGET corv-gcs POST_BUILD

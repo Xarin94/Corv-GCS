@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -23,6 +24,8 @@ namespace corv {
 FpvController *FpvController::s_instance = nullptr;
 
 namespace {
+constexpr int kRetryMs = 8000;   // the stream for PEOPLE AND VEHICLES
+
 QJsonObject settings()
 {
     return Settings::instance().jsonObject(u"fpv-settings"_s);
@@ -40,17 +43,20 @@ FpvController::FpvController(const VehicleHub *hub, QObject *parent) : QObject(p
         m_connecting = false;
         m_connected = true;
         m_info = u"%1×%2 · %3"_s.arg(w).arg(h).arg(description);
-        if (m_mode == 0) m_mode = 1;
+        const bool quiet = std::exchange(m_quiet, false);
+        if (m_mode == 0 && !quiet) m_mode = 1;
         emit changed();
-        showStatus(u"Stream connected"_s);
+        if (!quiet) showStatus(u"Stream connected"_s);
     });
     connect(m_stream, &FpvStream::ended, this, [this](bool wasStarted, const QString &error) {
         if (!m_connecting && !m_connected) return;
+        const bool unseen = std::exchange(m_quiet, false) || m_mode == 0;
         m_connecting = m_connected = false;
         m_mode = 0;
         m_aspectTimer.stop();
         m_info.clear();
         emit changed();
+        if (unseen && m_background) return;
         if (!wasStarted) showStatus(u"Connection failed: "_s + (error.isEmpty() ? u"closed by the camera"_s : error), true);
         else showStatus(error.isEmpty() ? u"Stream disconnected"_s : u"Stream disconnected: "_s + error, true);
     });
@@ -63,6 +69,10 @@ FpvController::FpvController(const VehicleHub *hub, QObject *parent) : QObject(p
         emit statusChanged();
     });
     // Photo or video mode changes the part of the controller's screen that is picture
+    m_retryTimer.setInterval(kRetryMs);
+    connect(&m_retryTimer, &QTimer::timeout, this, [this] {
+        if (!m_connecting && !m_connected) start(true);
+    });
     m_aspectTimer.setInterval(500);
     connect(&m_aspectTimer, &QTimer::timeout, this, &FpvController::tellAspect);
     if (m_hub) connect(m_hub, &VehicleHub::connectionChanged, this, &FpvController::urlChanged);
@@ -127,7 +137,7 @@ int FpvController::fps() const
 
 QString FpvController::tip() const
 {
-    if (m_connecting) return u"FPV Camera — connecting, click to cancel"_s;
+    if (connecting()) return u"FPV Camera — connecting, click to cancel"_s;
     if (m_mode == 0) return u"FPV Camera — click to start stream"_s;
     if (m_mode == 1) return u"FPV Camera active — click for AR overlay"_s;
     return u"AR Mode active — click to stop"_s;
@@ -135,8 +145,15 @@ QString FpvController::tip() const
 
 void FpvController::click()
 {
-    if (m_connecting) {
+    if (connecting()) {
         stop();
+    } else if (m_connecting) {   // for the background: shown when it comes
+        m_quiet = false;
+        emit changed();
+        showStatus(u"Connecting to camera..."_s);
+    } else if (m_mode == 0 && m_connected) {
+        m_mode = 1;
+        emit changed();
     } else if (m_mode == 0) {
         start();
     } else if (m_mode == 1) {
@@ -148,13 +165,30 @@ void FpvController::click()
         const VideoFramePtr f = VideoMailbox::instance().latest(&serial);
         const bool known = f && CameraGeoController::s_instance && CameraGeoController::s_instance->lookOf(*f, &why);
         showStatus(known || why.isEmpty() ? u"AR overlay active"_s : why, !known && !why.isEmpty());
+    } else if (m_background) {
+        m_mode = 0;   // PEOPLE AND VEHICLES goes on looking
+        emit changed();
     } else {
         stop();
     }
 }
 
-void FpvController::start()
+void FpvController::setBackground(bool on)
 {
+    if (on == m_background) return;
+    m_background = on;
+    if (on) {
+        if (available()) m_retryTimer.start();
+        if (available() && !m_connecting && !m_connected) start(true);
+    } else {
+        m_retryTimer.stop();
+        if (m_mode == 0) stop();
+    }
+}
+
+void FpvController::start(bool quiet)
+{
+    m_quiet = quiet;
     if (!available()) {
         showStatus(u"FPV not available: this build has no video decoder"_s, true);
         return;
@@ -162,7 +196,7 @@ void FpvController::start()
     m_connecting = true;
     m_connected = false;
     emit changed();
-    showStatus(u"Connecting to camera..."_s);
+    if (!quiet) showStatus(u"Connecting to camera..."_s);
     tellAspect();
     if (djiUsb()) m_aspectTimer.start();
     QMetaObject::invokeMethod(m_stream, [s = m_stream, url = url(), fps = fps()] { s->start(url, fps); }, Qt::QueuedConnection);
@@ -172,12 +206,13 @@ void FpvController::stop()
 {
     if (!m_connecting && !m_connected && m_mode == 0) return;
     QMetaObject::invokeMethod(m_stream, &FpvStream::stop, Qt::QueuedConnection);
-    m_connecting = m_connected = false;
+    const bool unseen = m_mode == 0 && !connecting();
+    m_connecting = m_connected = m_quiet = false;
     m_mode = 0;
     m_aspectTimer.stop();
     m_info.clear();
     emit changed();
-    showStatus(u"Stream stopped"_s);
+    if (!unseen) showStatus(u"Stream stopped"_s);
 }
 
 void FpvController::showStatus(const QString &text, bool error)

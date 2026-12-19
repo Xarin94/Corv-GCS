@@ -26,6 +26,7 @@
 #include "ui/CalibrationController.h"
 #include "ui/EkfController.h"
 #include "ui/FftController.h"
+#include "ui/ContactsController.h"
 #include "ui/FramePreviewController.h"
 #include "ui/SarController.h"
 #include "ui/CameraGeoController.h"
@@ -169,6 +170,8 @@ void GcsController::createViewModels()
     new SarController(m_hub, preview, this);
     // CAMERA GEOLOCATION: a click on the picture becomes a point on the ground (QML singleton CamGeo)
     new CameraGeoController(m_hub, this);
+    // PEOPLE AND VEHICLES: recognised in the stream, put on the ground (QML singleton Contacts)
+    new ContactsController(m_fpv, this);
     // The update check at start and the one-click install (QML singleton Updates)
     new UpdateController(m_hub, this);
 }

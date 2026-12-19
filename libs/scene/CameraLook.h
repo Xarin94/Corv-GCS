@@ -5,6 +5,7 @@
 #pragma once
 
 #include <QMatrix4x4>
+#include <cstdint>
 #include <functional>
 #include <optional>
 
@@ -18,6 +19,8 @@ struct CameraLook {
     double mountRoll = 0, mountPitch = 0, mountYaw = 0;   // rad: a camera fixed to the airframe
     double hfovDeg = 81;                         // across the whole frame
     double aspect = 16.0 / 9.0;                  // of the frame
+    bool gimbal = false;                         // else fixed to the airframe
+    std::int64_t takenMs = 0;                    // wall clock
 
     /// Camera to world (x east, y up, z south; the camera looks along -z).
     QMatrix4x4 orientation() const;
