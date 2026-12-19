@@ -236,7 +236,9 @@ bool ObjectDetector::open(const QString &folder, bool gpu, QString *error)
         *error = u"No detection network in %1"_s.arg(QDir::toNativeSeparators(folder));
         return false;
     }
-    d->gpu = gpu && ncnn::get_gpu_count() > 0;
+    // A Vulkan made in software (Mesa's llvmpipe, where there is no graphics driver: type 3) is many
+    // times slower than ncnn on the CPU
+    d->gpu = gpu && ncnn::get_gpu_count() > 0 && ncnn::get_gpu_info(ncnn::get_default_gpu_index()).type() != 3;
     std::vector<std::unique_ptr<Network>> nets;
     for (const QString &dir : std::as_const(dirs)) {
         auto n = std::make_unique<Network>();

@@ -15,6 +15,9 @@ on:
       tag:
         description: 'Tag to build, e.g. v2.0.4'
         required: true
+      commit:
+        description: 'Build this commit instead, with the version of the tag (a fix for one package)'
+        required: false
 
 # A newer push to the same branch or tag stops the run it supersedes
 concurrency:
@@ -44,7 +47,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          ref: ${{ inputs.commit || (inputs.tag && format('refs/tags/{0}', inputs.tag)) || github.ref }}
 
       # Qt 6.12 for Windows sits in a repository layout aqtinstall 3.3 does not
       # know (one repository per toolchain): tools/ci/install-qt-windows.py
