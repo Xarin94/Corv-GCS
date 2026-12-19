@@ -21,7 +21,8 @@
 # FPV video: FFMPEG_ROOT, an LGPL build of FFmpeg (libavcodec with the H.264 and H.265
 # decoders, libavutil; shared), is linked and its libraries packed. Without it the
 # AppImage has no video decoder: the build machine's own library would be needed on
-# every other one.
+# every other one. NCNN_ROOT (ncnn, shared) in the same way for PEOPLE AND VEHICLES, and
+# SDL3_DIR (the folder of SDL3Config.cmake) for the joystick.
 #
 # The AppImage runs on distributions with a glibc at least as new as the build
 # machine's: release builds come from the oldest Ubuntu LTS to support (the CI's
@@ -47,8 +48,12 @@ export PATH="$HOME/Qt/Tools/Ninja:$QT_DIR/bin:$PATH"
 # 1. Build
 FFMPEG_ROOT="${FFMPEG_ROOT:-}"
 [ -n "$FFMPEG_ROOT" ] || echo "FFMPEG_ROOT not set: the AppImage will have no FPV video decoder" >&2
+NCNN_ROOT="${NCNN_ROOT:-}"
+SDL3_DIR="${SDL3_DIR:-}"
+[ -n "$NCNN_ROOT" ] || echo "NCNN_ROOT not set: the AppImage will not recognise people and vehicles" >&2
+[ -n "$SDL3_DIR" ] || echo "SDL3_DIR not set: the AppImage will have no joystick input" >&2
 cmake --preset linux-release -DCMAKE_PREFIX_PATH="$QT_DIR" -DCORV_VERSION_LABEL="$LABEL" \
-    -DFFMPEG_ROOT="$FFMPEG_ROOT" -DCORV_SYSTEM_FFMPEG=OFF ${CORV_CMAKE_ARGS:-}
+    -DFFMPEG_ROOT="$FFMPEG_ROOT" -DCORV_SYSTEM_FFMPEG=OFF -DNCNN_ROOT="$NCNN_ROOT" ${SDL3_DIR:+-DSDL3_DIR="$SDL3_DIR"} ${CORV_CMAKE_ARGS:-}
 cmake --build --preset linux-release
 
 # 2. AppDir: Qt's own layout under usr/, so the RUNPATHs of its plugins hold
@@ -111,6 +116,13 @@ if [ -n "$FFMPEG_ROOT" ]; then
     done
 fi
 
+# ncnn (people and vehicles) with the OpenMP runtime it needs, which not every system has; SDL3
+if [ -n "$NCNN_ROOT" ]; then
+    cp -L "$NCNN_ROOT"/lib/libncnn.so.1 "$APPDIR/usr/lib/"
+    cp -L "$(gcc -print-file-name=libgomp.so.1)" "$APPDIR/usr/lib/"
+fi
+if [ -n "$SDL3_DIR" ]; then cp -L "$SDL3_DIR"/../../libSDL3.so.0 "$APPDIR/usr/lib/"; fi
+
 # Launcher, desktop entry, icon
 cat > "$APPDIR/AppRun" <<'RUN'
 #!/bin/sh
@@ -132,6 +144,9 @@ Space Grotesk, IBM Plex Sans, IBM Plex Mono and Rajdhani fonts: SIL Open Font Li
 MAVLink generated headers: MIT.
 $([ -z "$FFMPEG_ROOT" ] || echo "It uses FFmpeg (libavcodec, libavutil) under the LGPLv2.1, linked dynamically: the libraries in
 usr/lib can be replaced. FFmpeg sources: https://ffmpeg.org/download.html")
+$([ -z "$NCNN_ROOT" ] || echo "ncnn: BSD 3-Clause License, https://github.com/Tencent/ncnn
+libgomp: GPLv3 with the GCC Runtime Library Exception, https://gcc.gnu.org/")
+$([ -z "$SDL3_DIR" ] || echo "SDL 3: zlib license, https://github.com/libsdl-org/SDL")
 TXT
 
 # 3. squashfs behind the runtime; the type-2 magic "AI\x02" at offset 8

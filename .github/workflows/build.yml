@@ -70,6 +70,34 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ninja-build libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 squashfs-tools
 
+      # What the AppImage carries for the FPV video, the people and vehicles in it and the
+      # joystick: the same FFmpeg (LGPL) and ncnn (BSD) builds as the Windows package, for
+      # Linux, and SDL3 (zlib) from source, for its controllers only. Each checked against its SHA-256
+      - name: FFmpeg, ncnn and SDL3 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y libudev-dev
+          cd "$RUNNER_TEMP"
+          get() {
+            curl -fsSL --retry 3 -o "$2" "$1"
+            echo "$3  $2" | sha256sum -c -
+          }
+          get https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-07-31-14-10/ffmpeg-n7.1.5-12-g1fdbca85aa-linux64-lgpl-shared-7.1.tar.xz ffmpeg.tar.xz f5f0ad52c6ee28a222eb10838c231469a10ad325f84063d3bc0aadf08164b3ec
+          get https://github.com/Tencent/ncnn/releases/download/20261020/ncnn-20261020-ubuntu-2204-shared.zip ncnn.zip d3152bf1bc0003b41f7cc8f50636df4fa28c87e63afaa21122e5f4bf759f50ca
+          get https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz sdl3.tar.gz 9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3
+          mkdir ffmpeg && tar xf ffmpeg.tar.xz -C ffmpeg --strip-components=1
+          unzip -q ncnn.zip && mv ncnn-20261020-ubuntu-2204-shared ncnn
+          mkdir sdl3-src && tar xf sdl3.tar.gz -C sdl3-src --strip-components=1
+          cmake -S sdl3-src -B sdl3-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PWD/sdl3" -DCMAKE_INSTALL_LIBDIR=lib \
+            -DSDL_VIDEO=OFF -DSDL_AUDIO=OFF -DSDL_GPU=OFF -DSDL_RENDER=OFF -DSDL_CAMERA=OFF -DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_TESTS=OFF -DSDL_STATIC=OFF
+          cmake --build sdl3-build --target install
+          {
+            echo "FFMPEG_ROOT=$PWD/ffmpeg"
+            echo "NCNN_ROOT=$PWD/ncnn"
+            echo "SDL3_DIR=$PWD/sdl3/lib/cmake/SDL3"
+            echo "LD_LIBRARY_PATH=$PWD/ffmpeg/lib:$PWD/ncnn/lib:$PWD/sdl3/lib"
+          } >> "$GITHUB_ENV"
+
       - name: MSVC environment
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
