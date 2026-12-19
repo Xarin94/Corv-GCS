@@ -63,7 +63,7 @@ screen only, never while typing in a field.
 
 | Button | Key | Off → On |
 |--------|-----|----------|
-| **FPV camera** (camera icon) | | Cycles three states: **1st click** the video stream full screen instead of the 3D view; **2nd click** AR — the video with the 3D route, home and HUD blended over it (terrain hidden); **3rd click** back to the 3D view. See [FPV video](#fpv-video). |
+| **FPV camera** (camera icon) | | Cycles three states: **1st click** the video stream full screen instead of the 3D view; **2nd click** AR — the video with the isolines, the route, the trail, the predicted trajectory and the traffic over it, seen from where the camera is and looks, with its zoom; **3rd click** back to the 3D view. See [FPV video](#fpv-video). |
 | **Satellite** (map icon) | **M** | On: satellite imagery draped on the terrain. Off: the **schematic chart** — black sky, contour lines, ridge lines ([below](#schematic-chart)). |
 | **1P / 3P** | | **1P** first-person view from the aircraft's nose; **3P** chase camera behind and above it. The label shows the current view. |
 | **Horizon lock** | **T** | In first person, the camera stops pitching with the aircraft: the horizon stays level and only heading and bank show. Useful on a rolling boat or a pitching plane. |
@@ -587,10 +587,23 @@ rate in [SYS CONFIG → FPV CAMERA STREAM](sys-config.md#fpv-camera-stream)), or
 [DJI controller on the USB cable](dji.md#live-view), H.264 or H.265, decoded
 in hardware when the PC can and by the program itself when it cannot. RTP comes over TCP, or over UDP
 when the camera refuses that. A status line in the middle says when the stream is starting, cannot be
-reached or has ended; a click while it is connecting gives up. In AR mode the schematic 3D view —
-ridges, isolines, the route, home, traffic — is blended over the camera image (its black lets the
-picture through), so the route and the HUD overlay the real picture. The button is cyan with the
+reached or has ended; a click while it is connecting gives up. The button is cyan with the
 camera alone and amber in AR.
+
+**AR** leaves the picture as it is and draws over it, in full, the lines of the 3D view **from where the
+camera is and looks, with its zoom**: the isolines (10, 50 and, in orange, 250 m), the ridges and the
+skyline, the route, the trail, the predicted trajectory, home, the target and the traffic. Where a slope is
+too far for its isolines to keep apart they are left out.
+
+- The gimbal's attitude and the angle of view come from the vehicle where it sends them (a DJI aircraft,
+  a MAVLink gimbal and camera). A fixed camera takes them from
+  [SYS CONFIG → CAMERA GEOLOCATION](sys-config.md#camera-geolocation): mount, FOV, **VIDEO DELAY**. Lines
+  that slide ahead of the picture or lag behind it as the camera turns mean that delay is off. The lens
+  distortion (K1) is not applied to the lines.
+- Each frame is matched with the position and attitude of the moment it was taken. Without them (no
+  position, the gimbal silent) the picture stays alone, and a line says what is missing.
+- The predicted trajectory is switched on with AR and goes back as it was; **P** hides it.
+- The pitch ladder and the flight path marker of the HUD stay those of the aircraft, not of the camera.
 
 ### Locating points on the picture
 

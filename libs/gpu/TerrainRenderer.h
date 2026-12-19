@@ -54,6 +54,7 @@ struct TerrainFrame {
     float fogDensity = 0.00005f;
     float brightness = 0.85f;
     bool schematic = true;
+    bool linesOnly = false;          // AR, with schematic: the isolines, for the outline pass over the camera image
     float schematicRadius = 30000;
     float triGrid = 0;            // 0..1
     QVector3D triCenter;          // x, z used

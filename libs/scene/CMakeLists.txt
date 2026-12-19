@@ -17,6 +17,7 @@ add_library(corv_scene STATIC
     VideoFrame.h
     CameraFootprint.h CameraFootprint.cpp
     CameraMarks.h CameraMarks.cpp
+    CameraLook.h CameraLook.cpp
     SarOverlay.h SarOverlay.cpp
 )
 target_include_directories(corv_scene PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)

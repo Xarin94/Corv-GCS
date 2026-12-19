@@ -147,6 +147,19 @@ vec3 schematicColor()
     return col * (params.y / 0.85);
 }
 
+// AR: the isolines alone, in full, with a dark edge that keeps them legible on a bright
+// picture. Premultiplied; what is between them is the camera's, so a level goes away while it
+// still has room around it: crowded lines would hide a far slope
+vec4 isolinesOnly()
+{
+    float minor = isoline(vH, 10.0, 1.4, 9.0), index = isoline(vH, 50.0, 2.2, 9.0), major = isoline(vH, 250.0, 3.0, 6.0);
+    float edge = max(isoline(vH, 10.0, 3.4, 9.0), max(isoline(vH, 50.0, 4.6, 9.0), isoline(vH, 250.0, 5.6, 6.0)));
+    vec4 c = vec4(0.0, 0.0, 0.0, 0.5 * edge);
+    c = mix(c, vec4(0.78, 0.88, 0.94, 1.0), minor);
+    c = mix(c, vec4(1.0), index);
+    return mix(c, vec4(1.00, 0.60, 0.16, 1.0), major);
+}
+
 // Satellite detail (SatelliteDetail.js): the levels are composited finest
 // first, each under the ones before it, and a fragment stops as soon as it is
 // covered. Reads in a branch that differs between neighbouring fragments cannot
@@ -259,6 +272,15 @@ vec4 sarTint(vec2 xz)
 
 void main()
 {
+    if (params.x > 0.5) {
+        vec4 c = isolinesOnly();
+        vec4 seen = sarTint(vXZ), gz = geoZoneTint(vXZ, vH);
+        c = mix(c, vec4(seen.rgb, 1.0), seen.a);
+        c = mix(c, vec4(gz.rgb, 1.0), gz.a);
+        if (length(vXZ - camPos.xz) > params.z) discard;
+        fragColor = c;
+        return;
+    }
     // Computed before the radius test so the derivatives run on every fragment of the quad
     vec3 schem = schematicColor();
     vec3 col;

@@ -1,10 +1,8 @@
 // VideoRenderer.h - the FPV camera image in the 3D view, on QRhi (guide, "Video
 // FPV": copied planes, converted to RGB in the shader).
 //
-// CAMERA: the frame alone, opaque, covering the view (nothing else is drawn).
-// AR: the 3D view first, on black, and the frame over it with a "screen" blend, so
-// that what is black lets the camera through and the route, the symbols and the
-// outlines of the terrain stay on top - the mix-blend-mode of the Electron version.
+// The frame is opaque and covers the view; it leaves the depth alone. CAMERA draws nothing
+// else, AR the lines of the 3D view over it (OutlineRenderer::Params::linesOnly), in full.
 // Render thread only.
 #pragma once
 
@@ -23,7 +21,7 @@ public:
 
     /// The frame to show, uploaded by prepare() when it is a new one; null drops the textures.
     void sync(VideoFramePtr frame, quint64 serial);
-    void prepare(const QSize &out, bool screenBlend, QRhiRenderPassDescriptor *rp, int sampleCount, QRhiResourceUpdateBatch *u);
+    void prepare(const QSize &out, QRhiRenderPassDescriptor *rp, int sampleCount, QRhiResourceUpdateBatch *u);
     void draw(QRhiCommandBuffer *cb, const QSize &out);
 
 private:
@@ -41,7 +39,6 @@ private:
     std::unique_ptr<QRhiGraphicsPipeline> m_pipeline;
     QRhiRenderPassDescriptor *m_rp = nullptr;
     int m_sampleCount = 0;
-    bool m_screen = false;
     bool m_triReady = false;
 };
 

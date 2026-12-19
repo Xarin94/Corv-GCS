@@ -705,6 +705,7 @@ void TerrainRenderer::prepare(const TerrainFrame &f, QRhiRenderPassDescriptor *r
     std::memcpy(ub.viewProj, f.viewProj.constData(), sizeof(ub.viewProj));
     ub.camPos[0] = f.camPos.x(); ub.camPos[1] = f.camPos.y(); ub.camPos[2] = f.camPos.z(); ub.camPos[3] = f.fogDensity;
     ub.extra[0] = f.triGrid; ub.extra[1] = f.triCenter.x(); ub.extra[2] = f.triCenter.z(); ub.extra[3] = f.lightTheme ? 1.f : 0.f;
+    ub.params[0] = f.linesOnly ? 1.f : 0.f;
     ub.params[1] = f.brightness;
     ub.params[2] = f.schematicRadius;
     ub.params[3] = f.schematic ? 1.f : 0.f;

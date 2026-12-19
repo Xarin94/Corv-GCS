@@ -1,8 +1,8 @@
 // FpvController.h - the FPV camera button and its view ("Fpv" QML singleton; port
 // of FPVController.js).
 //
-// The button cycles three states: the stream full screen (CAMERA), the 3D view
-// blended over it (AR), off. The stream itself is an FpvStream on the video
+// The button cycles three states: the stream full screen (CAMERA), the isolines, the
+// route, the trajectory and the traffic over it from where the camera looks (AR), off. The stream itself is an FpvStream on the video
 // thread; the source, address, port, path and frame rate are those of SYS CONFIG ->
 // FPV CAMERA STREAM (fpv-settings). With source "auto" it is the screen of the DJI
 // controller while its telemetry comes over the USB cable, the RTSP camera otherwise.

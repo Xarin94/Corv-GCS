@@ -345,7 +345,7 @@ Item {
             quality: SysConfig.renderQuality
             videoMode: Fpv.mode
             horizonLock: hud.pitchLocked
-            lookKeys: !view.swapped
+            lookKeys: !view.swapped && Fpv.mode === 0   // the picture is turned by the camera only
             readonly property bool locating: !view.swapped && Fpv.mode > 0 && CamGeo.enabled
             onClicked: (x, y) => {
                 if (view.swapped) view.swapped = false
@@ -365,6 +365,20 @@ Item {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
                 cursorShape: view.swapped ? Qt.PointingHandCursor : (Target.picking || scene.locating ? Qt.CrossCursor : Qt.ArrowCursor)
             }
+            // AR shows the predicted trajectory too; leaving it, the switch is as it was
+            property bool arOwnsTrajectory: false
+            Connections {
+                target: Fpv
+                function onChanged() {
+                    if (Fpv.mode === 2 && !scene.trajectory) {
+                        scene.arOwnsTrajectory = true
+                        scene.trajectory = true
+                    } else if (Fpv.mode !== 2 && scene.arOwnsTrajectory) {
+                        scene.trajectory = false
+                        scene.arOwnsTrajectory = false
+                    }
+                }
+            }
             property bool restored: false
             Component.onCompleted: {
                 let v = {}
@@ -382,7 +396,7 @@ Item {
             function saveView() {
                 if (!restored) return
                 Gcs.setSetting("view-state", JSON.stringify({ satellite: !schematic, thirdPerson: thirdPerson,
-                                                              horizonLock: hud.pitchLocked, trajectory: trajectory, lightTheme: lightTheme }))
+                                                              horizonLock: hud.pitchLocked, trajectory: trajectory && !arOwnsTrajectory, lightTheme: lightTheme }))
             }
             onSettingsChanged: saveView()
             Connections { target: hud; function onPitchLockedChanged() { scene.saveView() } }
@@ -608,7 +622,7 @@ Item {
             id: hud
             anchors.fill: parent
             z: 1
-            visible: !scene.thirdPerson || Fpv.mode === 1
+            visible: !scene.thirdPerson || Fpv.mode > 0
             leftInset: Math.max(38, view.leftDrawerW + Theme.gutter)
             rightInset: rail.width + 20
             messagesLeft: miniFrame.x

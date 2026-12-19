@@ -15,7 +15,7 @@ layout(std140, binding = 0) uniform Buf {
     mat4 invViewProj;
     vec4 camPos;         // xyz camera, w fog density
     vec4 planes;         // x near, y far
-    vec4 widths;         // x profile px, y skyline px, z brightness
+    vec4 widths;         // x profile px, y skyline px, z brightness, w lines only (AR)
     vec4 profileColor;   // light lines on dark ground, dark on light
     vec4 skylineColor;
     vec4 skyHorizon;     // sky gradient (both black in the dark theme)
@@ -55,8 +55,10 @@ void main()
     float dc = depthAt(p);
     // The terrain marks a water surface with alpha 0: its depth is not written
     // back, so the overlays under the water are drawn in full
-    float waterSurface = color.a < 0.5 ? 1.0 : 0.0;
-    color.a = 1.0;
+    // In AR alpha is how much a line covers, premultiplied, and the rest lets the picture through
+    bool linesOnly = widths.w > 0.5;
+    float waterSurface = !linesOnly && color.a < 0.5 ? 1.0 : 0.0;
+    if (!linesOnly) color.a = 1.0;
     if (dc >= 1.0) {
         // Sky, unless it is a crack between two terrain chunks of different
         // detail, one pixel wide: ground on both sides of it horizontally or
@@ -65,13 +67,13 @@ void main()
         float u = depthAt(p + ivec2(0, 1)), d = depthAt(p - ivec2(0, 1));
         if (max(r, l) < 1.0) {
             gl_FragDepth = max(r, l);
-            fragColor = vec4(colorAt(p + ivec2(1, 0)).rgb, 1.0);
+            fragColor = linesOnly ? colorAt(p + ivec2(1, 0)) : vec4(colorAt(p + ivec2(1, 0)).rgb, 1.0);
         } else if (max(u, d) < 1.0) {
             gl_FragDepth = max(u, d);
-            fragColor = vec4(colorAt(p + ivec2(0, 1)).rgb, 1.0);
+            fragColor = linesOnly ? colorAt(p + ivec2(0, 1)) : vec4(colorAt(p + ivec2(0, 1)).rgb, 1.0);
         } else {
             gl_FragDepth = dc;
-            fragColor = vec4(skyColor(), 1.0);
+            fragColor = linesOnly ? vec4(0.0) : vec4(skyColor(), 1.0);
         }
         return;
     }
@@ -108,7 +110,7 @@ void main()
     float z = 1.0 / ic;
     float fog = 1.0 - exp(-camPos.w * camPos.w * z * z);
     float profileA = profile * mix(1.0, 0.6, fog);
-    color.rgb = mix(color.rgb, profileColor.rgb * widths.z, profileA);
-    color.rgb = mix(color.rgb, skylineColor.rgb * widths.z, skyline);
+    color = mix(color, vec4(profileColor.rgb * widths.z, 1.0), profileA);
+    color = mix(color, vec4(skylineColor.rgb * widths.z, 1.0), skyline);
     fragColor = color;
 }

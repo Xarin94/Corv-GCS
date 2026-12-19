@@ -12,6 +12,7 @@
 #include "gpu/TerrainRenderer.h"
 #include "gpu/VideoRenderer.h"
 #include "scene/CameraFootprint.h"
+#include "scene/CameraLook.h"
 #include "scene/CameraMarks.h"
 #include "scene/CellOverlay.h"
 #include "scene/Mission3D.h"
@@ -342,7 +343,7 @@ QVariantMap SceneItem::pickGround(double x, double y) const
 {
     if (m_lastRelative || width() <= 0 || height() <= 0) return {};
     QMatrix4x4 proj;
-    proj.perspective(float(m_fov), float(width() / height()), float(kNear), float(kFar));
+    proj.perspective(m_lastFov, float(width() / height()), float(kNear), float(kFar));
     bool ok = false;
     const QMatrix4x4 inv = (proj * m_lastView).inverted(&ok);
     if (!ok) return {};
@@ -490,6 +491,13 @@ public:
         const bool relative = s->relativeMode;
         m_relative = relative;
         const bool ar = m_videoMode == 2, schematic = it->m_schematic || ar || relative;
+        // The picture on screen and where the camera was when it was taken: the 3D over it is seen from there
+        quint64 videoSerial = 0;
+        VideoFramePtr videoFrame = m_videoMode ? VideoMailbox::instance().latest(&videoSerial) : nullptr;
+        if (!videoFrame) m_look.reset();
+        else if (videoSerial != m_lookSerial) m_look = cameraLook::of(*videoFrame);
+        m_lookSerial = videoFrame ? videoSerial : 0;
+        const bool chase = it->m_thirdPerson && !m_videoMode;
         const bool light = it->m_lightTheme && schematic && !ar;
         const Palette &pal = light ? kLight : kDark;
         const int clamp = relative ? 0 : it->m_clamp;
@@ -502,6 +510,7 @@ public:
         m_frame.brightness = float(it->m_brightness);
         m_frame.fovDeg = float(it->m_fov);
         m_frame.schematic = schematic;
+        m_frame.linesOnly = ar;
         m_frame.lightTheme = it->m_lightTheme && !ar;
         m_frame.fogDensity = ar ? 0.f : float(1.75 / it->m_terrain.radius());
         m_changes = &it->m_terrain.changes();
@@ -538,12 +547,24 @@ public:
         m_overlayFrame.model.setToIdentity();
         m_overlayFrame.model.translate(P);
         m_overlayFrame.model *= attitude;
-        m_overlayFrame.vehicle = it->m_thirdPerson;
+        m_overlayFrame.vehicle = chase;
 
         // ── Camera ──
         QVector3D cam = P;
         m_view.setToIdentity();
-        if (it->m_thirdPerson) {
+        if (m_look) {
+            const GroundMeters cm = latLonToMeters(m_look->lat, m_look->lon, origin);
+            double camAlt = m_look->alt;
+            const auto camWater = waterAt(m_look->lat, m_look->lon);
+            const auto camFloor = camWater ? camWater->bed : ground(m_look->lat, m_look->lon);
+            if (clamp >= 1 && camFloor) camAlt = std::max(camAlt, *camFloor + 0.5);
+            cam = QVector3D(float(cm.x), float(camAlt), float(cm.z));
+            QMatrix4x4 w;
+            w.translate(cam);
+            w *= m_look->orientation();
+            m_view = w.inverted();
+            m_frame.fovDeg = float(m_look->viewFovDeg(std::max(1.0, it->width()) / std::max(1.0, it->height())));
+        } else if (chase) {
             const auto &o = it->m_orbit;
             const double lift = o.height * std::min(1.0, o.distance / 50);
             cam = P + QVector3D(float(o.distance * std::cos(o.pitch) * std::sin(o.yaw)), float(o.distance * std::sin(o.pitch) + lift),
@@ -568,6 +589,7 @@ public:
         m_frame.camPos = cam;
         m_overlayFrame.camPos = cam;
         it->m_lastView = m_view;
+        it->m_lastFov = m_frame.fovDeg;
         it->m_lastOrigin = origin;
         it->m_lastRelative = relative;
 
@@ -726,7 +748,7 @@ public:
         }
 
         // CAMERA GEOLOCATION: the points located on the picture, with their labels. Not in
-        // AR: this view is the nose's, not the camera's, and the picture marks them itself
+        // AR: the picture marks them itself
         m_camMarkLabels.clear();
         if (!relative && !ar) {
             const CameraMarksPtr marks = cameraMarks::get();
@@ -790,7 +812,7 @@ public:
                 const QVector3D base = world(site.lat, site.lon, *ground + s->offsetAlt, origin);
                 const QVector3D top = base + QVector3D(0, float(kCellPoleM), 0);
                 L.push_back(LineSeg::make(base, top, QColor(0xff2020), 2));
-                if (int(i) == cells->serving && it->m_thirdPerson) {
+                if (int(i) == cells->serving && chase) {
                     LineSeg link = LineSeg::make(P, top, cells->linkColor, 2, 0.35f, 1.5f);
                     link.style[3] = 10;   // dashes of 10 px, gaps of 7
                     L.push_back(link);
@@ -799,14 +821,14 @@ public:
         }
 
         // Chase view: a ring marks the aircraft, the true-scale model shrinks to a few pixels
-        if (it->m_thirdPerson && it->m_orbit.distance > 120) symbol(L, P, circlePx(15), pal.ownship, 2.5f, 0.5f);
+        if (chase && it->m_orbit.distance > 120) symbol(L, P, circlePx(15), pal.ownship, 2.5f, 0.5f);
 
         // ── Labels: HOME, the mission items, other controlled vehicles, the traffic ──
         buildLabels(it, *s, origin, cam, s->rawAlt, light, pal);
 
         // ── Water ──
         m_overlayFrame.water = false;
-        if (water && schematic) {
+        if (water && schematic && !ar) {   // AR: the real water is in the picture
             const double strength = lowAltGridStrength(alt - water->level);
             const LatLon cll = metersToLatLon(cam.x(), cam.z(), origin);
             const auto camW = waterAt(cll.lat, cll.lon);
@@ -855,9 +877,7 @@ public:
 
         // FPV camera image
         if (m_video) {
-            quint64 serial = 0;
-            VideoFramePtr f = m_videoMode ? VideoMailbox::instance().latest(&serial) : nullptr;
-            m_video->sync(std::move(f), serial);
+            m_video->sync(std::move(videoFrame), videoSerial);
         }
 
         // UAS zones on the terrain: the raster's window in today's world metres
@@ -937,9 +957,10 @@ public:
         m_frame.viewportHeight = float(out.height());
         // The schematic view outlines its ridges and skyline (OutlineRenderer): the
         // terrain goes into a target of its own first
-        m_video->prepare(out, m_videoMode == 2, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
-        // The camera alone: drawing the 3D under it would be thrown away
-        if (m_videoMode == 1) {
+        m_video->prepare(out, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
+        // The camera alone. AR too while it is not known where the camera looks: lines in the
+        // wrong place would be worse than none
+        if (m_videoMode == 1 || (m_videoMode == 2 && !m_look)) {
             cb->beginPass(renderTarget(), QColor(0, 0, 0), {1.0f, 0}, u);
             m_video->draw(cb, out);
             cb->endPass();
@@ -959,6 +980,7 @@ public:
             op.brightness = m_frame.brightness;
             op.light = m_frame.lightTheme;
             op.dpr = m_dpr;
+            op.linesOnly = m_frame.linesOnly;
             m_outline->prepare(op, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
         } else {
             m_terrain->prepare(m_frame, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
@@ -972,10 +994,14 @@ public:
             if (!m_relative) m_terrain->draw(cb, out);
             cb->endPass();
             cb->beginPass(renderTarget(), m_sky, {1.0f, 0});
+            // AR: the picture first, as it is; over it only the lines of the terrain, which leaves its depth
+            if (m_videoMode == 2) m_video->draw(cb, out);
             m_outline->draw(cb, out);
         } else {
             cb->beginPass(renderTarget(), m_sky, {1.0f, 0}, u);
-            if (!m_relative) m_terrain->draw(cb, out);
+            // Without the outline pass the terrain has no way to let the picture through
+            if (m_videoMode == 2) m_video->draw(cb, out);
+            else if (!m_relative) m_terrain->draw(cb, out);
         }
         if (!m_relative) m_triSum += m_terrain->triangles();
         // The solid surfaces before the vehicle, so the vehicle stays in front of the bed it floats over
@@ -986,7 +1012,6 @@ public:
         m_lidarMesh->drawTranslucent(cb, out);
         m_points->draw(cb, out);
         m_overlay->drawTranslucent(cb, out);
-        if (m_videoMode == 2) m_video->draw(cb, out);   // AR: the camera shows through the black
         cb->endPass();
         endFrame(renderStart);
     }
@@ -1295,7 +1320,7 @@ private:
             const float wH = float(hw * std::cos(bank)), wV = float(hw * std::sin(bank));
             left[i] = QVector3D(cx + px * wH, y - wV, cz + pz * wH);
             right[i] = QVector3D(cx - px * wH, y + wV, cz - pz * wH);
-            const double fadeOut = 1 - (1 - kEndAlpha) * along;
+            const double fadeOut = m_videoMode == 2 ? 1 : 1 - (1 - kEndAlpha) * along;   // in full over the picture
             const double fadeIn = std::min(i / 4.0, 1.0);
             fade[i] = float(fadeOut * fadeIn);
             if (path[std::size_t(i)].t >= nextTick - 1e-6) {
@@ -1468,6 +1493,8 @@ private:
     std::unique_ptr<RosSurfaceRenderer> m_ros, m_lidarMesh;
     std::unique_ptr<VideoRenderer> m_video;
     int m_videoMode = 0;
+    std::optional<CameraLook> m_look;   // of the picture on screen
+    quint64 m_lookSerial = 0;
     bool m_relative = false;
     float m_dpr = 1;
     TerrainChanges *m_changes = nullptr;
@@ -1691,8 +1718,8 @@ void SceneItem::setQuality(const QString &q)
 void SceneItem::updateResolution()
 {
     const double dpr = window() ? window()->effectiveDevicePixelRatio() : 1.0;
-    // The camera image has no reason to lose detail: at the display's resolution when it is alone
-    m_pixelRatio = m_videoMode == 1 ? dpr : renderQuality::pixelRatio(m_quality, dpr);
+    // The camera image has no reason to lose detail: at the display's resolution
+    m_pixelRatio = m_videoMode ? dpr : renderQuality::pixelRatio(m_quality, dpr);
     const bool fixed = m_pixelRatio < dpr - 1e-6;
     setFixedColorBufferWidth(fixed ? std::max(1, qRound(width() * m_pixelRatio)) : 0);
     setFixedColorBufferHeight(fixed ? std::max(1, qRound(height() * m_pixelRatio)) : 0);
@@ -1800,7 +1827,7 @@ void SceneItem::mouseMoveEvent(QMouseEvent *e)
 
 void SceneItem::dragBy(QPointF pos)
 {
-    if (m_thirdPerson || m_videoMode == 1 || !m_lookKeys) {
+    if (m_thirdPerson || m_videoMode || !m_lookKeys) {
         orbitBy(pos);
         return;
     }
@@ -1829,7 +1856,7 @@ void SceneItem::orbitBy(QPointF pos)
 {
     const QPointF step = pos - m_last;
     m_last = pos;
-    if (!m_thirdPerson || m_videoMode == 1) return;
+    if (!m_thirdPerson || m_videoMode) return;
     m_orbit.yaw -= step.x() * kOrbitRotateSpeed;
     m_orbit.pitch = std::clamp(m_orbit.pitch - step.y() * kOrbitRotateSpeed, kOrbitMinPitch, kOrbitMaxPitch);
     update();
@@ -1837,7 +1864,7 @@ void SceneItem::orbitBy(QPointF pos)
 
 void SceneItem::orbitZoom(double factor)
 {
-    if (!m_thirdPerson || m_videoMode == 1) return;
+    if (!m_thirdPerson || m_videoMode) return;
     m_orbit.distance = std::clamp(m_orbit.distance * factor, kOrbitMinDistance, kOrbitMaxDistance);
     update();
 }

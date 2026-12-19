@@ -15,6 +15,8 @@
 // GUI thread, except the pose history.
 #pragma once
 
+#include "scene/CameraLook.h"
+#include "scene/VideoFrame.h"
 #include "video/CameraGeo.h"
 #include "vehicle/PoseHistory.h"
 
@@ -76,6 +78,8 @@ public:
     QVariantList overlay() const { return m_overlay; }
     double frameAspect() const { return m_frameAspect; }
     QString lastText() const { return m_lastText; }
+    /// Where the camera was and looked when a frame was taken, for AR. Nullopt: *why says what is missing.
+    std::optional<CameraLook> lookOf(const VideoFrame &f, QString *why = nullptr) const;
     double attitudeHz() const { return m_attHz; }
     double positionHz() const { return m_posHz; }
 
@@ -120,6 +124,8 @@ private:
     };
 
     void reload();
+    /// When the frame was taken: its arrival less the video delay.
+    qint64 takenMs(const VideoFrame &f) const;
     /// Nullopt while the gimbal of a vehicle that has one is silent.
     std::optional<View> viewOf(const PoseHistory::Pose &p) const;
     std::optional<camgeo::Fix> solve(const View &view, double u, double v, double aspect, camgeo::Miss *miss, bool flat) const;

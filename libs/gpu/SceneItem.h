@@ -11,8 +11,8 @@
 //   third person  orbit around the model: drag to turn, wheel or pinch to zoom,
 //                 never closer than 30 m to the ground under the camera.
 // Relative navigation (no GPS): no terrain, imagery or traffic; a grid on zero.
-// FPV video (VideoRenderer): the camera image alone instead of the 3D, or the
-// schematic 3D, on black, blended over it (AR).
+// FPV video (VideoRenderer): the camera image alone instead of the 3D, or under the
+// lines of the schematic 3D, seen from where the camera is and looks, with its zoom (AR).
 // Terrain clipping (SYS CONFIG -> 3D VIEW -> TERRAIN CLIPPING):
 //   off      everything at its true height, also under the ground;
 //   vehicle  the model and the first-person camera stay 0.5 m over the ground
@@ -106,7 +106,7 @@ class SceneItem : public QQuickRhiItem, private TouchGesture::Client
     Q_PROPERTY(double brightness READ brightness WRITE setBrightness NOTIFY settingsChanged)
     /// RESOLUTION of the scene: native | balanced | eco.
     Q_PROPERTY(QString quality READ quality WRITE setQuality NOTIFY settingsChanged)
-    /// FPV camera: 0 none, 1 the camera image alone, 2 the 3D view blended over it (AR).
+    /// FPV camera: 0 none, 1 the camera image alone, 2 the isolines, route, trail, trajectory and traffic over it (AR).
     Q_PROPERTY(int videoMode READ videoMode WRITE setVideoMode NOTIFY settingsChanged)
     Q_PROPERTY(double pixelRatio READ pixelRatio NOTIFY statsChanged)
     Q_PROPERTY(double lookYaw READ lookYaw NOTIFY lookChanged)
@@ -328,6 +328,7 @@ private:
 
     // Last synchronised camera state for 3D click-to-pick (pickGround)
     QMatrix4x4 m_lastView;
+    float m_lastFov = 60;
     LatLon m_lastOrigin = kDefaultOrigin;
     bool m_lastRelative = false;
 

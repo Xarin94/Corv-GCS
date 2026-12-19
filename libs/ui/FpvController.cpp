@@ -5,6 +5,7 @@
 #include "core/Settings.h"
 #include "link/LinkManager.h"
 #include "link/LinkTypes.h"
+#include "ui/CameraGeoController.h"
 #include "vehicle/VehicleHub.h"
 #include "video/AdbScreen.h"
 #include "video/FpvStream.h"
@@ -141,7 +142,12 @@ void FpvController::click()
     } else if (m_mode == 1) {
         m_mode = 2;
         emit changed();
-        showStatus(u"AR overlay active"_s);
+        // Without knowing where the camera looks nothing is drawn over the picture: say why
+        QString why;
+        quint64 serial = 0;
+        const VideoFramePtr f = VideoMailbox::instance().latest(&serial);
+        const bool known = f && CameraGeoController::s_instance && CameraGeoController::s_instance->lookOf(*f, &why);
+        showStatus(known || why.isEmpty() ? u"AR overlay active"_s : why, !known && !why.isEmpty());
     } else {
         stop();
     }

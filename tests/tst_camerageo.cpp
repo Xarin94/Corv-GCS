@@ -2,6 +2,7 @@
 // the error radius, and the edge of the picture on the ground (FRAME PREVIEW); the
 // PoseHistory the frames are matched with.
 #include "core/Geo.h"
+#include "scene/CameraLook.h"
 #include "vehicle/PoseHistory.h"
 #include "video/CameraGeo.h"
 
@@ -11,6 +12,7 @@
 
 using namespace corv;
 using namespace corv::camgeo;
+using namespace Qt::StringLiterals;
 
 namespace {
 
@@ -92,6 +94,46 @@ private slots:
         const CameraPose east90{kLat, kLon, 100, 0, 0, 90 * kDeg};
         const auto he = intersect(east90, rayNed(cam, east90, 0.5, 0, aspect), flat(0), 5000);
         QVERIFY(he && std::abs(east(*he) - 100 * 9.0 / 16.0) < 0.05 && std::abs(north(*he)) < 0.05);
+    }
+
+    // AR: the 3D view's own matrices put a point where CameraGeo projects it, for a camera on
+    // a gimbal or fixed askew, in views wider and narrower than the frame
+    void arViewMatchesTheCamera()
+    {
+        for (const bool gimbal : {true, false})
+            for (const double frameAspect : {4.0 / 3, 16.0 / 9})
+                for (const double viewAspect : {0.8, 1.5, 1.9, 2.4}) {
+                    CameraModel cam;
+                    cam.hfovDeg = gimbal ? 25 : 81;
+                    if (!gimbal) { cam.mountPitchDeg = -24; cam.mountYawDeg = 12; cam.mountRollDeg = 2; }
+                    const CameraPose pose{kLat, kLon, 300, 6 * kDeg, -14 * kDeg, 155 * kDeg};
+                    CameraLook look;
+                    look.lat = pose.lat; look.lon = pose.lon; look.alt = pose.alt;
+                    look.roll = pose.roll; look.pitch = pose.pitch; look.yaw = pose.yaw;
+                    look.mountRoll = cam.mountRollDeg * kDeg; look.mountPitch = cam.mountPitchDeg * kDeg; look.mountYaw = cam.mountYawDeg * kDeg;
+                    look.hfovDeg = cam.hfovDeg;
+                    look.aspect = frameAspect;
+
+                    QMatrix4x4 world, proj;
+                    world.translate(0, float(pose.alt), 0);
+                    world *= look.orientation();
+                    const double h = 1000, w = h * viewAspect;
+                    proj.perspective(float(look.viewFovDeg(viewAspect)), float(viewAspect), 1.f, 300000.f);
+                    const QMatrix4x4 vp = proj * world.inverted();
+                    for (double u : {0.2, 0.5, 0.7})
+                        for (double v : {0.35, 0.5, 0.8}) {
+                            const auto hit = intersect(pose, rayNed(cam, pose, u, v, frameAspect), flat(0), 3000);
+                            if (!hit) continue;
+                            const double n = (hit->lat - kLat) * kMetersPerDegLat, e = (hit->lon - kLon) * kMetersPerDegLat * std::cos(kLat * kDeg);
+                            const QVector4D c = vp * QVector4D(float(e), float(hit->alt), float(-n), 1);
+                            QVERIFY(c.w() > 0);
+                            const QPointF drawn((c.x() / c.w() + 1) / 2 * w, (1 - c.y() / c.w()) / 2 * h);
+                            const QPointF picture = frameToView(u, v, w, h, frameAspect);
+                            // The 3D view is flat, CameraGeo lets the ground fall away: under a metre at 3 km
+                            const double off = std::hypot(drawn.x() - picture.x(), drawn.y() - picture.y());
+                            QVERIFY2(off < 1.5, qPrintable(u"%1 px at %2,%3 view %4"_s.arg(off).arg(u).arg(v).arg(viewAspect)));
+                        }
+                }
     }
 
     void outlineOfTheFrame()

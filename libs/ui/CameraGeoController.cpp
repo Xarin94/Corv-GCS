@@ -100,11 +100,13 @@ CameraGeoController::CameraGeoController(VehicleHub *hub, QObject *parent)
         emit lastChanged();
     });
     m_status.start();
+    cameraLook::setProvider([this](const VideoFrame &f) { return lookOf(f); });
     if (!m_marks.empty()) m_tick.start();
 }
 
 CameraGeoController::~CameraGeoController()
 {
+    cameraLook::setProvider({});
     cameraMarks::set(nullptr);
     s_instance = nullptr;
 }
@@ -147,6 +149,38 @@ std::optional<CameraGeoController::View> CameraGeoController::viewOf(const PoseH
     v.camera.hfovDeg = m_cfg.camera.hfovDeg;
     if (s && FramePreviewController::s_instance) v.camera.hfovDeg = FramePreviewController::s_instance->viewOf(*s).hfov;
     return v;
+}
+
+qint64 CameraGeoController::takenMs(const VideoFrame &f) const
+{
+    return (f.arrivalMs > 0 ? f.arrivalMs : wallMs()) - qint64(std::lround(m_cfg.latencyMs));
+}
+
+std::optional<CameraLook> CameraGeoController::lookOf(const VideoFrame &f, QString *why) const
+{
+    const auto none = [why](const QString &text) {
+        if (why) *why = text;
+        return std::nullopt;
+    };
+    if (f.width <= 0 || f.height <= 0) return none(u"No video: start the FPV stream"_s);
+    const auto p = m_history->at(takenMs(f));
+    if (!p) return none(u"No telemetry for the time of the frame"_s);
+    if (p->lat == 0 && p->lon == 0) return none(u"No position yet"_s);
+    const auto v = viewOf(*p);
+    if (!v) return none(u"The gimbal's attitude is not arriving"_s);
+    CameraLook l;
+    l.lat = v->pose.lat;
+    l.lon = v->pose.lon;
+    l.alt = v->pose.alt;
+    l.roll = v->pose.roll;
+    l.pitch = v->pose.pitch;
+    l.yaw = v->pose.yaw;
+    l.mountRoll = v->camera.mountRollDeg * kDeg;
+    l.mountPitch = v->camera.mountPitchDeg * kDeg;
+    l.mountYaw = v->camera.mountYawDeg * kDeg;
+    l.hfovDeg = v->camera.hfovDeg;
+    l.aspect = double(f.width) / f.height;
+    return l;
 }
 
 std::optional<camgeo::Fix> CameraGeoController::solve(const View &view, double u, double v, double aspect, camgeo::Miss *miss, bool flat) const
@@ -195,7 +229,7 @@ bool CameraGeoController::locateFrame(double u, double v)
     if (s && s->relativeMode) return fail(u"Camera geolocation needs a GPS position (not in relative navigation)"_s);
 
     // The pose when the frame on screen was taken
-    const qint64 frameMs = (f->arrivalMs > 0 ? f->arrivalMs : wallMs()) - qint64(std::lround(m_cfg.latencyMs));
+    const qint64 frameMs = takenMs(*f);
     const auto p = m_history->at(frameMs);
     if (!p) return fail(u"No telemetry for the time of the frame"_s);
     if (p->lat == 0 && p->lon == 0) return fail(u"No position yet"_s);
@@ -309,7 +343,7 @@ void CameraGeoController::tick()
     m_frameSerial = serial;
     m_frameAspect = double(f->width) / f->height;
     QVariantList out;
-    const qint64 frameMs = (f->arrivalMs > 0 ? f->arrivalMs : wallMs()) - qint64(std::lround(m_cfg.latencyMs));
+    const qint64 frameMs = takenMs(*f);
     const auto p = m_history->at(frameMs);
     if (const auto view = p ? viewOf(*p) : std::nullopt) {
         for (const Mark &m : m_marks) {
