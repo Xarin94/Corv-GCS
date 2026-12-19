@@ -41,6 +41,7 @@ constexpr qint64 kGroundStaleMs = 1500;
 constexpr qint64 kCellsStaleMs = 10000;
 constexpr qint64 kBatteryStaleMs = 5000;
 constexpr qint64 kChargeStaleMs = 10000;
+constexpr qint64 kRadioStaleMs = 5000;
 
 template <typename T>
 T rd(const QByteArray &p, qsizetype off)
@@ -167,9 +168,16 @@ void DjiSession::onFrame(const DumlFrame &f)
     case 0x0D02: batteryDynamic(f.payload, f.isReply()); break;
     case 0x0D03: batteryCells(f.payload, f.isReply()); break;
     case 0x0D01: batterySheet(f.payload, f.isReply()); break;
-    case 0x0287: if (!f.isReply()) lens(f.payload); break;
+    case 0x0280: if (!f.isReply()) cameraStatus(f.payload); break;
     case 0x0281: if (!f.isReply()) camera(f.payload); break;
+    case 0x0284: if (!f.isReply()) cameraFileSaved(f.payload); break;
+    case 0x0287: if (!f.isReply()) lens(f.payload); break;
     case 0x028A: if (!f.isReply()) sensorArea(f.payload); break;
+    case 0x06AE: if (!f.isReply()) rcChannels(f.payload); break;
+    case 0x0908: if (!f.isReply()) radioQuality(f.payload); break;
+    case 0x0975: if (!f.isReply() && f.payload.size() >= 1) radioBars(u8(f.payload, 0)); break;
+    case 0x5104: if (!f.isReply() && f.payload.size() >= 11) radioBars(u8(f.payload, 3)); break;
+    case 0x1108: if (!f.isReply()) adsb(f.payload); break;
     case 0x038F:
     case 0x03D7: if (!f.isReply()) flightLog(f.payload); break;
     case 0x2408: if (!f.isReply()) obstacles(f.payload); break;
@@ -409,10 +417,13 @@ void DjiSession::gimbal(const QByteArray &p)
 
 void DjiSession::lens(const QByteArray &p)
 {
-    // The 35 mm equivalent of the camera in use, tenths of mm: widest, longest, now; the widest again at 47
+    // The 35 mm equivalent of the camera in use, tenths of mm: widest, longest, now; the physical
+    // lens's widest again at 47 (which lags by ~0.6 s while switching cameras)
     if (p.size() < 49) return reject("camera lens", p);
     const int from = rd<quint16>(p, 23), to = rd<quint16>(p, 25), now = rd<quint16>(p, 27);
-    if (from < 100 || to > 20000 || now < from || now > to || rd<quint16>(p, 47) != from) return reject("camera lens", p);
+    const int phys = rd<quint16>(p, 47);
+    if (from < 100 || to > 20000 || now < from || now > to || phys < 100 || phys > 20000) return reject("camera lens", p);
+    if (phys != from) return;   // camera switch in progress; wait for the physical sensor to settle
     if (now != m_lensAt35) m_fovAt = 0;
     m_lensAt35 = now;
     if (!due(m_fovAt, 1000)) return;
@@ -421,27 +432,97 @@ void DjiSession::lens(const QByteArray &p)
     const double mm = now / 10.0 * (rounded ? m_aircraft->teleMm / m_aircraft->teleCountedMm : 1);
     emitFov(dji::wideHfovDeg(mm / dji::kWideMm), tele ? 2 : 1);
     mavlink_message_t m;
-    mavlink_msg_camera_settings_pack_status(m_sys, kComp, &m_tx, &m, 0, 0, now / float(kWideTenths), NAN, tele ? 2 : 1);
+    mavlink_msg_camera_settings_pack_status(m_sys, kComp, &m_tx, &m, 0, uint8_t(m_cameraMode), now / float(kWideTenths), NAN, tele ? 2 : 1);
     emitMsg(m);
 }
 
 void DjiSession::sensorArea(const QByteArray &p)
 {
-    // Width and height of what the picture takes of the sensor, um: 4:3 for photos, and the top and
-    // bottom cut away to 16:9 for video
+    // Width and height of what the picture takes of the sensor, um: 4:3 for photos, and cut to
+    // 16:9 for video (and slightly cropped on the tele camera). Bytes 8 and 12: mode (0 photo,
+    // 1 video) and real focal length in um, which gives the exact horizontal and vertical FOV
     if (p.size() < 8) return reject("camera sensor", p);
     const quint32 w = rd<quint32>(p, 0), h = rd<quint32>(p, 4);
     if (w < 100 || w > 100000 || h < w / 4 || h > w * 2) return reject("camera sensor", p);
     const double ratio = double(h) / w;
     if (std::abs(ratio - m_pictureRatio) > 0.01) m_fovAt = 0;   // sent at once, with the next 02:87
     m_pictureRatio = ratio;
+    if (p.size() >= 16) {
+        const quint32 mode = rd<quint32>(p, 8), foc = rd<quint32>(p, 12);
+        if (mode <= 1) m_cameraMode = int(mode);
+        if (foc >= 1000 && foc <= 200000) {
+            const double hfov = 2 * std::atan(w / (2.0 * foc)) * kRad2Deg;
+            const double vfov = 2 * std::atan(h / (2.0 * foc)) * kRad2Deg;
+            if (std::abs(hfov - m_sensorHfov) > 0.05 || std::abs(vfov - m_sensorVfov) > 0.05) m_fovAt = 0;
+            m_sensorHfov = hfov;
+            m_sensorVfov = vfov;
+            m_sensorFocalUm = foc;
+        }
+    }
     m_pictureAt = m_clock();
+}
+
+void DjiSession::cameraStatus(const QByteArray &p)
+{
+    // 02:80 (10 Hz, 60 B): camera state, photo/video mode, storage (MiB), recording duration
+    if (p.size() < 31) return;
+    const uint8_t flags = u8(p, 0);
+    const int photoBusy = (flags & 0x08) ? 1 : 0;
+    const int recState = (flags >> 6) & 0x03;   // 0 idle, 1 starting, 2 recording, 3 stopping
+    const int videoRec = (recState == 1 || recState == 2) ? 1 : 0;
+    const int mode = u8(p, 4);
+    if (mode <= 1 && mode != m_cameraMode) {
+        m_cameraMode = mode;
+        m_fovAt = 0;
+    }
+    const quint32 sdTotal = rd<quint32>(p, 5), sdFree = rd<quint32>(p, 9);
+    const int recSec = rd<quint16>(p, 29);
+    const bool changed = photoBusy != m_photoBusy || videoRec != m_videoRec || recSec != m_recSec;
+    if (changed) m_captureAt = 0;
+    m_photoBusy = photoBusy;
+    m_videoRec = videoRec;
+    m_recSec = recSec;
+    if (due(m_captureAt, 1000)) {
+        mavlink_message_t m;
+        mavlink_msg_camera_capture_status_pack_status(m_sys, kComp, &m_tx, &m, 0, uint8_t(photoBusy), uint8_t(videoRec), 0.f,
+                                                      uint32_t(recSec) * 1000u, float(sdFree), 0, 1);
+        emitMsg(m);
+    }
+    if (sdTotal > 0 && sdFree <= sdTotal) {
+        if (std::abs(qint64(sdFree) - qint64(m_sdFreeMiB)) >= 50) m_storageAt = 0;
+        m_sdFreeMiB = sdFree;
+        if (due(m_storageAt, 5000)) {
+            const char name[32] = "DJI";   // the card or the memory of the aircraft (42 GB on an Air 3S): it does not say which
+            mavlink_message_t m;
+            mavlink_msg_storage_information_pack_status(m_sys, kComp, &m_tx, &m, 0, 1, 1, STORAGE_STATUS_READY, float(sdTotal),
+                                                        float(sdTotal - sdFree), float(sdFree), NAN, NAN, STORAGE_TYPE_UNKNOWN, name, 0);
+            emitMsg(m);
+        }
+    }
+}
+
+void DjiSession::cameraFileSaved(const QByteArray &p)
+{
+    // 02:84 (58 B): media file just written. Byte 0: 0 JPG, 1 DNG, 3 MP4, 20 thumbnail; byte 19: u16 file number
+    if (p.size() < 21 || u8(p, 0) > 1) return;
+    const int fileNum = rd<quint16>(p, 19);
+    if (fileNum == m_lastPhoto) return;   // once for a picture saved as JPG and DNG, under one number
+    m_lastPhoto = fileNum;
+    const float q[4] = {1, 0, 0, 0};
+    const char url[205] = {};
+    mavlink_message_t m;
+    mavlink_msg_camera_image_captured_pack_status(m_sys, kComp, &m_tx, &m, 0, quint64(m_clock()) * 1000, 1, m_lat, m_lon,
+                                                  qint32(std::lround((m_homeAlt + m_height) * 1000)), qint32(std::lround(m_height * 1000)), q,
+                                                  fileNum, 1, url);
+    emitMsg(m);
 }
 
 void DjiSession::camera(const QByteArray &p)
 {
-    // Only the published layout, by its length: other cameras send others, and then the zoom is not known.
-    // The message has only ever grown at its end, so what stands there in a longer one goes to the log
+    // 104-byte layout (Air 3S and generation): aperture @0/@38, EV @6, shutter @40+@42, ISO @43;
+    // zoom comes from 02:87 / 02:8A, so nothing to log as unknown here
+    if (p.size() == 104) return;
+    // Only the published 91-byte layout for older cameras: other lengths go to the log once
     if (p.size() > 91) {
         const quint32 hint = rd<quint32>(p, 87);
         if (hint != m_zoomHint && DebugLog::throttle(u"dji-zoom-hint"_s, 500) >= 0) {
@@ -463,13 +544,119 @@ void DjiSession::camera(const QByteArray &p)
 
 void DjiSession::emitFov(double h, int camera)
 {
-    const double ratio = m_pictureAt && m_clock() - m_pictureAt < 10000 ? m_pictureRatio : 9.0 / 16;
-    const double v = 2 * std::atan(std::tan(h / 2 * kDeg2Rad) * ratio) * kRad2Deg;
+    double hfov = h, vfov = 0;
+    const bool fresh = m_pictureAt && m_clock() - m_pictureAt < 10000;
+    // Prefer exact optical FOV from 02:8A when it agrees with the active lens (guards against 1-frame switch lag)
+    if (fresh && m_sensorFocalUm > 0 && std::abs(m_sensorHfov - h) < 10.0) {
+        hfov = m_sensorHfov;
+        vfov = m_sensorVfov;
+    } else {
+        const double ratio = fresh ? m_pictureRatio : 9.0 / 16;
+        vfov = 2 * std::atan(std::tan(hfov / 2 * kDeg2Rad) * ratio) * kRad2Deg;
+    }
     const float q[4] = {NAN, NAN, NAN, NAN};
     mavlink_message_t m;
     mavlink_msg_camera_fov_status_pack_status(m_sys, kComp, &m_tx, &m, 0, INT32_MAX, INT32_MAX, INT32_MAX, INT32_MAX, INT32_MAX, INT32_MAX, q,
-                                              float(h), float(v), uint8_t(camera));
+                                              float(hfov), float(vfov), uint8_t(camera));
     emitMsg(m);
+}
+
+// ── Radio link, RC channels and ADS-B ────────────────────────────────────────
+
+void DjiSession::radioQuality(const QByteArray &p)
+{
+    // 09:08 (1 B): signal quality % in bits 0-6, in DJI Fly's steps (15, 30, 55, 70, 90 for one to five
+    // bars); bit 7 tells the two directions apart (taken as 0 local, 1 remote)
+    if (p.isEmpty()) return;
+    const int pct = u8(p, 0) & 0x7f;
+    if (pct > 100) return;
+    const bool remote = (u8(p, 0) & 0x80) != 0;
+    const int prevLq = m_linkQuality;
+    if (remote) m_radioRemotePct = pct;
+    else m_radioLocalPct = pct;
+    if (m_radioLocalPct >= 0 && m_radioRemotePct >= 0) m_linkQuality = std::min(m_radioLocalPct, m_radioRemotePct);
+    else m_linkQuality = pct;
+    m_radioAt = m_clock();
+    if (m_linkQuality != prevLq) {
+        m_radioEmitAt = 0;
+        if (m_hasOsd) emitSysStatus();
+    }
+    if (due(m_radioEmitAt, 1000)) emitRadioStatus();
+}
+
+void DjiSession::radioBars(int bars)
+{
+    // 09:75 / 51:04: 0..5 signal bars; fallback only while 09:08 does not come
+    if (bars < 0 || bars > 5) return;
+    if (m_radioAt && m_clock() - m_radioAt < kRadioStaleMs && (m_radioLocalPct >= 0 || m_radioRemotePct >= 0)) return;
+    const int pct = bars * 20;
+    if (pct != m_linkQuality) m_radioEmitAt = 0;
+    m_linkQuality = pct;
+    m_radioAt = m_clock();
+    if (due(m_radioEmitAt, 1000)) emitRadioStatus();
+}
+
+void DjiSession::emitRadioStatus()
+{
+    if (m_linkQuality < 0) return;
+    const auto toRssi = [](int pct) -> uint8_t { return pct >= 0 ? uint8_t(std::clamp(int(std::lround(pct * 2.54)), 0, 254)) : uint8_t(255); };
+    const uint8_t rssi = toRssi(m_radioLocalPct >= 0 ? m_radioLocalPct : m_linkQuality);
+    const uint8_t remrssi = toRssi(m_radioRemotePct);
+    mavlink_message_t m;
+    mavlink_msg_radio_status_pack_status(m_sys, kComp, &m_tx, &m, rssi, remrssi, uint8_t(m_linkQuality), 0, 0, 0, 0);
+    emitMsg(m);
+}
+
+void DjiSession::rcChannels(const QByteArray &p)
+{
+    // 06:AE (17 B): 6 u16 channels at bytes 5..15 (center 1024, range 364..1684: roll, pitch,
+    // throttle, yaw, gimbal wheel, zoom wheel), byte 2 bits 0-1 = Sport/Normal/Cine switch
+    if (p.size() < 17) return;
+    uint16_t ch[7];
+    for (int i = 0; i < 6; ++i) {
+        const int raw = rd<quint16>(p, 5 + i * 2);
+        if (raw < 200 || raw > 1850) return;
+        ch[i] = uint16_t(std::clamp(int(std::lround(1500.0 + (raw - 1024) * 500.0 / 660.0)), 800, 2200));
+    }
+    const int sw = u8(p, 2) & 0x03;
+    ch[6] = sw == 0 ? 1000 : sw == 2 ? 2000 : 1500;
+    if (!due(m_rcAt, 100)) return;
+    const uint8_t rssi = m_radioAt && m_clock() - m_radioAt < kRadioStaleMs && m_linkQuality >= 0
+                             ? uint8_t(std::clamp(int(std::lround(m_linkQuality * 2.54)), 0, 254))
+                             : uint8_t(255);
+    mavlink_message_t m;
+    mavlink_msg_rc_channels_pack_status(m_sys, kComp, &m_tx, &m, 0, 7, ch[0], ch[1], ch[2], ch[3], ch[4], ch[5], ch[6],
+                                        UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX,
+                                        UINT16_MAX, UINT16_MAX, UINT16_MAX, UINT16_MAX, rssi);
+    emitMsg(m);
+}
+
+void DjiSession::adsb(const QByteArray &p)
+{
+    // 11:08: byte 1 = count, then 26 B per aircraft: ICAO 6 ASCII hex @0, lat/lon i32*1e-6 @8/@12,
+    // heading u16*0.1 deg @16, pressure alt i16 m @18 (under zero near the ground in high pressure), speed u16 m/s @20, distance u16 m @24
+    if (p.size() < 2) return;
+    const int n = u8(p, 1);
+    if (n <= 0 || p.size() < 2 + n * 26) return;
+    for (int i = 0; i < n; ++i) {
+        const qsizetype off = 2 + i * 26;
+        const qint32 latE6 = rd<qint32>(p, off + 8), lonE6 = rd<qint32>(p, off + 12);
+        if (std::abs(latE6) > 90000000 || std::abs(lonE6) > 180000000 || (!latE6 && !lonE6)) continue;
+        const QByteArray icaoStr = p.mid(off, 6);
+        bool ok = false;
+        const uint32_t icao = icaoStr.toUInt(&ok, 16);
+        if (!ok) continue;
+        const char callsign[9] = {};   // not sent: the traffic list shows the ICAO code then
+        const uint16_t hdg = uint16_t(std::min<int>(rd<quint16>(p, off + 16) * 10, 35999));
+        const qint32 altMm = qint32(rd<qint16>(p, off + 18)) * 1000;
+        const uint16_t spdCms = uint16_t(std::min<int>(rd<quint16>(p, off + 20) * 100, 65535));
+        const uint16_t flags = ADSB_FLAGS_VALID_COORDS | ADSB_FLAGS_VALID_ALTITUDE | ADSB_FLAGS_VALID_HEADING |
+                               ADSB_FLAGS_VALID_VELOCITY;
+        mavlink_message_t m;
+        mavlink_msg_adsb_vehicle_pack_status(m_sys, kComp, &m_tx, &m, icao, latE6 * 10, lonE6 * 10, ADSB_ALTITUDE_TYPE_PRESSURE_QNH,
+                                             altMm, hdg, spdCms, 0, callsign, ADSB_EMITTER_TYPE_NO_INFO, 0, flags, 0);
+        emitMsg(m);
+    }
 }
 
 // ── Obstacle sensing ─────────────────────────────────────────────────────────
@@ -525,8 +712,10 @@ void DjiSession::emitDistance(bool up, int mm)
 void DjiSession::flightLog(const QByteArray &p)
 {
     // The flight controller's own log as it is written: three bytes, then records one after the other.
+    // Byte 1 == 0x02 holds telemetry records (0x01 is the .DAT file header, 0x04 is 0xFFFD metadata).
     // 0x55, length u16, CRC-8 of those three, type u16, clock u32, the data XORed with the low byte of
     // the clock, CRC-16 of it all (both CRCs as in DUML)
+    if (p.size() < 15 || u8(p, 1) != 0x02) return;
     const auto *b = reinterpret_cast<const uint8_t *>(p.constData());
     qsizetype at = 3;
     while (at + 12 <= p.size()) {
@@ -833,12 +1022,18 @@ void DjiSession::batteryCells(const QByteArray &p, bool reply)
 
 void DjiSession::batterySheet(const QByteArray &p, bool reply)
 {
-    // index, design capacity u32 mAh, charge cycles u16; a status byte first in a reply
-    const qsizetype at = reply ? 1 : 0;
-    if (p.size() < at + 7) return reject("battery data sheet", p);
-    const quint32 design = rd<quint32>(p, at + 1);
+    // index, design capacity u32 mAh, charge cycles u16; a status byte first in a reply (and on
+    // Air 3S even when the reply bit is clear, like 0D:03)
+    const auto fits = [&p](qsizetype at) {
+        if (p.size() < at + 7) return false;
+        const quint32 design = rd<quint32>(p, at + 1);
+        const int cycles = rd<quint16>(p, at + 5);
+        return design >= 100 && design <= 100000 && cycles <= 5000;
+    };
+    const qsizetype usual = reply ? 1 : 0, other = reply ? 0 : 1;
+    const qsizetype at = fits(usual) ? usual : fits(other) ? other : -1;
+    if (at < 0) return reject("battery data sheet", p);
     const int cycles = rd<quint16>(p, at + 5);
-    if (design < 100 || design > 100000 || cycles > 5000) return reject("battery data sheet", p);
     if (cycles != m_cycles) m_infoAt = 0;
     m_cycles = cycles;
 }
@@ -918,12 +1113,15 @@ void DjiSession::emitSysStatus()
     }
     const bool charge = m_chargeAt && m_clock() - m_chargeAt < kChargeStaleMs;
     if (!charge) present &= ~quint32(MAV_SYS_STATUS_SENSOR_BATTERY);
+    const uint16_t dropRate = m_radioAt && m_clock() - m_radioAt < kRadioStaleMs && m_linkQuality >= 0
+                                  ? uint16_t((100 - m_linkQuality) * 100)
+                                  : uint16_t(0);
     mavlink_message_t m;
     mavlink_msg_sys_status_pack_status(m_sys, kComp, &m_tx, &m, present, present, health & present,
                                        m_cpuAt && m_clock() - m_cpuAt < kCpuStaleMs ? uint16_t(std::lround(m_cpuLoad * 10)) : uint16_t(0),
                                        charge ? uint16_t(std::min(m_packMv, 65534)) : uint16_t(UINT16_MAX),
                                        charge && m_currentMa >= 0 ? i16(m_currentMa / 10.0) : int16_t(-1), int8_t(charge ? m_percent : -1),
-                                       0, 0, 0, 0, 0, 0, 0, 0, 0);
+                                       dropRate, 0, 0, 0, 0, 0, 0, 0, 0);
     emitMsg(m);
 }
 

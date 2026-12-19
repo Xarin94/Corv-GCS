@@ -85,6 +85,8 @@ Pro…) are known by name only: their gimbal has no ends drawn, and nothing of t
 - **Airspeed** repeats the ground speed: the aircraft has no airspeed sensor.
 - **Satellites**, HDOP, VDOP and the accuracies come with the flight log: until it comes, or on a drone that
   does not send it, satellites and HDOP show `--`.
+- The **LINK** cell has the quality of the radio link in percent, with the bars of DJI Fly.
+- The aircraft DJI's **AirSense** receives are on the map and in TRAFFIC, with the others.
 - **ARMED** means the motors are turning.
 - The **mode** is the flight controller's own: *GPS* is DJI Fly's N, *SPORT* its S.
 
@@ -288,7 +290,13 @@ A reply, unlike a push, has a status byte first: every offset moves by one.
 | `0D:01` | Design capacity (1, u32 mAh), charge cycles (5, u16); a status byte first in a reply | SMART_BATTERY_INFO | B |
 | `04:05` | Gimbal pitch, roll from the horizon, yaw from the north (0, 2, 4, i16 0.1°). In the 49-byte frame that yaw is the gimbal's own and stands 2 to 9° off the aircraft's, differently at every flight: the pan is taken from its joint (8, i16 0.1°, A) and added to the aircraft's heading; byte 10 the axes at their end: `0x01` pitch, `0x02` roll, `0x04` yaw | GIMBAL_DEVICE_ATTITUDE_STATUS | C |
 | `02:87` | 35 mm equivalent of the camera in use, tenths of mm: widest, longest, now (23, 25, 27, u16): 240–696 the wide camera, 720–2160 the tele, which is of 70 mm. Checked against the size of sensor in `02:8A` | CAMERA_FOV_STATUS, CAMERA_SETTINGS | A |
-| `02:8A` | Width and height of the sensor in use (0, 4, u32 µm): the shape of the picture, 4:3 in photo mode and 16:9 in video. Without it 16:9 | CAMERA_FOV_STATUS | A |
+| `02:8A` | Width and height of the sensor in use (0, 4, u32 µm), photo or video (8, u32), focal length (12, u32 µm): the angle of view and the shape of the picture, 4:3 in photo mode and 16:9 in video. Without it 16:9 | CAMERA_FOV_STATUS | A |
+| `02:80` | Taking a picture (0, bit 3), recording (0, bits 6–7), photo or video (4), memory and what is free of it (5, 9, u32 MiB), seconds recorded (29, u16) | CAMERA_CAPTURE_STATUS, STORAGE_INFORMATION | A |
+| `02:84` | File just saved: kind (0 JPG, 1 DNG, 3 MP4), number (19, u16). Once for each picture, with the aircraft's position | CAMERA_IMAGE_CAPTURED | A |
+| `09:08` | Quality of the radio link, % (bits 0–6), each direction by itself (bit 7; which is which is not confirmed). It goes by the five bars of DJI Fly: 15, 30, 55, 70, 90. The worse of the two is the one shown | RADIO_STATUS, SYS_STATUS | A |
+| `09:75`, `51:04` | The bars, 0 to 5 (0 and 3), while `09:08` does not come | RADIO_STATUS | A |
+| `06:AE` | Sticks: roll, pitch, throttle, yaw, gimbal and zoom wheels (5 to 15, u16, 364–1684 round 1024), Sport / Normal / Cine switch (2, bits 0–1) | RC_CHANNELS | A |
+| `11:08` | AirSense: number of aircraft (1), then 26 bytes each: ICAO code (0, 6 characters), latitude, longitude (8, 12, i32 1e-6°), heading (16, u16 0.1°), altitude (18, i16 m), speed (20, u16 m/s). No callsign | ADSB_VEHICLE | A |
 | `02:81` | Optical and digital zoom (87, 89, u16, hundredths), only in frames of 91 bytes: the one layout published, from older cameras | CAMERA_FOV_STATUS | C |
 
 ### `24:08` obstacle map, 10 Hz, in flight

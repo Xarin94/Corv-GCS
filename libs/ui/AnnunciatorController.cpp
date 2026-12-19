@@ -3,6 +3,7 @@
 #include "core/Clock.h"
 #include "core/DebugLog.h"
 #include "core/Settings.h"
+#include "vehicle/Ecosystem.h"
 #include "vehicle/VehicleHub.h"
 
 #include <QRandomGenerator>
@@ -172,7 +173,7 @@ const QHash<QString, QStringList> &twins()
 QString valueOf(int kind, const VehicleState &s)
 {
     switch (kind) {
-    case 1: return s.rssi ? u"RSSI %1"_s.arg(*s.rssi) : u"LQ %1%"_s.arg(std::lround(s.linkQuality));
+    case 1: return s.rssi && !ecosystemOf(s).signalInPercent ? u"RSSI %1"_s.arg(*s.rssi) : u"LQ %1%"_s.arg(std::lround(s.linkQuality));
     case 2: return u"%1 SAT\nHDOP %2"_s.arg(s.gpsNumSat).arg(s.gpsHdop, 0, 'f', 1);
     case 3: return u"HDOP %1"_s.arg(s.gpsHdop, 0, 'f', 1);
     default: return {};

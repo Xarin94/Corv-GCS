@@ -226,10 +226,11 @@ Rectangle {
                 id: linkChip
                 objectName: "chipLink"
                 readonly property bool hb: bar.linked && Vehicle.heartbeatAlive
-                readonly property int bars: bar.linked && !Vehicle.receiveOnly ? Vehicle.signalBars : -1
+                readonly property int bars: bar.linked && (!Vehicle.receiveOnly || Vehicle.rssi >= 0) ? Vehicle.signalBars : -1
                 title: "LINK"
                 value: !bar.linked ? "DISCONNECTED"
                      : !hb ? "NO DATA"
+                     : Vehicle.rssi >= 0 && Vehicle.signalInPercent ? "LQ " + Math.round(Vehicle.linkQuality) + "%"
                      : Vehicle.rssi >= 0 ? (bar.lte ? Math.round(Vehicle.rssiDbm) + " dBm" : "RSSI " + Vehicle.rssi + (Vehicle.remRssi >= 0 ? "/" + Vehicle.remRssi : ""))
                      : Vehicle.linkQuality > 0 && !Vehicle.receiveOnly ? "LQ " + Math.round(Vehicle.linkQuality) + "%"
                      : Vehicle.linkType

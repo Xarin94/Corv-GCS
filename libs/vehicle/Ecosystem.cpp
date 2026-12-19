@@ -26,6 +26,7 @@ const Ecosystem kDji = [] {
     e.smoothedVibration = true;
     e.rangeOverMaxIsNothing = true;
     e.zoomInTimes = true;
+    e.signalInPercent = true;
     e.powerGauge = true;
     e.cameraHfovDeg = dji::wideHfovDeg();
     return e;

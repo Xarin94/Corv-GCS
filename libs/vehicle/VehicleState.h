@@ -34,8 +34,10 @@ struct TrafficEntry {
 inline void mergeTraffic(std::vector<TrafficEntry> &list, const TrafficEntry &e)
 {
     const auto it = std::find_if(list.begin(), list.end(), [&](const TrafficEntry &t) { return t.icao24 == e.icao24; });
-    if (it != list.end()) *it = e;
-    else list.push_back(e);
+    if (it == list.end()) return list.push_back(e);
+    const QString name = e.callsign.isEmpty() ? it->callsign : e.callsign;   // known from another receiver, unknown to this one
+    *it = e;
+    it->callsign = name;
 }
 /// Those not heard for 60 s go.
 inline void purgeTraffic(std::vector<TrafficEntry> &list, std::int64_t now)

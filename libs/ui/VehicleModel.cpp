@@ -175,9 +175,12 @@ QVariantList VehicleModel::batteryPacks() const
     return out;
 }
 
+bool VehicleModel::signalInPercent() const { return ecosystemOf(*m_s).signalInPercent; }
+
 int VehicleModel::signalBars() const
 {
     // The steps of the 3GPP signal quality, 2 / 6 / 10 / 15 / 20 (updateSignalBars)
+    if (signalInPercent()) return m_s->rssi ? std::clamp(int(std::ceil(m_s->linkQuality / 20)), 0, 5) : -1;
     if (m_s->rssi) {
         const int dbm = int(std::lround(rssiDbm()));   // the scale has ~0.5 dB steps
         int n = 0;

@@ -35,6 +35,8 @@ struct Ecosystem {
     bool rangeOverMaxIsNothing = false;
     /// CAMERA_SETTINGS has the zoom in times, not in percent.
     bool zoomInTimes = false;
+    /// Its radio tells the quality of the signal in percent: RADIO_STATUS is not in steps of dB.
+    bool signalInPercent = false;
     /// The electric power stands in for the motors while nothing tells their speed.
     bool powerGauge = false;
     /// Horizontal angle of view of its camera while it does not say it, deg; 0: not known.

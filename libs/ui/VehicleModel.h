@@ -82,6 +82,7 @@ class VehicleModel : public QObject
     Q_PROPERTY(double rssiDbm READ rssiDbm NOTIFY updated)
     /// Signal bars lit, 0 to 5; -1 without a reading.
     Q_PROPERTY(int signalBars READ signalBars NOTIFY updated)
+    Q_PROPERTY(bool signalInPercent READ signalInPercent NOTIFY updated)
     Q_PROPERTY(bool sensorsOk READ sensorsOk NOTIFY updated)
     /// Pre-arm checks: 0 unknown, 1 pass (or armed), 2 fail; what the vehicle last said about them.
     Q_PROPERTY(int preArm READ preArm NOTIFY updated)
@@ -186,6 +187,7 @@ public:
     int remRssi() const { return m_s->remRssi ? *m_s->remRssi : -1; }
     double rssiDbm() const { return m_s->rssi ? *m_s->rssi / 1.9 - 127 : std::numeric_limits<double>::quiet_NaN(); }
     int signalBars() const;
+    bool signalInPercent() const;
     int preArm() const { return heartbeatAlive() || m_s->armed ? int(m_s->preArm()) : 0; }
     QString preArmText() const { return m_s->preArmText; }
     QString firmwareVersion() const { return m_s->firmwareVersion; }

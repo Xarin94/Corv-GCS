@@ -18,8 +18,13 @@
 //                               charge while 0D:02 does not come
 //   04:05 gimbal                GIMBAL_DEVICE_ATTITUDE_STATUS, GIMBAL_MANAGER_INFORMATION (its limits)
 //   02:87 camera lens   ~2 Hz   CAMERA_FOV_STATUS, CAMERA_SETTINGS (which camera, and its zoom)
-//   02:8A part of the sensor in use: the shape of the picture, 4:3 or 16:9
-//   02:81 camera settings       CAMERA_FOV_STATUS (the zoom of older cameras, while 02:87 does not come)
+//   02:8A part of the sensor in use: width, height, mode, and real focal length (exact FOV)
+//   02:80 camera status 10 Hz   CAMERA_CAPTURE_STATUS, STORAGE_INFORMATION, mode for CAMERA_SETTINGS
+//   02:84 media saved           CAMERA_IMAGE_CAPTURED
+//   02:81 camera settings       CAMERA_FOV_STATUS (older 91 B layout); 104 B exposure layout
+//   09:08, 09:75, 51:04 radio   RADIO_STATUS, link quality (SYS_STATUS.drop_rate_comm)
+//   06:AE RC sticks/switches    RC_CHANNELS
+//   11:08 AirSense ADS-B        ADSB_VEHICLE
 //   24:08 obstacle map  10 Hz   OBSTACLE_DISTANCE, DISTANCE_SENSOR (above; below while the flight log
 //                               does not have it); in flight only
 //   03:D7, 03:8F flight log     DISTANCE_SENSOR (the sensor under the aircraft); SERVO_OUTPUT_RAW, ESC_TELEMETRY_1_TO_4 (the four motors);
@@ -80,9 +85,16 @@ private:
     void batteryFlight(const QByteArray &p);
     void batterySheet(const QByteArray &p, bool reply);
     void camera(const QByteArray &p);
+    void cameraStatus(const QByteArray &p);
+    void cameraFileSaved(const QByteArray &p);
     void lens(const QByteArray &p);
     void sensorArea(const QByteArray &p);
     void emitFov(double hfovDeg, int camera);
+    void radioQuality(const QByteArray &p);
+    void radioBars(int bars);
+    void emitRadioStatus();
+    void rcChannels(const QByteArray &p);
+    void adsb(const QByteArray &p);
     void gimbal(const QByteArray &p);
     void obstacles(const QByteArray &p);
     void groundSensor(const QByteArray &record);
@@ -183,7 +195,19 @@ private:
     int m_lensAt35 = 0;           // 02:87: its 35 mm equivalent, tenths of mm; 0 = not heard
     quint32 m_zoomHint = 0;
     double m_pictureRatio = 9.0 / 16;   // height over width: 3/4 for photos, 9/16 for video (02:8A)
-    qint64 m_pictureAt = 0;
+    double m_sensorHfov = 0, m_sensorVfov = 0;   // exact optical FOV from 02:8A (w, h, focal_um)
+    quint32 m_sensorFocalUm = 0;
+    int m_cameraMode = 0;         // 0 = photo (CAMERA_MODE_IMAGE), 1 = video (CAMERA_MODE_VIDEO)
+    int m_photoBusy = -1, m_videoRec = -1, m_recSec = -1;
+    quint32 m_sdFreeMiB = 0;
+    int m_lastPhoto = -1;         // number of the last picture saved
+    qint64 m_pictureAt = 0, m_captureAt = 0, m_storageAt = 0;
+
+    // Radio link quality (09:08 / 09:75 / 51:04)
+    int m_radioLocalPct = -1, m_radioRemotePct = -1;   // 0..100, -1 = not heard
+    int m_linkQuality = -1;                            // 0..100, -1 = not heard
+    qint64 m_radioAt = 0, m_radioEmitAt = 0, m_rcAt = 0;
+
     std::optional<double> m_tempC;
     int m_secondsLeft = 0;
     QList<quint16> m_cellMv;

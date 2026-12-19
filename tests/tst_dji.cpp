@@ -668,6 +668,147 @@ private slots:
         QVERIFY2(std::abs(r.state.cameraVfov - 15.8) < 0.1, qPrintable(QString::number(r.state.cameraVfov)));
         r.dji.push(area(0, 5171));
         QCOMPARE(r.dji.rejected(), quint64(2));
+
+        // 02:8A with real focal length (um): exact optical FOV for wide (74.17 deg) and tele video crop (26.72 deg)
+        const auto areaWithFocal = [](quint32 w, quint32 h, quint32 mode, quint32 foc) {
+            QByteArray p(16, '\0');
+            put(p, 0, w);
+            put(p, 4, h);
+            put(p, 8, mode);
+            put(p, 12, foc);
+            return frame(2, 0x8A, p);
+        };
+        r.now += 10;
+        r.dji.push(areaWithFocal(13107, 9830, 0, 8670) + lens(240, 696, 240));
+        QVERIFY2(std::abs(r.state.cameraHfov - 74.17) < 0.05, qPrintable(QString::number(r.state.cameraHfov)));
+        QVERIFY2(std::abs(r.state.cameraVfov - 59.10) < 0.05, qPrintable(QString::number(r.state.cameraVfov)));
+        r.now += 10;
+        r.dji.push(areaWithFocal(9192, 5171, 1, 19350) + lens(720, 2160, 720));
+        QVERIFY2(std::abs(r.state.cameraHfov - 26.72) < 0.05, qPrintable(QString::number(r.state.cameraHfov)));
+        QVERIFY2(std::abs(r.state.cameraVfov - 15.22) < 0.05, qPrintable(QString::number(r.state.cameraVfov)));
+
+        // Mid-switch 02:87 (from=720 while physical @47 is still 240) is ignored, not rejected
+        QByteArray switching(55, '\0');
+        put(switching, 23, quint16(720));
+        put(switching, 25, quint16(2160));
+        put(switching, 27, quint16(720));
+        put(switching, 47, quint16(240));
+        r.dji.push(frame(2, 0x87, switching));
+        QCOMPARE(r.dji.rejected(), quint64(2));
+    }
+
+    void cameraStatusAndCapture()
+    {
+        Rig r;
+        r.dji.push(frame(3, 0x43, osd({})));
+        // 02:80: video mode, recording active (bits 6-7 = 2), 4 s recorded, 43239 MiB total / 24934 MiB free
+        QByteArray st(60, '\0');
+        st[0] = char(0x80);
+        st[4] = 1;
+        put(st, 5, quint32(43239));
+        put(st, 9, quint32(24934));
+        put(st, 29, quint16(4));
+        r.dji.push(frame(2, 0x80, st));
+        bool sawCapture = false, sawStorage = false;
+        for (const mavlink_message_t &m : r.got) {
+            if (m.msgid == MAVLINK_MSG_ID_CAMERA_CAPTURE_STATUS) {
+                mavlink_camera_capture_status_t c;
+                mavlink_msg_camera_capture_status_decode(&m, &c);
+                QCOMPARE(c.video_status, uint8_t(1));
+                QCOMPARE(c.recording_time_ms, uint32_t(4000));
+                QCOMPARE(c.available_capacity, 24934.f);
+                sawCapture = true;
+            } else if (m.msgid == MAVLINK_MSG_ID_STORAGE_INFORMATION) {
+                mavlink_storage_information_t s;
+                mavlink_msg_storage_information_decode(&m, &s);
+                QCOMPARE(s.total_capacity, 43239.f);
+                QCOMPARE(s.available_capacity, 24934.f);
+                sawStorage = true;
+            }
+        }
+        QVERIFY(sawCapture && sawStorage);
+
+        // 02:84: JPG saved emits CAMERA_IMAGE_CAPTURED; DNG (type 1) does not duplicate it
+        QByteArray saved(58, '\0');
+        saved[0] = 0;
+        put(saved, 19, quint16(160));
+        r.got.clear();
+        r.dji.push(frame(2, 0x84, saved));
+        QCOMPARE(r.got.size(), 1);
+        QCOMPARE(r.got[0].msgid, uint32_t(MAVLINK_MSG_ID_CAMERA_IMAGE_CAPTURED));
+        mavlink_camera_image_captured_t cap;
+        mavlink_msg_camera_image_captured_decode(&r.got[0], &cap);
+        QCOMPARE(cap.image_index, 160);
+        saved[0] = 1;
+        r.dji.push(frame(2, 0x84, saved));
+        QCOMPARE(r.got.size(), 1);
+        // Pictures saved as DNG alone count too, videos do not
+        put(saved, 19, quint16(161));
+        r.dji.push(frame(2, 0x84, saved));
+        QCOMPARE(r.got.size(), 2);
+        saved[0] = 3;
+        put(saved, 19, quint16(162));
+        r.dji.push(frame(2, 0x84, saved));
+        QCOMPARE(r.got.size(), 2);
+    }
+
+    void radioStatusRcAndAdsb()
+    {
+        Rig r;
+        r.dji.push(frame(3, 0x43, osd({})));
+        // 09:08: local 90% (0x5A), remote 70% (0xC6 = 0x80 | 70)
+        r.dji.push(frame(0x09, 0x08, QByteArray("\x5a", 1)));
+        QVERIFY(r.state.rssi.has_value());
+        QCOMPARE(*r.state.rssi, 229);
+        QCOMPARE(r.state.linkQuality, 90.0);
+        r.now += 100;
+        r.dji.push(frame(0x09, 0x08, QByteArray("\xc6", 1)));
+        QVERIFY(r.state.remRssi.has_value());
+        QCOMPARE(*r.state.remRssi, 178);
+        QCOMPARE(r.state.linkQuality, 70.0);
+
+        // 06:AE: sticks centered (1024) except throttle at 1684 (2000 PWM), mode switch Cine (2 -> 2000 PWM)
+        QByteArray rc(17, '\0');
+        rc[2] = 2;
+        for (int i = 0; i < 6; ++i) put(rc, 5 + i * 2, quint16(i == 2 ? 1684 : 1024));
+        r.dji.push(frame(0x06, 0xAE, rc));
+        QCOMPARE(r.state.rcChannels[0], 1500);
+        QCOMPARE(r.state.rcChannels[2], 2000);
+        QCOMPARE(r.state.rcChannels[6], 2000);
+
+        // 11:08: AirSense, an aircraft that is not there, low in high pressure: its altitude is under zero
+        const auto airSense = [](const char *icao, double lat, double lon, int heading, int alt, int speed) {
+            QByteArray p(28, '\0');
+            p[1] = 1;
+            p.replace(2, 6, icao);
+            put(p, 10, qint32(std::lround(lat * 1e6)));
+            put(p, 14, qint32(std::lround(lon * 1e6)));
+            put(p, 18, quint16(heading));
+            put(p, 20, qint16(alt));
+            put(p, 22, quint16(speed));
+            return p;
+        };
+        r.dji.push(frame(0x11, 0x08, airSense("abc123", 47.5, 11.25, 2527, -28, 76)));
+        QCOMPARE(r.state.traffic.size(), std::size_t(1));
+        const TrafficEntry &t = r.state.traffic[0];
+        QCOMPARE(t.icao24, QStringLiteral("abc123"));
+        QVERIFY(t.callsign.isEmpty());   // not sent: the code is not one
+        QVERIFY(std::abs(t.lat - 47.5) < 1e-6 && std::abs(t.lon - 11.25) < 1e-6);
+        QCOMPARE(t.alt, -28.0);
+        QCOMPARE(t.heading, 252.7);
+        QCOMPARE(t.velocity, 76.0);
+        // Its callsign, known from somewhere else, stays
+        r.state.traffic[0].callsign = QStringLiteral("TEST1");
+        r.dji.push(frame(0x11, 0x08, airSense("abc123", 47.51, 11.25, 2527, 300, 76)));
+        QCOMPARE(r.state.traffic[0].callsign, QStringLiteral("TEST1"));
+        QCOMPARE(r.state.traffic[0].alt, 300.0);
+
+        // 0D:01 Air 3S layout: reply bit clear (0x00), status byte still present at offset 0 (4490 mAh, 7 cycles)
+        const QByteArray sheet = QByteArray::fromHex("00008a11000007006c390000ce5a0000");
+        r.dji.push(frame(0x0D, 0x01, sheet, 0x00, 0xA2));
+        QCOMPARE(r.dji.rejected(), quint64(0));
+        r.dji.push(frame(0x0D, 0x02, battery(false), 0x00, 0x0B));
+        QCOMPARE(r.state.batteries[0].cycles, 7);
     }
 
     void motorsFromTheFlightLog()
