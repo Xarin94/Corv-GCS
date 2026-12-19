@@ -248,8 +248,25 @@ void SurfaceVolume::evict(const double o[3])
 
 std::vector<float> SurfaceVolume::meshChunk(const Chunk &c) const
 {
-    const double v = m_cell;
-    const int i0 = c.cx * kChunk, j0 = c.cy * kChunk, k0 = c.cz * kChunk;
+    Field f;
+    for (int k = -1; k <= kChunk; ++k)
+        for (int j = -1; j <= kChunk; ++j)
+            for (int i = -1; i <= kChunk; ++i) {
+                const std::size_t q = Field::at(i, j, k);
+                f.seen[q] = voxel(c.cx * kChunk + i, c.cy * kChunk + j, c.cz * kChunk + k, &f.d[q]);
+            }
+    return meshField(f, c.cx, c.cy, c.cz, m_cell, m_maxStep);
+}
+
+std::vector<float> SurfaceVolume::meshField(const Field &f, int cx, int cy, int cz, double cell, double maxStep)
+{
+    const double v = cell;
+    const int i0 = cx * kChunk, j0 = cy * kChunk, k0 = cz * kChunk;
+    const auto voxel = [&](int i, int j, int k, float *d) {
+        const std::size_t q = Field::at(i - i0, j - j0, k - k0);
+        *d = f.d[q];
+        return f.seen[q];
+    };
     constexpr int E = kChunk + 2;
     // Vertex of the cube whose lowest voxel is (i, j, k): 0 not computed, 1 none, 2 computed
     std::vector<std::uint8_t> state(std::size_t(E * E * E), 0);
@@ -290,7 +307,7 @@ std::vector<float> SurfaceVolume::meshChunk(const Chunk &c) const
         return &verts[std::size_t(key)];
     };
     // Does the surface go between these two?
-    const float widest = m_maxStep > 0 ? m_maxStep : 3.f;
+    const float widest = maxStep > 0 ? float(maxStep) : 3.f;
     auto crosses = [widest](float a, float b) { return (a < 0) != (b < 0) && std::abs(a - b) <= widest; };
     std::vector<float> tris;
     auto quad = [&](const std::array<float, 3> *a, const std::array<float, 3> *b, const std::array<float, 3> *cc, const std::array<float, 3> *d) {

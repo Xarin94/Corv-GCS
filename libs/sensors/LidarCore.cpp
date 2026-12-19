@@ -31,14 +31,25 @@ constexpr double kDjiHoldMs = 150;      // its poses come at 10 Hz: wait for the
 constexpr double kDjiMinRange = 0.3;    // m
 constexpr qint64 kTurnSettleMs = 400;   // map and heading reach the GCS up to this far apart
 constexpr double kTurnBaseMs = 150;     // the frames come in bursts: no rate from two closer than this
+constexpr double kConfirmCell = 0.25;     // m: readings agree within a cell and those beside it
+constexpr qint64 kConfirmApartMs = 200;   // ... and count once in this time: the map repeats itself
+constexpr std::size_t kMaxSupport = 600000;   // cells, then those not seen for a while go
+constexpr qint64 kSupportKeepMs = 60000, kSupportPruneMs = 10000;
+constexpr std::size_t kLevels = 5;        // readings in a row of the ground below
+constexpr int kLevelsAgree = 4;           // ... and how many have to agree
+constexpr double kLevelSpread = 0.4;      // m, with their median
+constexpr qint64 kLevelGapMs = 1000;
+constexpr double kDjiMaxTilt = 10 * kDeg;   // over it, where the ground below was measured is not known: 1.4 m aside at 8 m
 constexpr double kDjiStepDeg = 5;         // between two directions of its map
 constexpr double kMeshMaxTurn = 10;       // deg/s: over it the DJI map and the heading are out of step
 constexpr std::size_t kMaxDjiReturns = 4000000;   // ten hours of them, 64 MB
 constexpr qint64 kMeshFuseMs = 100, kMeshPostMs = 250;
 constexpr int kMeshPerPost = 256;         // chunks, the others wait their turn
+constexpr int kPatchesPerPost = 48;       // ... of the DJI mesh, which takes longer to make: ~1 ms each
+constexpr double kReadingsPerSample = 3;  // MIN SAMPLES counts as the mesh of a scanner does: one return, a third of a sample
 constexpr int kRestorePerTick = 4000;     // points of the map back into the mesh, ~15 ms
 constexpr double kDjiLidarHalfDeg = 30;   // its LiDAR sees 60 degrees ahead (DJI's data sheet, Air 3S)
-constexpr double kDjiLidarMin = 0.5, kDjiLidarMax = 25;   // m, the same sheet: a return out of it is not the LiDAR's
+constexpr double kDjiLidarMin = 0.5, kDjiLidarMax = 25;   // m, the same sheet: out of it nothing is meshed
 constexpr std::uint8_t kDjiIntensity = 128;   // the map has no reflectivity
 constexpr int kEkfAttitude = 1, kEkfVelocityHoriz = 2, kEkfPosHorizAbs = 16, kEkfPosVertAbs = 32;
 constexpr int kEkfRequired = kEkfAttitude | kEkfVelocityHoriz | kEkfPosHorizAbs | kEkfPosVertAbs;
@@ -281,7 +292,7 @@ void LidarCore::onMavlink(const mavlink_message_t &msg, qint64 now)
         if (isDji()) onObstacles(msg, now);
         break;
     case MAVLINK_MSG_ID_DISTANCE_SENSOR:
-        if (isDji()) onGroundBelow(msg, now);
+        if (isDji()) onVertical(msg, now);
         break;
     default: break;
     }
@@ -295,12 +306,11 @@ void LidarCore::onTurnRate(double degPerSec, qint64 now)
     m_turnRate = degPerSec;
 }
 
-bool LidarCore::forMesh(const Packet &pkt, double x, double y, double z) const
+bool LidarCore::forMesh(const Packet &pkt, double x, double y) const
 {
-    if (!pkt.levelled) return true;
     if (m_meshTurnAt && pkt.t - m_meshTurnAt < kTurnSettleMs) return false;
     const double r = std::hypot(x, y);
-    return z == 0 && r >= kDjiLidarMin && r <= kDjiLidarMax && std::abs(std::atan2(y, x)) <= (m_cfg.djiMeshField / 2 + 0.01) * kDeg;
+    return r >= kDjiLidarMin && r <= kDjiLidarMax && std::abs(std::atan2(y, x)) <= (m_cfg.djiMeshField / 2 + 0.01) * kDeg;
 }
 
 bool LidarCore::turningAt(qint64 t) const { return isDji() && m_cfg.djiMaxTurn > 0 && m_turnAt && t - m_turnAt < kTurnSettleMs; }
@@ -325,13 +335,14 @@ void LidarCore::onObstacles(const mavlink_message_t &msg, qint64 now)
     enqueue(packPoints(pts), now, true);
 }
 
-void LidarCore::onGroundBelow(const mavlink_message_t &msg, qint64 now)
+void LidarCore::onVertical(const mavlink_message_t &msg, qint64 now)
 {
-    if (m_cfg.djiFrontOnly) return;   // another sensor, under the aircraft
+    if (m_cfg.djiFrontOnly) return;   // other sensors, under the aircraft and over it
     mavlink_distance_sensor_t d;
     mavlink_msg_distance_sensor_decode(&msg, &d);
-    if (d.orientation != MAV_SENSOR_ROTATION_PITCH_270 || d.current_distance < d.min_distance || d.current_distance > d.max_distance) return;
-    enqueue(packPoints({{0, 0, d.current_distance / 100.0}}), now, true);
+    const bool up = d.orientation == MAV_SENSOR_ROTATION_PITCH_90;
+    if ((!up && d.orientation != MAV_SENSOR_ROTATION_PITCH_270) || d.current_distance < d.min_distance || d.current_distance > d.max_distance) return;
+    enqueue(packPoints({{0, 0, (up ? -1 : 1) * d.current_distance / 100.0}}), now, true, true);
 }
 
 LidarCore::Gate LidarCore::evaluateGate(qint64 now) const
@@ -368,7 +379,89 @@ void LidarCore::resetMap()
     m_batchN = 0;
     m_sensorAt.clear();
     m_djiReturns.clear();
+    m_support.clear();
+    for (auto &l : m_levels) l.clear();
     restartMesh();
+}
+
+// ============== ZONES (DJI map) ==============
+
+void LidarCore::keepPoint(float e, float n, float u, std::uint8_t intensity)
+{
+    if (!claimVoxel(e, n, u)) return;
+    ++m_stats.accepted;
+    mapPush(e, n, u, intensity);
+    batchPush(e, n, u, intensity);
+}
+
+void LidarCore::meshReturn(const DjiReturn &r)
+{
+    if (m_djiReturns.size() < kMaxDjiReturns) m_djiReturns.push_back(r);
+    if (!m_cfg.mesh) return;
+    const auto &s = m_sensorAt[r.from];
+    const double o[3] = {s[0], s[1], s[2]};
+    const double p[3] = {r.p[0], r.p[1], r.p[2]};
+    m_patches.add(o, p, r.readings);
+}
+
+void LidarCore::confirm(qint64 t, const float (&p)[3], std::uint8_t intensity)
+{
+    std::int64_t at[3];
+    for (int a = 0; a < 3; ++a) at[a] = std::int64_t(std::floor(p[a] / kConfirmCell));
+    const auto key = [&at](int i, int j, int k) {
+        constexpr std::int64_t kMask = 2097151, kSide = 2097152;   // 21 bits each
+        return (((at[0] + i) & kMask) * kSide + ((at[1] + j) & kMask)) * kSide + ((at[2] + k) & kMask);
+    };
+    Support &own = m_support[key(0, 0, 0)];
+    for (int a = 0; a < 3; ++a) own.sum[a] += p[a];
+    ++own.own;
+    for (int i = -1; i <= 1; ++i)
+        for (int j = -1; j <= 1; ++j)
+            for (int k = -1; k <= 1; ++k) {
+                Support &s = m_support[key(i, j, k)];
+                if (!s.readings || t - s.counted >= kConfirmApartMs) {
+                    ++s.readings;
+                    s.counted = t;
+                }
+                if (s.kept || !s.own || s.readings < m_cfg.djiConfirm) continue;
+                s.kept = true;
+                keepPoint(float(s.sum[0] / s.own), float(s.sum[1] / s.own), float(s.sum[2] / s.own), intensity);
+            }
+}
+
+void LidarCore::pruneSupport()
+{
+    if (m_support.size() < kMaxSupport || m_now - m_supportPruned < kSupportPruneMs) return;
+    m_supportPruned = m_now;
+    std::erase_if(m_support, [this](const auto &c) { return m_now - c.second.counted > kSupportKeepMs; });
+}
+
+void LidarCore::verticalReading(qint64 t, bool up, const float (&p)[3], std::uint8_t intensity)
+{
+    std::deque<Level> &l = m_levels[up ? 1 : 0];
+    if (!l.empty() && t - l.back().t > kLevelGapMs) l.clear();
+    l.push_back({t, {p[0], p[1], p[2]}, std::uint32_t(m_sensorAt.size() - 1)});
+    if (l.size() < kLevels) return;
+    std::array<float, kLevels> u;
+    for (std::size_t k = 0; k < kLevels; ++k) u[k] = l[k].p[2];
+    std::nth_element(u.begin(), u.begin() + kLevels / 2, u.end());
+    const double median = u[kLevels / 2];
+    double sum = 0;
+    int n = 0;
+    for (const Level &v : l)
+        if (std::abs(v.p[2] - median) <= kLevelSpread) {
+            sum += v.p[2];
+            ++n;
+        }
+    const Level mid = l[kLevels / 2];
+    l.pop_front();
+    if (n < kLevelsAgree) {
+        ++m_stats.filtered;
+        return;
+    }
+    const float h = float(sum / n);
+    keepPoint(mid.p[0], mid.p[1], h, intensity);
+    if (!up) meshReturn({{mid.p[0], mid.p[1], h}, mid.from, n});
 }
 
 // ============== MESH ==============
@@ -389,9 +482,9 @@ void LidarCore::sensorAt(double e, double n, double u)
 void LidarCore::configureMesh(bool wasOn)
 {
     m_cfg.meshCell = m_cfg.meshCell > 0 ? std::clamp(m_cfg.meshCell, 0.1, 5.0) : 0.3;
-    m_cfg.meshSamples = m_cfg.meshSamples > 0 ? std::clamp(m_cfg.meshSamples, 0.1, 20.0) : 1;
-    m_mesher.setBeamStep((isDji() ? kDjiStepDeg : 0) * kDeg);
-    const bool relayout = m_mesher.configure(m_cfg.meshCell, m_cfg.meshSamples);
+    m_cfg.meshSamples = m_cfg.meshSamples > 0 ? std::clamp(m_cfg.meshSamples, 0.1, 20.0) : 2;
+    const bool patches = m_patches.configure(m_cfg.meshCell, std::max(1, int(std::lround(m_cfg.meshSamples * kReadingsPerSample))), kDjiStepDeg * kDeg);
+    const bool relayout = m_mesher.configure(m_cfg.meshCell, m_cfg.meshSamples) || patches;
     if (relayout || m_cfg.mesh != wasOn) restartMesh();
 }
 
@@ -399,6 +492,7 @@ void LidarCore::configureMesh(bool wasOn)
 void LidarCore::restartMesh()
 {
     m_mesher.reset();
+    m_patches.reset();
     m_restoreAt = 0;
     m_restoreEnd = m_cfg.mesh ? meshSource() : 0;
     m_meshReset = true;
@@ -407,17 +501,19 @@ void LidarCore::restartMesh()
 
 void LidarCore::restoreMesh()
 {
-    for (const int end = std::min(m_restoreEnd, m_restoreAt + kRestorePerTick); m_restoreAt < end; ++m_restoreAt) {
+    for (const int end = std::min(m_restoreEnd, m_restoreAt + (isDji() ? kRestorePerTick / 4 : kRestorePerTick)); m_restoreAt < end; ++m_restoreAt) {
         if (isDji()) {
             const DjiReturn &r = m_djiReturns[std::size_t(m_restoreAt)];
-            m_mesher.restore(m_sensorAt[r.from].data(), r.p.data(), false);
+            const auto &s = m_sensorAt[r.from];
+            const double o[3] = {s[0], s[1], s[2]}, p[3] = {r.p[0], r.p[1], r.p[2]};
+            m_patches.add(o, p, r.readings);
             continue;
         }
         const MapChunk &c = m_mapChunks[std::size_t(m_restoreAt / kMapChunk)];
         const std::size_t k = std::size_t(m_restoreAt % kMapChunk);
         m_mesher.restore(m_sensorAt[c.from[k]].data(), c.xyz.data() + k * 3, true);
     }
-    m_mesher.trim(m_sensor);
+    if (!isDji()) m_mesher.trim(m_sensor);
 }
 
 void LidarCore::meshTick()
@@ -426,12 +522,13 @@ void LidarCore::meshTick()
     if (m_restoreAt < m_restoreEnd) restoreMesh();
     if (m_now - m_meshFused >= kMeshFuseMs || m_now < m_meshFused) {
         m_meshFused = m_now;
-        m_mesher.flush();
+        if (isDji()) m_patches.trim(m_sensor);
+        else m_mesher.flush();
     }
     if (m_meshPosted && m_now - m_meshPosted < kMeshPostMs && m_now >= m_meshPosted) return;
     std::optional<RosAnchor> anchor;
     if (m_origin) anchor = RosAnchor{m_origin->lat, m_origin->lon, originAlt(), m_origin->mPerLat, m_origin->mPerLon, false, m_origin->epoch};
-    SurfaceVolume::Changes ch = m_mesher.takeChanges(kMeshPerPost);
+    SurfaceVolume::Changes ch = isDji() ? m_patches.takeChanges(kPatchesPerPost) : m_mesher.takeChanges(kMeshPerPost);
     if (!m_meshReset && ch.meshes.empty() && ch.removed.empty()) return;
     m_meshPosted = m_now;
     for (VolumeMesh &m : ch.meshes) m.rough = RosSurfaceData::normalSpread(m.pos);
@@ -529,13 +626,13 @@ void LidarCore::onPointPacket(const QByteArray &buf, qint64 rxTime)
     enqueue(buf, rxTime, false);
 }
 
-void LidarCore::enqueue(const QByteArray &buf, qint64 rxTime, bool levelled)
+void LidarCore::enqueue(const QByteArray &buf, qint64 rxTime, bool levelled, bool vertical)
 {
     ++m_stats.packets;
     m_stats.bytes += buf.size();
     m_lidar.lastPacket = rxTime;
     if (m_queue.size() >= kMaxQueue) m_queue.pop_front();
-    m_queue.push_back({buf, rxTime, levelled});
+    m_queue.push_back({buf, rxTime, levelled, vertical});
 }
 
 double LidarCore::holdMs() const { return isDji() ? kDjiHoldMs : m_cfg.lagMs + 60; }
@@ -573,6 +670,13 @@ void LidarCore::processQueue(qint64 now)
         if (turningAt(pkt.t)) {
             m_stats.gated += dotNum;
             continue;
+        }
+        if (pkt.vertical) {
+            const auto at = poseAt(double(pkt.t));
+            if (at && std::cos(at->roll) * std::cos(at->pitch) < std::cos(kDjiMaxTilt)) {
+                m_stats.gated += dotNum;
+                continue;
+            }
         }
         if (!m_gate.ok) {
             m_stats.gated += dotNum;
@@ -694,16 +798,20 @@ void LidarCore::georeferencePacket(const Packet &pkt, int dotNum, int dataType, 
         const double E = vehE + pe, N = vehN + pn, U = vehU - pd;
 
         if (m_rec) plyWrite(*m_rec, float(E), float(N), float(U), pt.refl, tSec);
-        if (forMesh(pkt, pt.x, pt.y, pt.z)) {
-            if (pkt.levelled && m_djiReturns.size() < kMaxDjiReturns)
-                m_djiReturns.push_back({{float(E), float(N), float(U)}, std::uint32_t(m_sensorAt.size() - 1)});
-            if (m_cfg.mesh) m_mesher.add(m_sensor, E, N, U);
+        const float p[3] = {float(E), float(N), float(U)};
+        const bool zones = pkt.levelled && m_cfg.djiConfirm > 1;
+        if (zones && pkt.vertical) {
+            verticalReading(pkt.t, pt.z > 0, p, pt.refl);
+            continue;
         }
-        if (!claimVoxel(E, N, U)) continue;
-        ++m_stats.accepted;
-        mapPush(float(E), float(N), float(U), pt.refl);
-        batchPush(float(E), float(N), float(U), pt.refl);
+        if (pkt.levelled && (pkt.vertical ? pt.z < 0 : forMesh(pkt, pt.x, pt.y)))
+            meshReturn({{p[0], p[1], p[2]}, std::uint32_t(m_sensorAt.size() - 1)});
+        else if (!pkt.levelled && m_cfg.mesh)
+            m_mesher.add(m_sensor, E, N, U);
+        if (zones) confirm(pkt.t, p, pt.refl);
+        else keepPoint(p[0], p[1], p[2], pt.refl);
     }
+    if (pkt.levelled) pruneSupport();
 }
 
 // ============== PLY WRITER ==============
@@ -1067,7 +1175,7 @@ QVariantMap LidarCore::status() const
                    {u"mapPoints"_s, m_mapCount},
                    {u"maxPoints"_s, m_cfg.maxPoints},
                    {u"queue"_s, qint64(m_queue.size())},
-                   {u"meshChunks"_s, m_mesher.volume().size()},
+                   {u"meshChunks"_s, isDji() ? m_patches.chunks() : m_mesher.volume().size()},
                    {u"meshMaxChunks"_s, CloudMesher::kMaxChunks},
                    {u"meshCell"_s, m_cfg.meshCell},
                    {u"meshRestoring"_s, m_restoreEnd - m_restoreAt},
@@ -1144,7 +1252,9 @@ void LidarCore::applyConfig(const QVariantMap &patch)
     num("meshCell", m_cfg.meshCell);
     num("meshSamples", m_cfg.meshSamples);
     num("djiMeshField", m_cfg.djiMeshField);
-    m_cfg.djiMeshField = m_cfg.djiMeshField > 0 ? std::clamp(m_cfg.djiMeshField, 10.0, 360.0) : 50;
+    num("djiConfirm", m_cfg.djiConfirm);
+    m_cfg.djiConfirm = m_cfg.djiConfirm > 0 ? std::clamp(m_cfg.djiConfirm, 1.0, 50.0) : 5;
+    m_cfg.djiMeshField = m_cfg.djiMeshField > 0 ? std::clamp(m_cfg.djiMeshField, 10.0, 360.0) : 360;
     configureMesh(meshed);
     // Under 1 cm the voxel indices leave their 17 bits (+-655 m at 1 cm), and the
     // occupancy table is 2 x MAX POINTS doubles: a typo there must not size it past

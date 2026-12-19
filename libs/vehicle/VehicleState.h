@@ -204,6 +204,7 @@ struct VehicleState {
     } ekfDiff;
 
     std::optional<double> rangefinderDist;
+    bool rangefinderNoContact = false;   // it is there and sees no ground (Ecosystem::rangeOverMaxIsNothing)
 
     // NAV_CONTROLLER_OUTPUT
     double navRoll = 0, navPitch = 0, navBearing = 0, targetBearing = 0, wpDist = 0;

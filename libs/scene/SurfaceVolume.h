@@ -64,6 +64,13 @@ public:
         std::array<float, kN3> d{};
         std::array<std::uint16_t, kN3> w{};   // samples x kUnit
     };
+    /// The distances a chunk is meshed from: its voxels and one more on each side, -1 to kChunk.
+    struct Field {
+        static constexpr int kSide = kChunk + 2;
+        std::array<float, kSide * kSide * kSide> d{};
+        std::array<bool, kSide * kSide * kSide> seen{};
+        static std::size_t at(int i, int j, int k) { return std::size_t(((k + 1) * kSide + j + 1) * kSide + i + 1); }
+    };
     struct Changes {
         std::vector<VolumeMesh> meshes;
         std::vector<std::int64_t> removed;
@@ -87,6 +94,8 @@ public:
 
     /// Surface nets mesh of one chunk: x y z per vertex (metres from the anchor), not indexed.
     std::vector<float> meshChunk(const Chunk &c) const;
+    /// The same of any field, of voxels of `cell` metres; maxStep as setMeshing().
+    static std::vector<float> meshField(const Field &f, int cx, int cy, int cz, double cell, double maxStep);
 
     /// The chunks that changed, meshed again: at most `most` of them, the longest waiting first (0: all).
     Changes takeChanges(int most = 0);

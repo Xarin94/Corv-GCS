@@ -26,15 +26,18 @@ constexpr int kGimbalWithPan = 49;        // the gimbal frame that has the angle
 constexpr int kClassicOsd = 55;          // the longest OSD of the drones up to 2019
 constexpr int kObstacleSectors = 72;       // of 5 degrees, the first one centred on the nose
 constexpr int kNoObstacleMm = 60000;       // 24:08, nothing seen in that direction
+constexpr int kGroundReachMm = 8000;       // the infrared sensor under the aircraft (data sheet); read up to 7.5 m
 constexpr qint32 kLateTicks = 2 * 3840000;   // two seconds of the flight log's clock
 constexpr int kWideTenths = 240, kTeleTenths = 720;   // 02:87: the 24 mm camera, and the 70 mm one, which DJI counts as 3x
 constexpr int kMotorRecord = 0x276A, kMotorBlock = 43;   // flight log: the four motors, bytes of each
+constexpr int kGroundRecord = 0x0010;       // flight log: that sensor, in the place of the old ultrasonic one
 constexpr int kImu0Record = 0x0800, kImu1Record = 0x0801, kImu1ExRecord = 0x0811, kGnssRecord = 0x0830, kReceiverRecord = 0x083C,
               kSignalRecord = 0x0840, kFilterRecord = 0x08A3, kCpuRecord = 0xCE30;
 constexpr double kTicksPerSecond = 3840000;
 constexpr double kMagPerMilliGauss = 3.3;   // told from the strength of the Earth's field where it flew
 constexpr double kEarthRadius = 6371000;
 constexpr qint64 kGnssStaleMs = 5000, kCpuStaleMs = 20000, kBaroStaleMs = 2000;
+constexpr qint64 kGroundStaleMs = 1500;
 constexpr qint64 kCellsStaleMs = 10000;
 constexpr qint64 kBatteryStaleMs = 5000;
 constexpr qint64 kChargeStaleMs = 10000;
@@ -81,7 +84,7 @@ bool coordinates(const QByteArray &p, qint32 *lat, qint32 *lon, bool *valid)
 bool wanted(int type)
 {
     switch (type) {
-    case kMotorRecord: case kImu0Record: case kImu1Record: case kImu1ExRecord: case kGnssRecord: case kReceiverRecord:
+    case kGroundRecord: case kMotorRecord: case kImu0Record: case kImu1Record: case kImu1ExRecord: case kGnssRecord: case kReceiverRecord:
     case kSignalRecord: case kFilterRecord: case kCpuRecord: return true;
     default: return false;
     }
@@ -279,6 +282,11 @@ void DjiSession::osd(const QByteArray &p)
         emitMsg(m);
     }
     if (due(m_gpsAt, 500)) emitGps(vn, ve);
+    // Neither the sensor nor the map any more (landed): the last distance must not stay on the screen
+    if (m_groundSentAt && m_clock() - m_groundSentAt > kGroundStaleMs) {
+        emitDistance(false, kNoObstacleMm);
+        m_groundSentAt = 0;
+    }
     // The aircraft's own wind estimate: tenths of m/s, and the eighth it comes from (1 north, 3 east).
     // 255 not available, zeros calm
     if (p.size() >= 65 && u8(p, 63) != 255 && (u8(p, 64) & 0x0f) >= 1 && (u8(p, 64) & 0x0f) <= 8 && due(m_windAt, 1000)) {
@@ -483,13 +491,33 @@ void DjiSession::obstacles(const QByteArray &p)
     mavlink_msg_obstacle_distance_pack_status(m_sys, kComp, &m_tx, &m, quint64(m_clock()) * 1000, MAV_DISTANCE_SENSOR_UNKNOWN, cm, 5, 20, kMaxCm, 5.f,
                                               0.f, MAV_FRAME_BODY_FRD);
     emitMsg(m);
-    // Out of range it goes out too, over its maximum: the last distance must not stay on the screen
-    const int down = rd<quint16>(p, 4);
-    const uint16_t below = down >= kNoObstacleMm ? uint16_t(kMaxCm + 1) : uint16_t((down + 5) / 10);
+    emitDistance(true, rd<quint16>(p, 2));
+    // The ground here is what the sensor below reads, and past its reach an estimate from something
+    // else (the cameras, probably), seen 4.8 m off: only within it, and while the sensor's own record
+    // does not come
+    if (!m_groundRecordAt || m_clock() - m_groundRecordAt > kGroundStaleMs) emitDistance(false, rd<quint16>(p, 4));
+}
+
+void DjiSession::groundSensor(const QByteArray &p)
+{
+    // u16 mm, 1 = valid (0 comes with 65535), a counter at 20 Hz: the log has every second or fourth
+    if (p.size() != 4 || u8(p, 2) > 1) return reject("ground sensor", p);
+    m_groundRecordAt = m_clock();
+    emitDistance(false, u8(p, 2) ? rd<quint16>(p, 0) : kNoObstacleMm);
+}
+
+void DjiSession::emitDistance(bool up, int mm)
+{
+    // With nothing in reach it goes out too, over its maximum: the last distance must not stay on the screen
+    const int reach = up ? kNoObstacleMm - 10 : kGroundReachMm;
+    const auto max = uint16_t(reach / 10);
+    const uint16_t cm = mm > reach ? uint16_t(max + 1) : uint16_t((mm + 5) / 10);
     const float q[4] = {0, 0, 0, 0};
-    mavlink_msg_distance_sensor_pack_status(m_sys, kComp, &m_tx, &m, 0, 10, kMaxCm, below, MAV_DISTANCE_SENSOR_UNKNOWN, 0,
-                                            MAV_SENSOR_ROTATION_PITCH_270, UINT8_MAX, 0, 0, q, 0);
+    mavlink_message_t m;
+    mavlink_msg_distance_sensor_pack_status(m_sys, kComp, &m_tx, &m, 0, 10, max, cm, up ? MAV_DISTANCE_SENSOR_UNKNOWN : MAV_DISTANCE_SENSOR_INFRARED,
+                                            up ? 1 : 0, up ? MAV_SENSOR_ROTATION_PITCH_90 : MAV_SENSOR_ROTATION_PITCH_270, UINT8_MAX, 0, 0, q, 0);
     emitMsg(m);
+    if (!up) m_groundSentAt = m_clock();
 }
 
 // ── Flight log ───────────────────────────────────────────────────────────────
@@ -525,6 +553,7 @@ void DjiSession::flightLog(const QByteArray &p)
 void DjiSession::record(int type, quint32 tick, const QByteArray &d)
 {
     switch (type) {
+    case kGroundRecord: groundSensor(d); break;
     case kMotorRecord: motors(d); break;
     case kImu0Record: imu(0, tick, d); break;
     case kImu1Record: imu(1, tick, d); break;

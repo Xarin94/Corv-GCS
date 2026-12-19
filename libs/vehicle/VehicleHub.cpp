@@ -179,6 +179,7 @@ void VehicleHub::resetBaseVehicle()
 {
     const VehicleState fresh;
     m_baseState.rangefinderDist.reset();
+    m_baseState.rangefinderNoContact = false;
     m_baseState.windDataTime = 0;
     m_baseState.as = m_baseState.gs = m_baseState.vs = 0;
     m_baseState.vn = m_baseState.ve = m_baseState.vd = 0;

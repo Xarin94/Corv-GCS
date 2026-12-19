@@ -101,7 +101,7 @@ The six cells of the FLIGHT card, at the top of the [right column](#right-column
 aviation 2-column matrix (speeds and load on the left, altitudes and clearance on the right): the
 top primary row shows **Airspeed** (left) and **Altitude** (m MSL, right) in larger framed figures;
 under them sit **Ground Spd** and **Terr Alt** (height above the terrain model, m AGL), then
-**G-Load** and **LiDAR** (the downward rangefinder, m). On **ArduRover** (rovers and boats) and
+**G-Load** and **LiDAR** (the downward rangefinder, m; *NO CONTACT* when that of a DJI aircraft sees no ground). On **ArduRover** (rovers and boats) and
 **ArduSub**, where aerodynamic airspeed / TAS does not apply, the primary speed cell switches
 automatically to **Ground Spd** alone (collapsing the duplicate speed cell). The unit follows the figure.
 

@@ -240,6 +240,7 @@ QJsonValue TestDriver::state() const
         {u"rollRate"_s, s.rollRate}, {u"pitchRate"_s, s.pitchRate}, {u"yawRate"_s, s.yawRate},
         {u"lat"_s, s.lat}, {u"lon"_s, s.lon}, {u"rawAlt"_s, s.rawAlt}, {u"offsetAlt"_s, s.offsetAlt},
         {u"subSurfaceAlt"_s, opt(s.subSurfaceAlt)}, {u"rangefinder"_s, opt(s.rangefinderDist)},
+        {u"rangefinderNoContact"_s, s.rangefinderNoContact},
         {u"as"_s, s.as}, {u"gs"_s, s.gs}, {u"vs"_s, s.vs}, {u"vn"_s, s.vn}, {u"ve"_s, s.ve}, {u"vd"_s, s.vd},
         {u"ax"_s, s.ax}, {u"ay"_s, s.ay}, {u"az"_s, s.az},
         {u"homeLat"_s, opt(s.homeLat)}, {u"homeLon"_s, opt(s.homeLon)}, {u"homeAlt"_s, opt(s.homeAlt)},

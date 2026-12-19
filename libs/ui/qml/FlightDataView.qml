@@ -100,6 +100,8 @@ Item {
             if (!isNaN(r) && r > 0) {
                 v = (r * m).toFixed(2)
                 col = r < 1 ? Theme.statusRed : r <= 10 ? Theme.accentOrange : ""
+            } else if (Vehicle.rangefinderNoContact) {
+                return { label: label, value: Theme.tr("NO CONTACT"), unit: "", color: Theme.textMuted }
             }
             break
         }
@@ -988,7 +990,7 @@ Item {
                                 label: c.label
                                 value: c.value
                                 unit: c.unit
-                                valueColor: c.color.length ? c.color : Theme.hudText
+                                valueColor: c.color ? c.color : Theme.hudText
                             }
                             DataCell {
                                 visible: !flightSec.singleGsMode
@@ -998,7 +1000,7 @@ Item {
                                 label: c.label
                                 value: c.value
                                 unit: c.unit
-                                valueColor: c.color.length ? c.color : Theme.hudTextSub
+                                valueColor: c.color ? c.color : Theme.hudTextSub
                             }
                             DataCell {
                                 id: cellLeftBottom
@@ -1008,7 +1010,7 @@ Item {
                                 label: c.label
                                 value: c.value
                                 unit: c.unit
-                                valueColor: c.color.length ? c.color : Theme.hudTextSub
+                                valueColor: c.color ? c.color : Theme.hudTextSub
                             }
                         }
 
@@ -1028,7 +1030,7 @@ Item {
                                     label: c.label
                                     value: c.value
                                     unit: c.unit
-                                    valueColor: c.color.length ? c.color : (modelData === 3 ? Theme.hudText : Theme.hudTextSub)
+                                    valueColor: c.color ? c.color : (modelData === 3 ? Theme.hudText : Theme.hudTextSub)
                                 }
                             }
                         }

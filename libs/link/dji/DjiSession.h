@@ -20,8 +20,9 @@
 //   02:87 camera lens   ~2 Hz   CAMERA_FOV_STATUS, CAMERA_SETTINGS (which camera, and its zoom)
 //   02:8A part of the sensor in use: the shape of the picture, 4:3 or 16:9
 //   02:81 camera settings       CAMERA_FOV_STATUS (the zoom of older cameras, while 02:87 does not come)
-//   24:08 obstacle map  10 Hz   OBSTACLE_DISTANCE, DISTANCE_SENSOR (the ground below); in flight only
-//   03:D7, 03:8F flight log     SERVO_OUTPUT_RAW, ESC_TELEMETRY_1_TO_4 (the four motors);
+//   24:08 obstacle map  10 Hz   OBSTACLE_DISTANCE, DISTANCE_SENSOR (above; below while the flight log
+//                               does not have it); in flight only
+//   03:D7, 03:8F flight log     DISTANCE_SENSOR (the sensor under the aircraft); SERVO_OUTPUT_RAW, ESC_TELEMETRY_1_TO_4 (the four motors);
 //                               SCALED_IMU, SCALED_IMU2 (with the compass), SCALED_PRESSURE, VIBRATION;
 //                               the DOPs and accuracies of GPS_RAW_INT; the load of SYS_STATUS;
 //                               DEBUG_VECT, NAMED_VALUE_* (the navigation filter, see dji::)
@@ -84,6 +85,8 @@ private:
     void emitFov(double hfovDeg, int camera);
     void gimbal(const QByteArray &p);
     void obstacles(const QByteArray &p);
+    void groundSensor(const QByteArray &record);
+    void emitDistance(bool up, int mm);
     void flightLog(const QByteArray &p);
     void record(int type, quint32 tick, const QByteArray &data);
     void motors(const QByteArray &record);
@@ -163,6 +166,10 @@ private:
 
     // Motors
     uint16_t m_escCount = 0;
+
+    // The ground below: when the sensor's own record last came, and when a distance last went out
+    // (0: none since the last "nothing there" for want of readings)
+    qint64 m_groundRecordAt = 0, m_groundSentAt = 0;
 
     // Home
     bool m_homeSet = false;

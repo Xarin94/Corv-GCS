@@ -249,10 +249,16 @@ Flickable {
             }
             Field {
                 visible: page.dji
+                label: "READINGS THAT HAVE TO AGREE"
+                Num { key: "djiConfirm"; width: 70; tip: "One reading can be wrong: a point is the mean of its zone, and is kept when this many at different moments have fallen in it. 1 = keep every one" }
+                CfgNote { width: 224; anchors.verticalCenter: parent.verticalCenter; text: qsTr("for the points; the mesh has its MIN SAMPLES") }
+            }
+            Field {
+                visible: page.dji
                 label: "DRAW AS"
                 CfgSelect {
                     width: 300
-                    tip: "The mesh is the weighted average of the returns, as the sonar surfaces of the ROS page: each voxel keeps the mean distance from the surface of those near it"
+                    tip: "The mesh averages the returns by zones and joins those of nearby heights with the slope they show: from one height a low strip, from more the fronts and the roofs"
                     options: [{ value: "points", label: "Points" }, { value: "mesh", label: "3D mesh, averaged from the points" },
                               { value: "both", label: "Points and 3D mesh" }]
                     value: page.c.drawAs
@@ -263,12 +269,12 @@ Flickable {
                 visible: page.meshed
                 label: "MESH CELL (m) / MIN SAMPLES"
                 Num { key: "meshCell"; width: 70; tip: "Size of the voxels the points are averaged in. Another one makes the mesh again from the points kept" }
-                Num { key: "meshSamples"; width: 70; tip: "Averaged samples a voxel needs to be drawn: more leaves out what was seen only in passing" }
+                Num { key: "meshSamples"; width: 70; tip: "How much a zone must have been seen to be drawn, three readings counting one: more leaves out what was seen only in passing" }
             }
             Field {
                 visible: page.meshed
-                label: "MESH FROM THE FIELD AHEAD (°)"
-                Num { key: "djiMeshField"; width: 70; tip: "Only these directions, half on each side of the nose, make the mesh: the LiDAR of the aircraft sees 60°, the rest comes from the cameras" }
+                label: "MESH FROM A FIELD OF (°)"
+                Num { key: "djiMeshField"; width: 70; tip: "360 = all around. Less: only these directions, half on each side of the nose, and the ground below make the mesh: the LiDAR of the aircraft sees 60°, the rest comes from the cameras" }
                 CfgNote { width: 224; anchors.verticalCenter: parent.verticalCenter; text: qsTr("0.5 to 25 m, and never while turning faster than 10°/s") }
             }
             Field {

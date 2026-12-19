@@ -205,7 +205,8 @@ void StateMapper::sensors(const mavlink_message_t &m, VehicleState &s, std::int6
         mavlink_msg_distance_sensor_decode(&m, &d);
         if (d.orientation != MAV_SENSOR_ROTATION_PITCH_270) break;
         s.rangefinderDist = d.current_distance / 100.0;
-        if (ecosystemOf(s).rangeOverMaxIsNothing && d.current_distance > d.max_distance) s.rangefinderDist.reset();
+        s.rangefinderNoContact = ecosystemOf(s).rangeOverMaxIsNothing && d.current_distance > d.max_distance;
+        if (s.rangefinderNoContact) s.rangefinderDist.reset();
         break;
     }
     case MAVLINK_MSG_ID_TERRAIN_REPORT: {

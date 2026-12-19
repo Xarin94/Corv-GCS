@@ -90,6 +90,7 @@ class VehicleModel : public QObject
     Q_PROPERTY(double gLoad READ gLoad NOTIFY updated)
     Q_PROPERTY(double terrainAgl READ terrainAgl NOTIFY updated)
     Q_PROPERTY(double rangefinder READ rangefinder NOTIFY updated)
+    Q_PROPERTY(bool rangefinderNoContact READ rangefinderNoContact NOTIFY updated)
     Q_PROPERTY(int missionSeq READ missionSeq NOTIFY updated)
     Q_PROPERTY(int missionCount READ missionCount NOTIFY updated)
     Q_PROPERTY(int systemId READ systemId NOTIFY updated)
@@ -192,6 +193,7 @@ public:
     bool sensorsOk() const { return (m_s->sensorsPresent & m_s->sensorsEnabled & ~m_s->sensorsHealth) == 0; }
     double gLoad() const { return m_s->gLoad(); }
     double terrainAgl() const;
+    bool rangefinderNoContact() const { return m_s->rangefinderNoContact; }
     double rangefinder() const { return m_s->rangefinderDist ? *m_s->rangefinderDist : std::numeric_limits<double>::quiet_NaN(); }
     int missionSeq() const { return m_s->missionCurrentSeq; }
     int missionCount() const { return m_s->missionCount; }

@@ -33,6 +33,7 @@ const QVariantMap &defaults()
     static const QVariantMap d{{u"source"_s, u"livox"_s},
                                {u"djiFrontOnly"_s, false},
                                {u"djiMaxTurn"_s, 10.0},
+                               {u"djiConfirm"_s, 5.0},
                                {u"lidarIp"_s, u"192.168.1.12"_s},
                                {u"hostIp"_s, u"auto"_s},
                                {u"dataType"_s, 1},
@@ -59,9 +60,9 @@ const QVariantMap &defaults()
                                {u"recordRaw"_s, false},
                                {u"drawAs"_s, u"points"_s},
                                {u"meshCell"_s, 0.3},
-                               {u"meshSamples"_s, 1.0},
+                               {u"meshSamples"_s, 2.0},
                                {u"meshColor"_s, u"height"_s},
-                               {u"djiMeshField"_s, 50.0}};
+                               {u"djiMeshField"_s, 360.0}};
     return d;
 }
 // Display-only keys stay here; the others go to the client
@@ -114,6 +115,11 @@ LidarController::LidarController(MessageBus *bus, VehicleHub *hub, QObject *pare
     const QJsonObject saved = Settings::instance().jsonObject(kStorageKey);
     for (auto it = saved.constBegin(); it != saved.constEnd(); ++it)
         if (m_cfg.contains(it.key())) m_cfg.insert(it.key(), it.value().toVariant());
+    // Saved before the DJI mesh went by zones and all around (no djiConfirm yet): what was left as it came
+    // takes the values of now
+    if (!saved.isEmpty() && !saved.contains(u"djiConfirm"_s))
+        for (const auto &[key, was] : {std::pair(u"meshSamples"_s, 1.0), std::pair(u"djiMeshField"_s, 50.0)})
+            if (m_cfg.value(key).toDouble() == was) m_cfg.insert(key, defaults().value(key));
 
     m_thread.setObjectName(u"lidar"_s);
     m_core = new LidarCore;
@@ -579,6 +585,9 @@ void LidarController::onStatus(const QVariantMap &st)
     updateStrip(st);
     setActive(st.value(u"connected"_s).toBool());
     if (!m_enabled || !st.value(u"streaming"_s).toBool()) return;
+    // A pause for a fast turn comes and goes all the time: the strip says it, no message for it, nor
+    // for the going on after it
+    if (st.value(u"gateReason"_s).toString().startsWith("TURNING"_L1)) return;
     // Announce gate transitions on the HUD, once per change
     const int gateOk = st.value(u"gateOk"_s).toBool() ? 1 : 0;
     if (m_lastGateOk != gateOk) {

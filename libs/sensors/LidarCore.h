@@ -47,22 +47,30 @@
 // Second source ("dji"): the obstacle map of a DJI aircraft, which arrives on the
 // telemetry link as OBSTACLE_DISTANCE and DISTANCE_SENSOR (DjiSession). No sockets:
 // each map becomes a packet of 72 points at the aircraft's height plus the ground
-// below it, and goes through the same queue, map and files. It is already
+// below it and the ceiling above, and goes through the same queue, map and files. It is already
 // levelled and refers to the aircraft's centre: only the heading turns it, and the
-// mount, the lever arm and MIN RANGE are not applied. The altitude DJI gives its
+// mount, the lever arm and MIN RANGE are not applied. The distance below is the height over the
+// ground, not the length of a beam that tilts with the aircraft: on the recorded flights it does not
+// grow as 1/cos of the tilt. Where that ground is, is less sure, so over 10 degrees of tilt the
+// points below and above are left out. The altitude DJI gives its
 // take-off point can be tens of metres off, so the cloud is kept in heights above
 // it and placed with setAltitudeBase(), as the aircraft is.
 //
-// Drawn as a 3D mesh (MESH), every return that passes the filters also goes, before the
-// voxel grid, into a volume that averages them (CloudMesher), and the chunks of the mesh that
-// changed leave four times a second. Each point of the map keeps where it was measured from:
-// switching to the mesh in flight, or to another cell size, makes it again from the map, a
-// slice at a time, and nothing has to be flown twice. Of the DJI map only what the aircraft's
-// LiDAR looks at makes the mesh: a field ahead a little narrower than its 60 degrees, at the
-// ranges it measures, 0.5 to 25 m (the sides come from the cameras, the ground from another
-// sensor), and nothing measured while it yaws over 10 deg/s, whatever
-// the limit set for the points: map and heading are not in step then. Those returns are few and
-// are kept as they are, not from the voxel grid, where one of another direction may have come first.
+// One reading of that map can be wrong, and half of the 25 cm cells of a flight are seen only once. A
+// point of it is the mean of its zone, and is kept when djiConfirm readings, a fifth of a second apart
+// at least, have fallen in its cell or in one beside it. Below and above there is nothing to come back
+// to, the aircraft moves on: a point is the mean of five readings in a row, and none when fewer than
+// four of them agree. The mesh averages by zones of its own (PatchMesher).
+//
+// Drawn as a 3D mesh (MESH), every return that passes the filters also goes into a volume that averages
+// them (CloudMesher), or, of the DJI map, into patches of surface that are joined from one height to the next
+// (PatchMesher), and the chunks of the mesh that changed leave four times a second. Each point of the map
+// keeps where it was measured from: switching to the mesh in flight, or to another cell size, makes it again
+// from the map, a slice at a time, and nothing has to be flown twice. The returns of the DJI map are few and
+// are kept as they are, not from the voxel grid, where one of another direction may have come first. Of them
+// the mesh takes what is 0.5 to 25 m away, all around or in a field ahead (djiMeshField), and the ground
+// right below; and of the map nothing measured while it yaws over 10 deg/s, whatever the limit set for the
+// points: map and heading are not in step then.
 //
 // Commands are called on the client's thread (LidarController queues them);
 // the pose messages come from the MessageBus on the same thread.
@@ -71,6 +79,7 @@
 #include "link/MavMessage.h"
 #include "scene/RosSurfaceData.h"
 #include "sensors/CloudMesher.h"
+#include "sensors/PatchMesher.h"
 #include "vehicle/GpsReceivers.h"
 
 #include <QByteArray>
@@ -84,6 +93,7 @@
 #include <deque>
 #include <memory>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 QT_FORWARD_DECLARE_CLASS(QUdpSocket)
@@ -116,12 +126,13 @@ public:
         double maxHdop = 2.0;
         double minSats = 8;
         bool requireEkf = true;    // EKF_STATUS_REPORT flags + variances (ArduPilot)
+        double djiConfirm = 5;     // "dji": readings that have to agree before a point is kept (1 = every one)
         double liveSeconds = 3;    // non-georeferenced points stay on screen this long
         bool recordRaw = false;    // stream every accepted point (pre-voxel) to a .ply
         bool mesh = false;         // average the returns into a 3D mesh too
         double meshCell = 0.3;     // m - its voxels
-        double meshSamples = 1;    // a voxel is drawn from this many averaged samples on
-        double djiMeshField = 50;  // "dji": deg ahead, half on each side of the nose, that make the mesh
+        double meshSamples = 2;    // a voxel is drawn from this many averaged samples on
+        double djiMeshField = 360; // "dji": deg ahead, half on each side of the nose, that make the mesh
     };
     struct Gate {
         bool ok = false;
@@ -170,6 +181,7 @@ public:
     const std::vector<MapChunk> &mapChunks() const { return m_mapChunks; }
     int mapCount() const { return m_mapCount; }
     const CloudMesher &mesher() const { return m_mesher; }
+    const PatchMesher &patches() const { return m_patches; }
     int djiMeshReturns() const { return int(m_djiReturns.size()); }
     std::optional<Origin> origin() const { return m_origin; }
     const Config &config() const { return m_cfg; }
@@ -200,6 +212,7 @@ private:
         QByteArray buf;
         qint64 t;
         bool levelled = false;   // the DJI map: turn it by the heading alone
+        bool vertical = false;   // ... its ground below or ceiling above: not while it is tilted
     };
     /// What stands between the points of a packet and the aircraft.
     struct Mounting {
@@ -230,15 +243,23 @@ private:
     double holdMs() const;
     double originAlt() const { return m_origin->alt + (isDji() ? m_altBase : 0); }
     Mounting mounting(bool levelled) const;
-    void enqueue(const QByteArray &buf, qint64 rxTime, bool levelled);
+    void enqueue(const QByteArray &buf, qint64 rxTime, bool levelled, bool vertical = false);
     void onObstacles(const mavlink_message_t &msg, qint64 now);
-    void onGroundBelow(const mavlink_message_t &msg, qint64 now);
+    void onVertical(const mavlink_message_t &msg, qint64 now);
     void onTurnRate(double degPerSec, qint64 now);
     /// Too fast a turn round that time for the map and the heading to be told together.
     bool turningAt(qint64 t) const;
     /// Is this return of the DJI map one the mesh is made from?
-    bool forMesh(const Packet &pkt, double x, double y, double z) const;
+    bool forMesh(const Packet &pkt, double x, double y) const;
     void restoreMesh();
+    struct DjiReturn;
+    void meshReturn(const DjiReturn &r);
+    /// A return of the DJI map: its zone is kept once enough readings agree.
+    void confirm(qint64 t, const float (&p)[3], std::uint8_t intensity);
+    /// The ground below or the ceiling above, averaged with the readings round it.
+    void verticalReading(qint64 t, bool up, const float (&p)[3], std::uint8_t intensity);
+    void keepPoint(float e, float n, float u, std::uint8_t intensity);
+    void pruneSupport();
     int meshSource() const { return isDji() ? int(m_djiReturns.size()) : m_mapCount; }
     void livePacket(const Packet &pkt, int dotNum, int dataType, qint64 now);
     void georeferencePacket(const Packet &pkt, int dotNum, int dataType, double vehE, double vehN, double vehU);
@@ -312,15 +333,33 @@ private:
     int m_mapCount = 0;
 
     // The mesh of the cloud, and what is left to put back into it of the map
-    CloudMesher m_mesher;
+    CloudMesher m_mesher;      // of a Livox
+    PatchMesher m_patches;     // of the DJI map
     std::vector<std::array<float, 3>> m_sensorAt;
     double m_sensor[3] = {0, 0, 0};
     int m_restoreAt = 0, m_restoreEnd = 0;
     struct DjiReturn {
         std::array<float, 3> p;
         std::uint32_t from;
+        int readings = 1;   // it is the mean of
     };
     std::vector<DjiReturn> m_djiReturns;
+    /// A cell of the DJI map: what fell in it, and what agrees with it.
+    struct Support {
+        double sum[3] = {0, 0, 0};
+        int own = 0;          // returns in the sum
+        int readings = 0;     // moments something fell here or in a cell beside it
+        qint64 counted = 0;   // the last of them
+        bool kept = false;
+    };
+    std::unordered_map<std::int64_t, Support> m_support;
+    qint64 m_supportPruned = 0;
+    struct Level {
+        qint64 t;
+        std::array<float, 3> p;
+        std::uint32_t from;
+    };
+    std::deque<Level> m_levels[2];   // below, above
     bool m_meshReset = true;
     qint64 m_meshFused = 0, m_meshPosted = 0;
 

@@ -79,7 +79,9 @@ Pro…) are known by name only: their gimbal has no ends drawn, and nothing of t
   the arc is the share of full voltage each motor gets (about 30–37% in hover on an Air 3S), the number
   its RPM. While the log does not come, a gauge of the electric power takes their place.
 - **LIDAR** can draw the aircraft's obstacle map: [below](#obstacle-map).
-- The **LiDAR** cell is the distance of the ground below, up to about 10 m.
+- The **LiDAR** cell is the distance of the ground read by the infrared sensor under the aircraft, up to about
+  7.5 m (8 m on DJI's data sheet). *NO CONTACT*: it sees no ground, being too high, or no longer sends anything.
+  **SENSORS → DISTANCE AND FLOW** has it as *DOWN*, beside *UP*, the distance of what is overhead.
 - **Airspeed** repeats the ground speed: the aircraft has no airspeed sensor.
 - **Satellites**, HDOP, VDOP and the accuracies come with the flight log: until it comes, or on a drone that
   does not send it, satellites and HDOP show `--`.
@@ -127,13 +129,21 @@ map, colours, **CLEAR MAP** and **SAVE MAP .PLY** as a Livox.
 
 - It is the map DJI makes from its cameras and its LiDAR, at the height of the aircraft: not the points of
   the LiDAR. One turn gives one slice; change height to add others. The ground below the aircraft is added
-  as it flies over it.
+  as it flies over it, within the 7.5 m of the sensor below, and so is what is overhead.
+- **READINGS THAT HAVE TO AGREE**, 5: one reading can be wrong, and half of the 25 cm cells of a flight are seen
+  only once. A point is the mean of its zone, and is kept when this many, a fifth of a second apart at least, have
+  fallen in it or right beside it. Of the ground below, which the aircraft flies on from, it is the mean of five
+  readings in a row, if four of them agree within 40 cm. 1 keeps every reading, as it comes.
+- **Attitude**: the map round the aircraft comes already levelled, so only the heading turns it. The distance
+  below is not stretched by a tilt either: on the recorded flights it stayed the height over the ground up to
+  some 20°, where a beam fixed to the aircraft would have read 6% more. Where on the ground it was taken is
+  less sure, so over 10° of tilt the points below and above are left out.
 - **DIRECTIONS → Field of the LiDAR only** keeps the 60° ahead that the LiDAR looks at, and drops the rest and
   the ground. The aircraft does not say which sensor saw what: ahead too its cameras take part, though in the
   dark, when it reports its cameras as unavailable, what is left there is mostly the LiDAR's.
 - **DRAW ONLY WHILE TURNING SLOWER THAN**, 10 °/s: the map and the heading reach the GCS up to some tenths of a
   second apart, and in a turn at 60 °/s a tenth is 6°. Above that, and for 0.4 s after, nothing is drawn and the
-  strip says so. Turn slowly, or in steps, to map all around. 0 draws always.
+  strip says so (no message comes up for it). Turn slowly, or in steps, to map all around. 0 draws always.
 - Directions are 5° apart: about 0.9 m at 10 m. The farthest obstacle seen so far was at 23 m.
 - Over a lit scene it is better: in the dark the aircraft itself says its sensing is reduced.
 - The mount, the lever arm and MIN RANGE are of the Livox and are not applied. The EKF is not
@@ -142,28 +152,36 @@ map, colours, **CLEAR MAP** and **SAVE MAP .PLY** as a Livox.
 ### As a 3D mesh
 
 **DRAW AS**, in the same page, or the last button of the LIDAR strip on the flight screen: *Points*, *3D mesh*,
-or both. The mesh is the weighted average of the returns, as the sonar surfaces of the [ROS page](ROS.md): every
-tenth of a second each cell takes the mean of its returns, the more there are the more it counts, and each
-voxel keeps a running mean of its distance from the surface. What is seen once in passing does not show.
+or both. The map has one height at a time, so the mesh is made for what is mostly round an aircraft, fairly
+regular surfaces: fronts, pitched roofs, ground.
 
-![The same flight along a wall: the points of the obstacle map, and the mesh made from them](images/dji-mesh.jpg)
+- **Zones**: the returns of a 30 cm cell are averaged into one patch of surface, used when it and those beside it
+  have 6 readings. A patch that the aircraft later sees through is taken away.
+- **One height** gives an upright strip, 30 to 60 cm high, all around.
+- **More heights** are joined when they are up to 2.2 m apart along the surface, with the slope they show: upright for a
+  front, inclined for a roof. Never past the edge of what was seen.
 
-![The mesh and the points on the synthetic terrain](images/dji-mesh-terrain.jpg)
+![A flight along a wall: the points of the obstacle map, and the mesh of version 2.2 made from them](images/dji-mesh.jpg)
 
-- Only what the aircraft's LiDAR can have measured makes it: a field of 50° ahead, 25° on each side of the nose
-  (the LiDAR sees 60°), from 0.5 to 25 m. The sides, the back and the ground come from other sensors. The
-  points still show everything DIRECTIONS lets through. **MESH FROM THE FIELD AHEAD** changes the
-  angle, from then on.
+![The mesh of version 2.2 and the points on the synthetic terrain](images/dji-mesh-terrain.jpg)
+
+- It is made from what is 0.5 to 25 m away, all around, and from the ground read by the infrared sensor below.
+  Ahead the LiDAR takes part, at the sides and behind only the cameras: in poor light set **MESH FROM A FIELD OF**
+  to 50°.
 - Nothing measured while it yaws faster than 10 °/s, nor for 0.4 s after, whatever limit is set for the points.
-- So fly **sideways, nose to the object**, and go over it again higher or lower: one pass makes a strip about a
-  metre high, and passes less than that apart join. Where nothing was measured the mesh stays open.
-- **MESH CELL**, 0.3 m, is the size of the voxels, and **MIN SAMPLES**, 1, how much a voxel must have been seen to
-  be drawn. Changing them, or switching to the mesh in flight, makes it again from the returns kept since
-  CLEAR MAP.
+- So fly round the object **in straight sides, nose to it**, at 1 to 2 m/s and 3 to 5 m away, stop to turn at the
+  corners, and go round again every 0.5 m of height, up to above the ridge. At 1 m a front still closes; a roof of 30°
+  has passes 2 m apart along it, the most that is joined.
+- Hedges and trees are no regular surface: they come out as ragged pieces.
+- **MESH CELL**, 0.3 m, is the size of the patches, and **MIN SAMPLES**, 2, how much they must have been seen, three
+  readings counting one. Changing them, or switching to the mesh in flight, makes it again from the returns kept
+  since CLEAR MAP.
 - **MESH COLOR**: height, on the scale of the points, distance from the vehicle, roughness, or grey lines.
 - It keeps the 2 048 chunks of 16³ voxels nearest the aircraft. SAVE MAP .PLY saves the points, not the mesh.
 
-On a recorded flight in front of a wall 3.5 m away the points were spread 10 cm (rms) about it, the mesh 3 cm.
+Tried on a simulated flight round a house of 8 x 10 m with a 30° roof, with noise, wrong readings and a drifting
+position: with a pass every 0.5 m walls and roof came out within some 10 cm, the walls typically 3 to 7° off their slope
+and the roof 15 to 17°, more at the ridge and the eaves. Not yet on a real flight round a building.
 
 {: .warning }
 > A picture of what was seen, not a warning system: an empty direction means that nothing was detected
@@ -277,7 +295,8 @@ A reply, unlike a push, has a status byte first: every offset moves by one.
 
 | Offset | Type | Field | MAVLink | |
 |-------:|------|-------|---------|---|
-| 4 | u16 | Distance of the ground below, mm; 60000 = out of range | DISTANCE_SENSOR | A |
+| 2 | u16 | Distance of what is overhead, mm; 60000 = nothing seen. Read from 0.6 to 4.7 m, not yet against a ceiling of known height | DISTANCE_SENSOR, up | A |
+| 4 | u16 | Distance of the ground below, mm; 60000 = out of range. Up to some 7.5 m it repeats the sensor of `0x0010`; past that it goes on up to 24 m with something else, probably the cameras, seen 4.8 m off: not used | DISTANCE_SENSOR, down, while `0x0010` does not come | A |
 | 6 | u16 | Number of directions, 360 | | A |
 | 8 | u16 × 360 | Distance per degree, mm, clockwise from the nose; 60000 = nothing seen. Equal over 5° round each multiple of 5 | OBSTACLE_DISTANCE | A |
 
@@ -304,6 +323,7 @@ checked on the recording, against each other and against the telemetry.
 
 | Type | Content | MAVLink | |
 |------|---------|---------|---|
+| `0x0010` | The infrared sensor under the aircraft, in the record of the old ultrasonic one: distance (0, u16 mm; 65535 without one), valid (2, u8), a counter at 20 Hz (3, u8), of which the log has every second or fourth | DISTANCE_SENSOR, down | A |
 | `0x0800`, `0x0801` | The two inertial units, 5 and 15 Hz: barometric altitude (16, f32 m), acceleration (20, 3 × f32 g), turn rate (32, 3 × f32 rad/s), compass (100, 3 × i16, reversed, about 33 per µT), temperature of the unit and of the barometer (106 and 110, i16, 0.01 °C) | SCALED_IMU, SCALED_IMU2, SCALED_PRESSURE, VIBRATION | A |
 | `0x0811` | Flags of the filter (52, u16): `0x00C0` the distance of the ground is in use | NAMED_VALUE_FLOAT `EKF_GROUND` | A |
 | `0x0830` | GNSS receiver, 5 Hz: longitude, latitude (8, 12, i32 1e-7°), speed (20, 3 × f32 cm/s), HDOP and PDOP (32, 36, f32, hundredths), fix (40, f32), accuracies (44, 48, f32 mm; 52, f32 cm/s), satellites (64, u16). VDOP from the other two | GPS_RAW_INT | A |

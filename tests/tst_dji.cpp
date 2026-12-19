@@ -108,11 +108,11 @@ QByteArray battery(bool reply, int mv = 15348, int percent = 55)
 }
 
 /// The obstacle map (24:08): one value per degree, the same over 5 of them round each multiple of 5.
-QByteArray obstacles(int defaultMm, const QMap<int, int> &mmAt, int downMm)
+QByteArray obstacles(int defaultMm, const QMap<int, int> &mmAt, int downMm, int upMm = 60000)
 {
     QByteArray p(728, '\0');
     p[0] = 1;
-    put(p, 2, quint16(60000));
+    put(p, 2, quint16(upMm));
     put(p, 4, quint16(downMm));
     put(p, 6, quint16(360));
     for (int k = 0; k < 360; ++k) put(p, 8 + k * 2, quint16(mmAt.value((k + 2) / 5 * 5 % 360, defaultMm)));
@@ -570,10 +570,62 @@ private slots:
         // Out of range downwards: no distance, not the last one
         r.dji.push(frame(0x24, 8, obstacles(60000, {}, 60000)));
         QVERIFY(!r.state.rangefinderDist);
+        QVERIFY(r.state.rangefinderNoContact);
         // Another layout is refused
         r.dji.push(frame(0x24, 8, obstacles(60000, {}, 5000).left(400)));
         QCOMPARE(r.count(MAVLINK_MSG_ID_OBSTACLE_DISTANCE), 2);
         QCOMPARE(r.dji.rejected(), quint64(1));
+    }
+
+    // The sensor under the aircraft (flight log, 0x0010) and the ceiling above (24:08)
+    void groundSensor()
+    {
+        const auto reading = [](int mm, bool valid, int count) {
+            QByteArray d(4, '\0');
+            put(d, 0, quint16(mm));
+            d[2] = valid;
+            d[3] = char(count);
+            return d;
+        };
+        Rig r;
+        r.dji.push(frame(3, 0x43, osd({})));
+        QVERIFY(!r.state.rangefinderDist && !r.state.rangefinderNoContact);   // never heard
+
+        // While the record does not come the map stands in, within the reach of the sensor only
+        r.dji.push(frame(0x24, 8, obstacles(60000, {}, 2060, 1950)));
+        QCOMPARE(r.state.rangefinderDist.value_or(0), 2.06);
+        QCOMPARE(r.reading("DISTANCE AND FLOW", "DOWN"), QStringLiteral("2.06"));
+        QCOMPARE(r.reading("DISTANCE AND FLOW", "UP"), QStringLiteral("1.95"));
+        r.dji.push(frame(0x24, 8, obstacles(60000, {}, 11019)));
+        QVERIFY(!r.state.rangefinderDist && r.state.rangefinderNoContact);
+        QCOMPARE(r.reading("DISTANCE AND FLOW", "UP"), QStringLiteral("OUT OF RANGE"));
+
+        // Its own record wins over the map
+        r.log(logRecord(0x0010, kSecond, reading(1453, true, 31)));
+        QCOMPARE(r.state.rangefinderDist.value_or(0), 1.45);
+        QVERIFY(!r.state.rangefinderNoContact);
+        r.dji.push(frame(0x24, 8, obstacles(60000, {}, 5000)));
+        QCOMPARE(r.state.rangefinderDist.value_or(0), 1.45);
+        r.log(logRecord(0x0010, kSecond * 2, reading(65535, false, 35)));
+        QVERIFY(!r.state.rangefinderDist && r.state.rangefinderNoContact);
+
+        // Landed: neither of them comes, and the last distance goes
+        r.log(logRecord(0x0010, kSecond * 3, reading(30, true, 39)));
+        QCOMPARE(r.state.rangefinderDist.value_or(0), 0.03);
+        r.now += 1000;
+        r.dji.push(frame(3, 0x43, osd({})));
+        QVERIFY(r.state.rangefinderDist);
+        r.now += 1000;
+        r.dji.push(frame(3, 0x43, osd({})));
+        QVERIFY(!r.state.rangefinderDist && r.state.rangefinderNoContact);
+        const int sent = r.count(MAVLINK_MSG_ID_DISTANCE_SENSOR);
+        r.now += 5000;
+        r.dji.push(frame(3, 0x43, osd({})));
+        QCOMPARE(r.count(MAVLINK_MSG_ID_DISTANCE_SENSOR), sent);   // said once
+
+        const quint64 bad = r.dji.rejected();
+        r.log(logRecord(0x0010, kSecond * 9, QByteArray(6, '\0')));
+        QCOMPARE(r.dji.rejected(), bad + 1);
     }
 
     void cameraAndZoom()
