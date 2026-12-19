@@ -1,11 +1,13 @@
 #include "link/NetTransports.h"
 
+#include "core/Adb.h"
 #include "core/Clock.h"
 #include "core/DebugLog.h"
 
 #include <QEventLoop>
 #include <QMetaObject>
 #include <QPointer>
+#include <QProcess>
 #include <QTimer>
 
 using namespace Qt::StringLiterals;
@@ -107,6 +109,24 @@ TcpTransport::TcpTransport(QString host, quint16 port, QString protocol, QObject
 
 TcpTransport::~TcpTransport() { close(); }
 
+/// `adb forward tcp:PORT tcp:PORT`, waited for in open()'s loop; empty, or why it failed.
+QString TcpTransport::forwardUsb(QEventLoop &loop)
+{
+    const QString exe = adb::program();
+    if (exe.isEmpty()) return u"adb not found: install the Android platform-tools"_s;
+    const QString rule = u"tcp:%1"_s.arg(m_port);
+    QProcess p;
+    QTimer::singleShot(kAdbMs, &p, &QProcess::kill);
+    connect(&p, &QProcess::finished, &loop, &QEventLoop::quit);
+    connect(&p, &QProcess::errorOccurred, &loop, &QEventLoop::quit, Qt::QueuedConnection);
+    p.start(exe, {u"forward"_s, rule, rule}, QIODevice::ReadOnly);
+    if (p.state() != QProcess::NotRunning) loop.exec();
+    if (p.state() != QProcess::NotRunning) return u"disconnected while connecting"_s;   // close() ended the loop
+    if (p.error() == QProcess::FailedToStart) return u"adb could not be started"_s;
+    if (p.exitStatus() != QProcess::NormalExit) return u"adb does not answer"_s;
+    return p.exitCode() == 0 ? QString() : adb::explain(QString::fromUtf8(p.readAllStandardError()));
+}
+
 bool TcpTransport::open(QString *error)
 {
     // Never a blocking wait: this thread serves every link
@@ -116,6 +136,14 @@ bool TcpTransport::open(QString *error)
     QTimer timer;
     timer.setSingleShot(true);
     connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
+    QString usb;
+    if (m_overUsb) {
+        usb = forwardUsb(loop);
+        if (!self) return false;
+        if (!usb.isEmpty()) LOG_W("link") << "adb forward" << m_port << "failed:" << usb;
+    }
+    // Without the cable nothing will start to listen meanwhile: one try
+    const int attempts = usb.isEmpty() ? kAttempts : 1;
     for (int attempt = 1;; ++attempt) {
         if (m_closing) { m_openLoop = nullptr; return false; }
         m_sock = new QTcpSocket(this);
@@ -129,12 +157,12 @@ bool TcpTransport::open(QString *error)
         if (m_closing) { m_openLoop = nullptr; return false; }
         if (m_sock->state() == QAbstractSocket::ConnectedState) break;
         const QString why = m_sock->error() == QAbstractSocket::UnknownSocketError ? u"no answer"_s : m_sock->errorString();
-        LOG_I("mavlink") << u"TCP attempt %1/%2 failed: %3"_s.arg(attempt).arg(kAttempts).arg(why);
+        LOG_I("mavlink") << u"TCP attempt %1/%2 failed: %3"_s.arg(attempt).arg(attempts).arg(why);
         delete m_sock;
         m_sock = nullptr;
-        if (attempt == kAttempts) {
+        if (attempt == attempts) {
             m_openLoop = nullptr;
-            if (error) *error = why;
+            if (error) *error = usb.isEmpty() ? why : usb;
             return false;
         }
         timer.start(kRetryMs);
@@ -144,7 +172,10 @@ bool TcpTransport::open(QString *error)
     m_openLoop = nullptr;
     m_sock->disconnect(&loop);
     LOG_I("mavlink") << u"TCP connected to %1:%2"_s.arg(m_host).arg(m_port);
-    connect(m_sock, &QTcpSocket::readyRead, this, [this] { emit received(m_sock->readAll()); });
+    connect(m_sock, &QTcpSocket::readyRead, this, [this] {
+        m_gotBytes = true;
+        emit received(m_sock->readAll());
+    });
     // Data may already be buffered if the peer sent immediately on accept; deliver once the caller wires received()
     if (m_sock->bytesAvailable() > 0) {
         QMetaObject::invokeMethod(this, [this] {
@@ -154,7 +185,10 @@ bool TcpTransport::open(QString *error)
     // The vehicle side closing the link must end the connection (fixes the
     // Electron version, where STATE.connected stayed true)
     connect(m_sock, &QTcpSocket::disconnected, this, [this] {
-        if (!m_closing) emit closed(u"TCP closed"_s);
+        if (m_closing) return;
+        // adb accepts the connection whatever there is on the controller, then closes it
+        if (m_overUsb && !m_gotBytes) emit warning(u"DJI controller: nothing answers on port %1. Is CORV Sniffer open on it?"_s.arg(m_port));
+        emit closed(u"TCP closed"_s);
     });
     connect(m_sock, &QTcpSocket::errorOccurred, this, [this](QAbstractSocket::SocketError e) {
         if (m_closing || e == QAbstractSocket::RemoteHostClosedError) return;

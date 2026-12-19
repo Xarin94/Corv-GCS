@@ -13,8 +13,8 @@ const QList<LinkType> &all()
         {"msp-tcp", Protocol::Msp, Medium::Tcp, "MSP TCP (INAV SITL)", "127.0.0.1", 5760, ""},
         {"dji-serial", Protocol::Dji, Medium::Serial, "DJI Bluetooth / serial", "", 0,
          "Telemetry from the bridge app on the DJI controller, as a Bluetooth serial port. The link only listens: nothing is sent to the aircraft."},
-        {"dji-tcp", Protocol::Dji, Medium::Tcp, "DJI USB (ADB)", "127.0.0.1", 14650,
-         "USB cable to the DJI controller, after: adb forward tcp:14650 tcp:14650. The link only listens: nothing is sent to the aircraft."},
+        {"dji-tcp", Protocol::Dji, Medium::Tcp, "DJI USB (ADB)", "127.0.0.1", 14652,
+         "USB cable to the DJI controller, with USB debugging on and CORV Sniffer open. The FPV button shows its live view over the same cable. The link only listens: nothing is sent to the aircraft."},
         {"dji-udp", Protocol::Dji, Medium::Udp, "DJI Wi-Fi (UDP)", "", 14651,
          "Write this PC's address and port in the bridge app. The link only listens: nothing is sent to the aircraft."},
     };

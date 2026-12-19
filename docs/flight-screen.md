@@ -583,7 +583,8 @@ them. With only the pack voltage (the usual power module) the menu says so and g
 ## FPV video
 
 The FPV button shows an RTSP camera stream (SIYI HM30 / A8 and similar; address, port, path and frame
-rate in [SYS CONFIG → SIYI CAMERA STREAM](sys-config.md#siyi-camera-stream)), H.264 or H.265, decoded
+rate in [SYS CONFIG → FPV CAMERA STREAM](sys-config.md#fpv-camera-stream)), or the live view of a
+[DJI controller on the USB cable](dji.md#live-view), H.264 or H.265, decoded
 in hardware when the PC can and by the program itself when it cannot. RTP comes over TCP, or over UDP
 when the camera refuses that. A status line in the middle says when the stream is starting, cannot be
 reached or has ended; a click while it is connecting gives up. In AR mode the schematic 3D view —

@@ -75,7 +75,13 @@ void LinkManager::open(const QString &type, const QString &address, int portOrBa
         }
         case linktype::Medium::Tcp: {
             const quint16 p = quint16(portOrBaud ? portOrBaud : t->port);
-            openTransport(new TcpTransport(at, p, label), type, u"tcp:%1:%2"_s.arg(at.toLower()).arg(p), profile);
+            auto *tcp = new TcpTransport(at, p, label);
+            // On this computer it is the cable to the controller, or a simulator of it
+            if (type == QLatin1String(kDjiTcp) && (at == "127.0.0.1"_L1 || at.compare("localhost"_L1, Qt::CaseInsensitive) == 0)) {
+                tcp->setOverUsb(true);
+                connect(tcp, &Transport::warning, this, &LinkManager::linkWarning);
+            }
+            openTransport(tcp, type, u"tcp:%1:%2"_s.arg(at.toLower()).arg(p), profile);
             break;
         }
         case linktype::Medium::Udp: {

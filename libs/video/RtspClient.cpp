@@ -14,7 +14,7 @@ using namespace Qt::StringLiterals;
 
 namespace corv {
 
-RtspClient::RtspClient(const QString &url, QObject *parent) : QObject(parent), m_url(url), m_parsed(url) {}
+RtspClient::RtspClient(const QString &url, QObject *parent) : VideoSource(parent), m_url(url), m_parsed(url) {}
 
 RtspClient::~RtspClient() { close(); }
 

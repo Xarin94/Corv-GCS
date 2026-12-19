@@ -6,6 +6,7 @@ add_library(corv_core STATIC
     ElectronSettings.h ElectronSettings.cpp
     DebugLog.h DebugLog.cpp
     Inflate.h Inflate.cpp
+    Adb.h Adb.cpp
     Clock.h
 )
 target_include_directories(corv_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)

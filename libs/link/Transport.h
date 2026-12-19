@@ -38,6 +38,8 @@ signals:
     void received(const QByteArray &bytes);
     /// The far side or the OS closed the pipe; reason for the log.
     void closed(const QString &reason);
+    /// Something the user has to know while the pipe opens or closes.
+    void warning(const QString &text);
 };
 
 } // namespace corv

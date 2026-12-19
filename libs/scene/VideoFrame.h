@@ -6,7 +6,9 @@
 #include <QByteArray>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QRect>
 #include <QSize>
+#include <cstring>
 #include <memory>
 
 namespace corv {
@@ -24,6 +26,28 @@ struct VideoFrame {
     QByteArray y, u, v;
 
     QSize size() const { return {width, height}; }
+
+    /// A part of the picture, r inside it and on even coordinates.
+    VideoFrame cropped(const QRect &r) const
+    {
+        if (r == QRect(0, 0, width, height)) return *this;
+        const auto cut = [](const QByteArray &p, int stride, int x, int top, int bytes, int rows) {
+            QByteArray out(qsizetype(bytes) * rows, Qt::Uninitialized);
+            for (int i = 0; i < rows; ++i)
+                std::memcpy(out.data() + qsizetype(i) * bytes, p.constData() + qsizetype(top + i) * stride + x, size_t(bytes));
+            return out;
+        };
+        const int sx = chromaWidth < width ? 2 : 1, sy = chromaHeight < height ? 2 : 1, n = interleaved ? 2 : 1;
+        VideoFrame f = *this;
+        f.width = r.width();
+        f.height = r.height();
+        f.chromaWidth = r.width() / sx;
+        f.chromaHeight = r.height() / sy;
+        f.y = cut(y, width, r.x(), r.y(), r.width(), r.height());
+        f.u = cut(u, chromaWidth * n, r.x() / sx * n, r.y() / sy, f.chromaWidth * n, f.chromaHeight);
+        if (!interleaved) f.v = cut(v, chromaWidth, r.x() / sx, r.y() / sy, f.chromaWidth, f.chromaHeight);
+        return f;
+    }
 };
 using VideoFramePtr = std::shared_ptr<const VideoFrame>;
 

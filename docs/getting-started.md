@@ -120,7 +120,7 @@ go to the per-user data folder. Custom aircraft models (`.glb` / `.gltf`) go in 
 | MAVLink TCP | SITL, also through WSL on Windows | `127.0.0.1:5760` |
 | MSP Serial (INAV / Betaflight) | The flight controller's USB or a telemetry UART | 115 200 baud; *Slow link* polling for long-range radios |
 | MSP TCP (INAV SITL) | INAV's simulator | |
-| DJI Bluetooth / serial, DJI USB (ADB), DJI Wi-Fi (UDP) | A DJI aircraft (checked on an Air 3S), through the bridge app on its controller: [DJI](dji.md) | TCP `127.0.0.1:14650`, UDP port 14651 |
+| DJI Bluetooth / serial, DJI USB (ADB), DJI Wi-Fi (UDP) | A DJI aircraft (checked on an Air 3S), through the bridge app on its controller: [DJI](dji.md) | TCP `127.0.0.1:14652`, UDP port 14651 |
 
 **SCAN** lists the serial ports; **CONNECT** opens the link and requests the data streams. The
 **FIRMWARE INFO** panel shows what answered. A cellular module (LTEtelem) is connected from

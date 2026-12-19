@@ -2,11 +2,13 @@
 // of the Electron version), the RTSP session against a server in the test (TCP, the
 // 461 fallback to UDP, refusals, a camera that goes away), and one picture of each
 // codec through the decoder.
+#include "video/AdbScreen.h"
 #include "video/FpvStream.h"
 #include "video/RtspClient.h"
 #include "video/VideoDecoder.h"
 
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTest>
@@ -306,6 +308,82 @@ private slots:
             QTRY_COMPARE(done.count(), 1);
             QVERIFY(!done[0][0].toString().isEmpty());
         }
+    }
+
+    // The controller's screen: units cut out of the byte stream wherever it is split
+    void annexB()
+    {
+        const QByteArray sc4("\0\0\0\1", 4), sc3("\0\0\1", 3);
+        const QByteArray sps("\x67\x42\x11", 3), pps("\x68\xce", 2), idr("\x65\x88\x01\x02", 4), idr2("\x65\x40\x03", 3), p("\x41\x9a\x05", 3);
+        const QByteArray stream = sc4 + sps + sc4 + pps + sc4 + idr + sc3 + idr2 + sc4 + p + sc4 + p;
+        for (int chunk = 1; chunk <= stream.size(); ++chunk) {
+            AnnexBSplitter split;
+            QList<QByteArray> nals;
+            QList<bool> lasts;
+            for (int i = 0; i < stream.size(); i += chunk)
+                split.push(stream.mid(i, chunk), [&](const QByteArray &n, bool last) { nals << n; lasts << last; });
+            QCOMPARE(nals, (QList<QByteArray>{sps, pps, idr, idr2, p}));   // the last one waits for its end
+            QCOMPARE(lasts, (QList<bool>{false, false, false, true, true}));   // two slices, one picture
+        }
+    }
+
+    void djiFlyCut()
+    {
+        QCOMPARE(djiFlyPicture({1920, 1200}, 0), QRect(0, 120, 1920, 1080));
+        QCOMPARE(djiFlyPicture({1920, 1200}, 16.0 / 9), QRect(0, 120, 1920, 1080));
+        QCOMPARE(djiFlyPicture({1920, 1200}, 4.0 / 3), QRect(240, 120, 1440, 1080));
+        QCOMPARE(djiFlyPicture({1920, 1080}, 4.0 / 3), QRect(0, 0, 1920, 1080));   // not measured: all of it
+
+        VideoFrame f;
+        f.width = 4; f.height = 4; f.chromaWidth = 2; f.chromaHeight = 2;
+        f.interleaved = true;
+        f.y = "abcdefghijklmnop";
+        f.u = "UVuvXYxy";
+        const VideoFrame c = f.cropped({2, 2, 2, 2});
+        QCOMPARE(c.size(), QSize(2, 2));
+        QCOMPARE(c.y, QByteArray("klop"));
+        QCOMPARE(c.u, QByteArray("xy"));
+    }
+
+    // A recorder that ends, or that is renewed, is followed by another; one that never
+    // gives a picture ends the source with what it said
+    void adbScreen()
+    {
+        const QString python = QStandardPaths::findExecutable(u"python"_s).isEmpty() ? u"python3"_s : u"python"_s;
+        if (QStandardPaths::findExecutable(python).isEmpty()) QSKIP("no Python for the stand-in of adb");
+        const QString good = u"import sys,time\n"
+                             "o=sys.stdout.buffer\n"
+                             "o.write(b'\\0\\0\\0\\1\\x67\\x42\\x11\\0\\0\\0\\1\\x68\\xce\\0\\0\\0\\1\\x65\\x88\\x01')\n"
+                             "for i in range(40):\n"
+                             " o.write(b'\\0\\0\\0\\1\\x41\\x9a\\x05');o.flush();time.sleep(.02)\n"_s;
+        {
+            AdbScreen s;
+            s.setCommand(python, {u"-c"_s, good});
+            s.setRenewMs(400);
+            QSignalSpy playing(&s, &VideoSource::playing), done(&s, &VideoSource::finished);
+            int keys = 0, all = 0;
+            qint64 last = -1;
+            bool ordered = true;
+            connect(&s, &VideoSource::accessUnit, &s, [&](const AccessUnit &au, qint64 t) {
+                keys += au.key;
+                ++all;
+                ordered = ordered && t >= last;
+                last = t;
+            });
+            s.start();
+            QTRY_VERIFY_WITH_TIMEOUT(keys >= 3, 15000);
+            QCOMPARE(playing.count(), 1);
+            QCOMPARE(done.count(), 0);
+            QVERIFY(all > 20);
+            QVERIFY(ordered);
+            s.stop();
+        }
+        AdbScreen s;
+        s.setCommand(python, {u"-c"_s, u"import sys; sys.stderr.write('error: no devices/emulators found')"_s});
+        QSignalSpy done(&s, &VideoSource::finished);
+        s.start();
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 15000);
+        QVERIFY(done[0][0].toString().contains(u"USB"_s));
     }
 
     void decoder_data()

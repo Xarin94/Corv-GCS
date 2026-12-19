@@ -2,6 +2,8 @@
 
 #include "core/Clock.h"
 #include "core/DebugLog.h"
+#include "video/AdbScreen.h"
+#include "video/RtspClient.h"
 
 #include <QTimer>
 #include <algorithm>
@@ -63,13 +65,15 @@ void FpvStream::start(const QString &url, int targetFps)
     reset();
     m_framePeriodMs = 1000.0 / std::clamp(targetFps, 1, 60);
     LOG_I("fpv") << "starting" << url << "at up to" << std::clamp(targetFps, 1, 60) << "fps";
-    m_client = new RtspClient(url, this);
-    connect(m_client, &RtspClient::playing, this, [this] {
+    m_djiScreen = url == QLatin1String(AdbScreen::kUrl);
+    if (m_djiScreen) m_client = new AdbScreen(this);
+    else m_client = new RtspClient(url, this);
+    connect(m_client, &VideoSource::playing, this, [this] {
         LOG_I("fpv") << "stream" << (m_client->codec() == VideoCodec::H265 ? "H265" : "H264") << "over" << m_client->transport().toUpper();
         if (openDecoder(true)) m_watchdog->start(kFirstFrameTimeoutMs);
     });
-    connect(m_client, &RtspClient::accessUnit, this, &FpvStream::onAccessUnit);
-    connect(m_client, &RtspClient::finished, this, &FpvStream::end);
+    connect(m_client, &VideoSource::accessUnit, this, &FpvStream::onAccessUnit);
+    connect(m_client, &VideoSource::finished, this, &FpvStream::end);
     m_client->start();
 }
 
@@ -144,9 +148,9 @@ void FpvStream::show(VideoFramePtr f, qint64 arrivalMs)
     if (m_started && at < m_nextFrameMs - m_framePeriodMs / 4) return;
     m_nextFrameMs = at - m_nextFrameMs > m_framePeriodMs ? at + m_framePeriodMs : m_nextFrameMs + m_framePeriodMs;
     ++m_shown;
-    const int w = f->width, h = f->height;
     // When it arrived, for the pose it was taken at (the planes are shared, not copied)
-    auto stamped = std::make_shared<VideoFrame>(*f);
+    auto stamped = std::make_shared<VideoFrame>(m_djiScreen ? f->cropped(djiFlyPicture(f->size(), m_aspect)) : *f);
+    const int w = stamped->width, h = stamped->height;
     stamped->arrivalMs = arrivalMs;
     VideoMailbox::instance().put(std::move(stamped));
     if (m_started) return;

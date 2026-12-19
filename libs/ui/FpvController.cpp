@@ -1,12 +1,19 @@
 #include "ui/FpvController.h"
 
+#include "core/Clock.h"
 #include "core/DebugLog.h"
 #include "core/Settings.h"
+#include "link/LinkManager.h"
+#include "link/LinkTypes.h"
+#include "vehicle/VehicleHub.h"
+#include "video/AdbScreen.h"
 #include "video/FpvStream.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <algorithm>
+#include <cmath>
+#include <numbers>
 
 using namespace Qt::StringLiterals;
 
@@ -21,7 +28,7 @@ QJsonObject settings()
 }
 } // namespace
 
-FpvController::FpvController(QObject *parent) : QObject(parent), m_stream(new FpvStream)
+FpvController::FpvController(const VehicleHub *hub, QObject *parent) : QObject(parent), m_hub(hub), m_stream(new FpvStream)
 {
     s_instance = this;
     m_thread.setObjectName(u"video"_s);
@@ -40,6 +47,7 @@ FpvController::FpvController(QObject *parent) : QObject(parent), m_stream(new Fp
         if (!m_connecting && !m_connected) return;
         m_connecting = m_connected = false;
         m_mode = 0;
+        m_aspectTimer.stop();
         m_info.clear();
         emit changed();
         if (!wasStarted) showStatus(u"Connection failed: "_s + (error.isEmpty() ? u"closed by the camera"_s : error), true);
@@ -53,6 +61,10 @@ FpvController::FpvController(QObject *parent) : QObject(parent), m_stream(new Fp
         m_status.clear();
         emit statusChanged();
     });
+    // Photo or video mode changes the part of the controller's screen that is picture
+    m_aspectTimer.setInterval(500);
+    connect(&m_aspectTimer, &QTimer::timeout, this, &FpvController::tellAspect);
+    if (m_hub) connect(m_hub, &VehicleHub::connectionChanged, this, &FpvController::urlChanged);
 }
 
 FpvController::~FpvController()
@@ -65,8 +77,35 @@ FpvController::~FpvController()
 
 bool FpvController::available() const { return VideoDecoder::available(); }
 
+bool FpvController::djiUsb() const
+{
+    const QString source = settings().value(u"source"_s).toString();
+    if (source == "dji-usb"_L1) return true;
+    if (source == "rtsp"_L1 || !m_hub) return false;
+    const auto s = m_hub->snapshot();
+    return s && s->connected && s->connectionType == QLatin1String(LinkManager::kDjiTcp);
+}
+
+/// The DJI camera's picture, width over height, from the angles of view in its telemetry; 0 not known.
+double FpvController::pictureAspect() const
+{
+    const auto s = m_hub ? m_hub->snapshot() : nullptr;
+    if (!s || linktype::protocolOf(s->connectionType) != linktype::Protocol::Dji || !s->cameraFovTime || wallMs() - s->cameraFovTime > 5000 || s->cameraHfov <= 0 || s->cameraVfov <= 0) return 0;
+    constexpr double half = std::numbers::pi / 360;
+    return std::tan(s->cameraHfov * half) / std::tan(s->cameraVfov * half);
+}
+
+void FpvController::tellAspect()
+{
+    const double a = pictureAspect();
+    if (a == 0 || std::abs(a - m_aspect) < 0.01) return;   // telemetry lost: as it was
+    m_aspect = a;
+    QMetaObject::invokeMethod(m_stream, [s = m_stream, a] { s->setPictureAspect(a); }, Qt::QueuedConnection);
+}
+
 QString FpvController::url() const
 {
+    if (djiUsb()) return QLatin1String(AdbScreen::kUrl);
     const QJsonObject o = settings();
     auto text = [&](const QString &key, const QString &def) {
         const QString v = o.value(key).toString().trimmed();
@@ -118,6 +157,8 @@ void FpvController::start()
     m_connected = false;
     emit changed();
     showStatus(u"Connecting to camera..."_s);
+    tellAspect();
+    if (djiUsb()) m_aspectTimer.start();
     QMetaObject::invokeMethod(m_stream, [s = m_stream, url = url(), fps = fps()] { s->start(url, fps); }, Qt::QueuedConnection);
 }
 
@@ -127,6 +168,7 @@ void FpvController::stop()
     QMetaObject::invokeMethod(m_stream, &FpvStream::stop, Qt::QueuedConnection);
     m_connecting = m_connected = false;
     m_mode = 0;
+    m_aspectTimer.stop();
     m_info.clear();
     emit changed();
     showStatus(u"Stream stopped"_s);

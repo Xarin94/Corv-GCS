@@ -54,6 +54,10 @@ public:
     TcpTransport(QString host, quint16 port, QString protocol = QStringLiteral("MAVLink"), QObject *parent = nullptr);
     ~TcpTransport() override;
 
+    /// The port is one of the Android device on the USB cable: open() runs `adb forward`
+    /// first. Not fatal when that fails: the port may have been forwarded by other means.
+    void setOverUsb(bool on) { m_overUsb = on; }
+
     bool open(QString *error) override;
     void close() override;
     qint64 write(const QByteArray &bytes) override;
@@ -64,7 +68,12 @@ public:
     static constexpr int kConnectMs = 3000;
     static constexpr int kRetryMs = 2000;
 
+    static constexpr int kAdbMs = 15000;   // the first time the adb server has to start
+
 private:
+    QString forwardUsb(QEventLoop &loop);
+
+    bool m_overUsb = false, m_gotBytes = false;
     QTcpSocket *m_sock = nullptr;
     QEventLoop *m_openLoop = nullptr;
     QString m_host;

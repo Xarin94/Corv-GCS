@@ -19,7 +19,7 @@ The page is three columns, one theme each, read top to bottom:
 |----------------|---------|--------------|
 | [FLIGHT STACK](#flight-stack) — ArduPilot, INAV or Betaflight | [3D VIEW](#3d-view) — model, terrain, light, quality and range | [AIRSPACE](#airspace) — ADS-B traffic, UAS geo zones |
 | [NAVIGATION](#navigation) — absolute (GPS) or relative position | [HUD DATA FIELDS](#hud-data-fields) — the six data cells of the FLIGHT card | [BATTERY GAUGE](#battery-gauge) — cells and voltage per cell for the percentage |
-| [ROTOR LOAD](#rotor-load) — the motor output schematic | [SIYI CAMERA STREAM](#siyi-camera-stream) — the FPV video address | [OFFLINE DATA DOWNLOAD](#offline-data-download) — imagery and elevation ahead of time |
+| [ROTOR LOAD](#rotor-load) — the motor output schematic | [FPV CAMERA STREAM](#fpv-camera-stream) — the FPV video address | [OFFLINE DATA DOWNLOAD](#offline-data-download) — imagery and elevation ahead of time |
 | [MAVLINK STREAM RATES](#mavlink-stream-rates) — how often the vehicle sends each group | [CAMERA GEOLOCATION](#camera-geolocation) — the fixed camera, for points located on the picture | [FFT FROM LOGS](#fft-from-logs) — resolution of the spectra computed from a `.bin` |
 | | [SAR SURVEY](#sar-survey) — the ground already searched, marked on the terrain | [APPLICATION](#application) — language, debug log |
 | | | [UPDATES](#updates) — the check for a new version |
@@ -159,12 +159,13 @@ multiplier and the unit label:
 
 **RESET DEFAULTS** goes back to Airspeed, Ground Spd, G-Load / Altitude, Terr Alt, LiDAR.
 
-## SIYI CAMERA STREAM
+## FPV CAMERA STREAM
 
-The RTSP video for the [FPV button](flight-screen.md#fpv-video):
+The video for the [FPV button](flight-screen.md#fpv-video):
 
 | Field | Default (SIYI) |
 |-------|----------------|
+| **SOURCE** | *Auto*: the [live view of the DJI controller](dji.md#live-view) while its telemetry comes over the USB cable, the RTSP camera otherwise. Or always one of the two. |
 | **IP ADDRESS** | 192.168.144.25 |
 | **RTSP PORT** | 8554 |
 | **STREAM PATH** | /main.264 |

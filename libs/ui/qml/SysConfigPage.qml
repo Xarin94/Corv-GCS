@@ -517,7 +517,17 @@ Item {
                 }
 
                 SysPanel {
-                    title: "SIYI CAMERA STREAM"
+                    title: "FPV CAMERA STREAM"
+                    SysRow {
+                        label: "SOURCE"
+                        CfgSelect {
+                            width: parent.width
+                            options: [{ value: "auto", label: "Auto" }, { value: "rtsp", label: "RTSP camera" },
+                                      { value: "dji-usb", label: "DJI controller (USB)" }]
+                            value: String(SysConfig.jsonField("fpv-settings", "source", "auto"))
+                            onPicked: (v) => SysConfig.setJsonField("fpv-settings", "source", v)
+                        }
+                    }
                     SysRow {
                         label: "IP ADDRESS"
                         CfgInput { width: parent.width; text: String(SysConfig.jsonField("fpv-settings", "ip", "192.168.144.25")); onCommitted: (t) => SysConfig.setJsonField("fpv-settings", "ip", t) }
@@ -542,7 +552,7 @@ Item {
                                 : Fpv.connected ? Fpv.streamInfo : Fpv.connecting ? "connecting…" : "off")
                         }
                     }
-                    SysRow { note: "Opened by the FPV button at the top right. Network adapter: static IP in the 192.168.144.x subnet. TARGET FPS is the most frames shown a second: a stream that sends more is decoded in full and thinned out." }
+                    SysRow { note: "Opened by the FPV button at the top right. AUTO takes the live view of the DJI controller while its telemetry comes over the USB cable, the RTSP camera otherwise. RTSP network adapter: static IP in the 192.168.144.x subnet. TARGET FPS is the most frames shown a second: a stream that sends more is decoded in full and thinned out." }
                 }
 
                 SysPanel {

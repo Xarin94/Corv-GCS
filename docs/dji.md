@@ -35,7 +35,7 @@ pages that need an autopilot and sets the LIDAR page on the aircraft's obstacle 
 | CONNECTION TYPE | On the controller | On the PC |
 |-----------------|-------------------|-----------|
 | **DJI Bluetooth / serial** | Pair the PC, switch on the Bluetooth serial port in the app | **Windows**: add an *outgoing* COM port towards "DUML Serial" in the Bluetooth settings, then SCAN. **Linux**: run the bridge script below and write its port in **OR PORT PATH** |
-| **DJI USB (ADB)** | USB debugging on, cable connected | `adb forward tcp:14650 tcp:14650`, then CONNECT |
+| **DJI USB (ADB)** | USB debugging on, cable connected, the app open (2.8 or later) | Android platform-tools (`adb`) installed, then CONNECT: the GCS runs `adb forward` by itself |
 | **DJI Wi-Fi (UDP)** | Write the PC's address in the app, `192.168.x.x:14651` | CONNECT; the firewall has to let UDP 14651 in |
 
 ```bash
@@ -45,6 +45,21 @@ python3 pc-bridge/usb_mavlink_serial_bridge.py --bluetooth AA:BB:CC:DD:EE:FF --c
 
 The Bluetooth link is a classic serial port (SPP), not Bluetooth Low Energy. It transmits on 2.4 GHz:
 set the DJI video link to 5.8 GHz where that is allowed.
+
+**The USB cable is the better link**: no radio at 2.4 GHz beside the one to the aircraft, and the live view
+comes over it too.
+
+### Live view over USB {#live-view}
+
+With the telemetry on **DJI USB (ADB)**, the **FPV** button shows the live view, without an address to type in
+(**SYS CONFIG → FPV CAMERA STREAM → SOURCE**: *Auto*, or *DJI controller (USB)* to have it without the telemetry).
+
+- It is **the screen of the controller**, encoded by the controller: keep DJI Fly in front. The status bar
+  and the bands of photo mode are cut away; the buttons DJI Fly draws on the picture stay. The video of the
+  radio link itself is closed to other programs.
+- The cut is right on the 16:10 screen of the RC Pro 2. On another screen all of it is shown.
+- The GCS looks for `adb` in the `PATH`, in `adb` next to the program and in the Android SDK.
+- Nothing is sent to DJI Fly or to the aircraft.
 
 ## Beside other vehicles
 

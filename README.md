@@ -157,7 +157,7 @@ connection.
 | UDP | MAVLink 2 | MAVProxy, MAVLink router | port 14550 |
 | TCP | MAVLink 2 | SITL | `127.0.0.1:5760` |
 | Serial / TCP | MSP v1 / v2 | INAV or Betaflight; missions on INAV | 115200 baud |
-| Bluetooth / USB / Wi-Fi | DJI DUML, receive-only | [DJI](https://xarin94.github.io/Corv-GCS/dji.html) telemetry through a bridge app on the controller | TCP 14650, UDP 14651 |
+| Bluetooth / USB / Wi-Fi | DJI DUML, receive-only | [DJI](https://xarin94.github.io/Corv-GCS/dji.html) telemetry through a bridge app on the controller | TCP 14652, UDP 14651 |
 
 ### Coming from 1.x
 

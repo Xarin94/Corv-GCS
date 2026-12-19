@@ -3,8 +3,9 @@
 //
 // The button cycles three states: the stream full screen (CAMERA), the 3D view
 // blended over it (AR), off. The stream itself is an FpvStream on the video
-// thread; the address, port, path and frame rate are those of SYS CONFIG -> SIYI
-// CAMERA STREAM (fpv-settings).
+// thread; the source, address, port, path and frame rate are those of SYS CONFIG ->
+// FPV CAMERA STREAM (fpv-settings). With source "auto" it is the screen of the DJI
+// controller while its telemetry comes over the USB cable, the RTSP camera otherwise.
 #pragma once
 
 #include <QObject>
@@ -15,6 +16,7 @@
 namespace corv {
 
 class FpvStream;
+class VehicleHub;
 
 class FpvController : public QObject
 {
@@ -35,10 +37,11 @@ class FpvController : public QObject
     Q_PROPERTY(bool statusError READ statusError NOTIFY statusChanged)
     /// The stream address the settings give (SYS CONFIG)
     Q_PROPERTY(QString url READ url NOTIFY urlChanged)
+    Q_PROPERTY(bool djiUsb READ djiUsb NOTIFY urlChanged)
     Q_PROPERTY(bool available READ available CONSTANT)
 
 public:
-    explicit FpvController(QObject *parent);
+    FpvController(const VehicleHub *hub, QObject *parent);
     ~FpvController() override;
     static FpvController *s_instance;
     static FpvController *create(QQmlEngine *, QJSEngine *) { QJSEngine::setObjectOwnership(s_instance, QJSEngine::CppOwnership); return s_instance; }
@@ -52,6 +55,8 @@ public:
     QString status() const { return m_status; }
     bool statusError() const { return m_statusError; }
     QString url() const;
+    /// The pictures come from the screen of the DJI controller.
+    bool djiUsb() const;
     bool available() const;
 
     /// The header's FPV button.
@@ -69,14 +74,18 @@ private:
     void start();
     void showStatus(const QString &text, bool error = false);
     int fps() const;
+    double pictureAspect() const;
+    void tellAspect();
 
+    const VehicleHub *m_hub;
     QThread m_thread;
     FpvStream *m_stream;
     int m_mode = 0;
     bool m_connecting = false, m_connected = false;
     QString m_info, m_status;
     bool m_statusError = false;
-    QTimer m_statusTimer;
+    QTimer m_statusTimer, m_aspectTimer;
+    double m_aspect = 0;
 };
 
 } // namespace corv

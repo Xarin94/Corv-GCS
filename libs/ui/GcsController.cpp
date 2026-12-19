@@ -160,7 +160,7 @@ void GcsController::createViewModels()
     // SETUP → DRONE ID: the Remote ID identity and broadcast (QML singleton RemoteId)
     new RemoteIdController(m_link, m_bus.get(), m_cmd, m_params, m_hub, this);
     // FPV camera: the RTSP stream on the video thread (QML singleton Fpv)
-    m_fpv = new FpvController(this);
+    m_fpv = new FpvController(m_hub, this);
     // Another flight stack: the LIDAR page reads the sensor that goes with it
     connect(m_plan, &PlanController::platformChanged, m_lidar, [this] { m_lidar->followPlatform(m_plan->platformId()); });
     // FRAME PREVIEW: the edge of the camera's picture on the ground (QML singleton FramePreview)

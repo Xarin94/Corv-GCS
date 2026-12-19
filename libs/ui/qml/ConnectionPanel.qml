@@ -150,7 +150,7 @@ SetupPanel {
         CfgLabel { text: qsTr("TCP HOST") }
         ConnInput { id: djiHost; text: Gcs.setting("dji-host", "127.0.0.1") }
         CfgLabel { text: qsTr("TCP PORT"); topPadding: 6 }
-        ConnInput { id: djiTcpPort; text: Gcs.setting("dji-tcp-port", "14650") }
+        ConnInput { id: djiTcpPort; text: Gcs.setting("dji-tcp-port", "14652") }
     }
     Column {
         visible: panel.type === "dji-udp"
