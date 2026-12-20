@@ -85,6 +85,8 @@ public:
     /// The ground at a point of a frame, u and v 0..1 from the top left (PEOPLE AND VEHICLES): on the
     /// elevation data, or flat at the home altitude where there is none. Nullopt: *why says why.
     std::optional<camgeo::Fix> groundAt(const VideoFrame &f, double u, double v, QString *why) const;
+    /// Where a place is in a frame, 0..1 from the top left. Nullopt behind the camera, or not known.
+    std::optional<QPointF> project(const VideoFrame &f, double lat, double lon, double alt) const;
     double attitudeHz() const { return m_attHz; }
     double positionHz() const { return m_posHz; }
 

@@ -3,6 +3,7 @@
 #include "core/Geo.h"
 #include "detect/ContactTracker.h"
 #include "detect/ObjectDetector.h"
+#include "detect/ScreenGraphics.h"
 
 #include <QElapsedTimer>
 #include <QImage>
@@ -145,6 +146,7 @@ private slots:
         ContactTracker k;
         ContactFix faint = fix(0, 0);
         faint.conf = 0.2;
+        faint.sure = false;
         for (int i = 0; i < 10; ++i) k.update(1000 + i * 200, {faint});
         QVERIFY(k.contacts().empty());
         for (int i = 0; i < 4; ++i) k.update(4000 + i * 200, {fix(0, 0)});
@@ -154,8 +156,85 @@ private slots:
         // Far from where it is expected: not it
         ContactFix far = fix(40, 0);
         far.conf = 0.2;
+        far.sure = false;
         k.update(7000, {far});
         QCOMPARE(k.contacts()[0].seenMs, 4000 + 11 * 200);
+    }
+
+    void notThereGoesSoon()
+    {
+        // Confirmed, then looked for in vain while its place is in the picture
+        ContactTracker k;
+        const auto seen = [](const Contact &) { return true; };
+        for (int i = 0; i < 4; ++i) k.update(1000 + i * 400, {fix(0, 0, false)}, seen);
+        QCOMPARE(k.contacts().size(), std::size_t(1));
+        for (int i = 4; i < 4 + ContactTracker::kMissed; ++i) k.update(1000 + i * 400, {}, seen);
+        QVERIFY(k.contacts().empty());
+        // Out of the picture it stays
+        for (int i = 0; i < 4; ++i) k.update(9000 + i * 400, {fix(0, 0, false)}, seen);
+        for (int i = 4; i < 30; ++i) k.update(9000 + i * 400, {}, [](const Contact &) { return false; });
+        QCOMPARE(k.contacts().size(), std::size_t(1));
+        // Now and then is not there either: a roof that is a lorry one time in four
+        k.clear();
+        for (int i = 0; i < 24; ++i) k.update(60000 + i * 400, i % 4 ? std::vector<ContactFix>{} : std::vector<ContactFix>{fix(0, 0, false)}, seen);
+        QVERIFY(k.contacts().empty());
+    }
+
+    void sizes()
+    {
+        // From the flight of 2026-12-19: a house for a lorry, a shed and a car for a car
+        QVERIFY(!plausibleSize({0, 0, 0, 0, 0.65, false, u"truck"_s}, 18, 16));
+        QVERIFY(plausibleSize({0, 0, 0, 0, 0.6, false, u"truck"_s}, 12, 4));
+        QVERIFY(!plausibleSize({0, 0, 0, 0, 0.35, false, u"car"_s}, 9, 5.5));
+        QVERIFY(plausibleSize({0, 0, 0, 0, 0.5, false, u"car"_s}, 4.6, 2.2));
+        QVERIFY(!plausibleSize({0, 0, 0, 0, 0.5, true, u"person"_s}, 2, 5));
+        QVERIFY(plausibleSize({0, 0, 0, 0, 0.5, true, u"person"_s}, 0.6, 1.7));
+        QVERIFY(!sureDetection({0, 0, 0, 0, 0.4, false, u"bus"_s}));
+        QVERIFY(sureDetection({0, 0, 0, 0, 0.4, false, u"car"_s}));
+    }
+
+    void sureOfADroneNetwork()
+    {
+        // Its one class of vehicles: 0.6, and 0.8 for what is as long as a lorry, or a shed
+        const auto vehicle = [](double conf) { return Detection{0, 0, 0, 0, conf, false, u"vehicle"_s, sureConfidence(u"vehicle"_s, true)}; };
+        QVERIFY(!sureDetection(vehicle(0.55), 4.5));
+        QVERIFY(sureDetection(vehicle(0.62), 4.5));
+        QVERIFY(!sureDetection(vehicle(0.7), 10));
+        QVERIFY(sureDetection(vehicle(0.83), 15));
+        QVERIFY(plausibleSize(vehicle(0.83), 15, 6.9));
+        QVERIFY(!plausibleSize(vehicle(0.83), 34, 15));
+        QVERIFY(!plausibleSize(vehicle(0.83), 14, 12));
+        QCOMPARE(sureConfidence(u"person"_s, true), 0.5);
+        QCOMPARE(sureConfidence(u"person"_s, false), 0.35);
+        QCOMPARE(sureConfidence(u"car"_s, false), 0.35);
+    }
+
+    void graphicsOnThePicture()
+    {
+        // The ground goes by to the left, a twentieth of the picture from a look to the next:
+        // lat is here the place along the picture
+        double camera = 0;
+        const auto toPicture = [&](const ScreenGraphics::Ground &g) -> std::optional<std::pair<double, double>> { return std::pair(g.lat - camera, g.alt); };
+        const auto look = [&](ScreenGraphics &s, std::int64_t t, double u, double v) {
+            return s.see(t, {u - 0.015, v - 0.02, u + 0.015, v}, 1.6, {u + camera, 0, v}, toPicture);
+        };
+        ScreenGraphics s;
+        bool figures = false, parked = false, followed = false;
+        for (int i = 0; i < 8; ++i, camera += 0.05) {
+            figures = look(s, 1000 + i * 400, 0.9, 0.93);
+            parked |= look(s, 1000 + i * 400, 0.95 - camera, 0.95);
+            followed |= look(s, 1000 + i * 400, 0.5, 0.5);   // the camera follows a car in the middle
+        }
+        QVERIFY(figures);
+        QVERIFY(!parked);
+        QVERIFY(!followed);
+        // Still known when the vehicle stands still, and only there
+        QVERIFY(look(s, 60000, 0.9, 0.93));
+        QVERIFY(!look(s, 60000, 0.9, 0.8));
+
+        // Hovering, the position drifting slowly: a car parked near the edge is one
+        s.clear();
+        for (int i = 0; i < 400; ++i, camera += 0.001) QVERIFY(!look(s, 100000 + i * 400, 0.05, 0.5));
     }
 
     void foundAgainIsTheSame()
@@ -165,6 +244,39 @@ private slots:
         k.update(20000, {fix(5, 5)});
         QCOMPARE(k.contacts().size(), std::size_t(1));
         QCOMPARE(k.contacts()[0].id, 1);
+    }
+
+    void minConfidenceAndMultiFrameContinuity()
+    {
+        ContactTracker k;
+        const auto inView = [](const Contact &) { return true; };
+
+        // Below minimum display confidence: never shown even if marked sure
+        ContactFix weak = fix(0, 0);
+        weak.conf = 0.28;
+        weak.sure = true;
+        for (int i = 0; i < 6; ++i) k.update(1000 + i * 200, {weak}, inView);
+        QVERIFY(k.contacts().empty());
+
+        // Borderline confidence (0.36): needs 4 continuous frames (4 * 0.36 >= 1.35), not 3
+        k.clear();
+        ContactFix borderline = fix(10, 0);
+        borderline.conf = 0.36;
+        borderline.sure = true;
+        for (int i = 0; i < 3; ++i) k.update(5000 + i * 200, {borderline}, inView);
+        QVERIFY(k.contacts().empty());
+        k.update(5600, {borderline}, inView);
+        QCOMPARE(k.contacts().size(), std::size_t(1));
+        QVERIFY(k.contacts()[0].conf >= ContactTracker::kMinShowConf);
+
+        // Intermittent detections (hit, miss, miss, hit, miss, miss, hit) fail continuity ratio
+        k.clear();
+        ContactFix flicker = fix(20, 0);
+        flicker.conf = 0.55;
+        flicker.sure = true;
+        for (int i = 0; i < 9; ++i)
+            k.update(10000 + i * 200, (i % 3 == 0) ? std::vector<ContactFix>{flicker} : std::vector<ContactFix>{}, inView);
+        QVERIFY(k.contacts().empty());
     }
 
     void network()
@@ -177,7 +289,7 @@ private slots:
         for (const bool gpu : {true, false}) {
             ObjectDetector d;
             QString error;
-            QVERIFY2(d.open(models, gpu, &error), qPrintable(error));
+            QVERIFY2(d.open(models, gpu ? ObjectDetector::Device::Gpu : ObjectDetector::Device::Cpu, &error), qPrintable(error));
             std::vector<Detection> found;
             QElapsedTimer clock;
             qint64 best = 1 << 30;

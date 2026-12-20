@@ -13,6 +13,16 @@
 #include <ncnn/cpu.h>
 #include <ncnn/gpu.h>
 #include <ncnn/net.h>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#elif defined(Q_OS_LINUX)
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 #endif
 
 using namespace Qt::StringLiterals;
@@ -25,6 +35,35 @@ int detectionCategory(const QString &n)
     static const QStringList vehicles = {u"bicycle"_s, u"car"_s, u"motorcycle"_s, u"motor"_s, u"bus"_s, u"truck"_s, u"van"_s,
                                          u"tricycle"_s, u"awning-tricycle"_s, u"vehicle"_s};
     return people.contains(n) ? 1 : vehicles.contains(n) ? 2 : 0;
+}
+
+namespace {
+constexpr double kVanM = 7.5;       // the longer side of the box of a van, seen askew
+constexpr double kLorryConf = 0.8;  // of a `vehicle` longer than that: sheds come out at 0.5-0.7
+bool isLarge(const QString &n) { return n == "bus"_L1 || n == "truck"_L1; }
+bool isAnyVehicle(const QString &n) { return n == "vehicle"_L1; }
+} // namespace
+
+bool plausibleSize(const Detection &b, double w, double h)
+{
+    const double longer = std::max(w, h), shorter = std::min(w, h);
+    if (b.person) return longer >= 0.4 && longer <= 2.8;
+    // Seen askew the box of a long vehicle is nearly square: its shorter side can be large too
+    if (isLarge(b.name)) return longer >= 3 && longer <= 20 && shorter <= 9;
+    if (isAnyVehicle(b.name) && longer > kVanM) return longer <= 20 && shorter <= 9;
+    return longer >= 1 && longer <= kVanM;
+}
+
+double sureConfidence(const QString &n, bool fromDrones)
+{
+    if (fromDrones) return detectionCategory(n) == 1 ? 0.5 : 0.6;
+    return isLarge(n) ? 0.5 : 0.35;
+}
+
+bool sureDetection(const Detection &b, double longerM)
+{
+    if (isAnyVehicle(b.name) && longerM > kVanM) return b.conf >= kLorryConf;
+    return b.conf >= (b.sure > 0 ? b.sure : sureConfidence(b.name, isAnyVehicle(b.name)));
 }
 
 std::vector<int> tileStarts(int length, int tile, int overlap)
@@ -114,11 +153,32 @@ QByteArray boxesOnCpu(const QByteArray &param)
     return lines.join('\n');
 }
 
+/// The threads of ncnn give way to everything else: the picture on screen and the link come first.
+/// They are OpenMP's, kept from one call to the next for the thread that calls.
+void lowPriority(int threads)
+{
+    const auto lower = [] {
+#ifdef Q_OS_WIN
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+#elif defined(Q_OS_LINUX)
+        setpriority(PRIO_PROCESS, id_t(syscall(SYS_gettid)), 10);
+#endif
+    };
+#ifdef _OPENMP
+#pragma omp parallel num_threads(threads)
+    lower();
+#else
+    Q_UNUSED(threads);
+    lower();
+#endif
+}
+
 struct Network {
     ncnn::Net net;
     int w = 0, h = 0;
     QString name;
     std::map<int, QString> classes;   // only people and vehicles
+    bool fromDrones = false;          // trained on pictures from drones: see sureConfidence
     std::string in, out;
 
     bool load(const QString &dir, bool gpu, QString *error)
@@ -144,6 +204,7 @@ struct Network {
                 const auto c = it.next();
                 const QString n = c.captured(2).trimmed();
                 if (detectionCategory(n)) classes[c.captured(1).toInt()] = n;
+                if (isAnyVehicle(n)) fromDrones = true;
             }
         }
         if (classes.empty()) {
@@ -211,7 +272,7 @@ struct Network {
         }
         for (const Box &b : kept) {
             const QString &cn = classes.at(b.cls);
-            found.push_back({b.x1 * s + ox, b.y1 * s + oy, b.x2 * s + ox, b.y2 * s + oy, b.p, detectionCategory(cn) == 1, cn});
+            found.push_back({b.x1 * s + ox, b.y1 * s + oy, b.x2 * s + ox, b.y2 * s + oy, b.p, detectionCategory(cn) == 1, cn, sureConfidence(cn, fromDrones)});
         }
         return true;
     }
@@ -226,7 +287,7 @@ struct ObjectDetector::Private {
 
 bool ObjectDetector::available() { return true; }
 
-bool ObjectDetector::open(const QString &folder, bool gpu, QString *error)
+bool ObjectDetector::open(const QString &folder, Device device, QString *error)
 {
     close();
     QStringList dirs;
@@ -236,9 +297,10 @@ bool ObjectDetector::open(const QString &folder, bool gpu, QString *error)
         *error = u"No detection network in %1"_s.arg(QDir::toNativeSeparators(folder));
         return false;
     }
-    // A Vulkan made in software (Mesa's llvmpipe, where there is no graphics driver: type 3) is many
-    // times slower than ncnn on the CPU
-    d->gpu = gpu && ncnn::get_gpu_count() > 0 && ncnn::get_gpu_info(ncnn::get_default_gpu_index()).type() != 3;
+    // ncnn's kinds: 0 a card of its own, 1 integrated, 2 virtual, 3 Vulkan made in software (Mesa's
+    // llvmpipe, where there is no graphics driver), many times slower than ncnn on the CPU
+    const int kind = device != Device::Cpu && ncnn::get_gpu_count() > 0 ? ncnn::get_gpu_info(ncnn::get_default_gpu_index()).type() : 3;
+    d->gpu = kind == 0 || (device == Device::Gpu && kind != 3);
     std::vector<std::unique_ptr<Network>> nets;
     for (const QString &dir : std::as_const(dirs)) {
         auto n = std::make_unique<Network>();
@@ -249,6 +311,7 @@ bool ObjectDetector::open(const QString &folder, bool gpu, QString *error)
     d->whole = std::move(nets.front());
     if (nets.size() > 1) d->tiles = std::move(nets.back());
     const Network &t = d->tiles ? *d->tiles : *d->whole;
+    lowPriority(d->whole->net.opt.num_threads);
     LOG_I("detect") << description() << "whole picture" << d->whole->w << "x" << d->whole->h << "tiles" << t.w << "x" << t.h;
     return true;
 }
@@ -307,7 +370,7 @@ std::vector<Detection> ObjectDetector::detect(const VideoFrame &f)
 
 struct ObjectDetector::Private {};
 bool ObjectDetector::available() { return false; }
-bool ObjectDetector::open(const QString &, bool, QString *error)
+bool ObjectDetector::open(const QString &, Device, QString *error)
 {
     *error = u"this build has no detection of people and vehicles (ncnn)"_s;
     return false;

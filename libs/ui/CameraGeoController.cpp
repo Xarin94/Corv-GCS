@@ -185,6 +185,14 @@ std::optional<CameraLook> CameraGeoController::lookOf(const VideoFrame &f, QStri
     return l;
 }
 
+std::optional<QPointF> CameraGeoController::project(const VideoFrame &f, double lat, double lon, double alt) const
+{
+    const auto p = m_history->at(takenMs(f));
+    const auto view = p ? viewOf(*p) : std::nullopt;
+    if (!view || f.height <= 0) return std::nullopt;
+    return camgeo::project(view->camera, view->pose, double(f.width) / f.height, lat, lon, alt);
+}
+
 std::optional<camgeo::Fix> CameraGeoController::groundAt(const VideoFrame &f, double u, double v, QString *why) const
 {
     const auto s = m_hub ? m_hub->snapshot() : nullptr;

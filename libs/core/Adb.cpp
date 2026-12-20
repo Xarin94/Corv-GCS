@@ -13,6 +13,7 @@ namespace corv::adb {
 
 QString program()
 {
+    if (qEnvironmentVariableIsSet("CORV_NO_ADB")) return {};   // tests
     const QString set = Settings::instance().value(u"adb-path"_s).toString().trimmed();
     if (!set.isEmpty() && QFileInfo(set).isFile()) return set;
     if (const QString p = QStandardPaths::findExecutable(u"adb"_s); !p.isEmpty()) return p;

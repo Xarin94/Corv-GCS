@@ -57,6 +57,7 @@ FrameStats::Summary FrameStats::summarise(Window w)
 
 void FrameStats::frame(double startMs, double syncMs, double renderMs)
 {
+    m_drawn.fetch_add(1, std::memory_order_relaxed);
     QMutexLocker l(&m_lock);
     const double dt = m_last >= 0 ? startMs - m_last : -1;
     m_last = startMs;

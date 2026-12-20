@@ -12,6 +12,7 @@
 #pragma once
 
 #include <QMutex>
+#include <atomic>
 #include <vector>
 
 namespace corv {
@@ -36,6 +37,8 @@ public:
     void gui(double waitMs);
     /// Since the last reset(), for the debug server.
     Summary summary() const;
+    /// Frames drawn since the start. Any thread.
+    long long drawn() const { return m_drawn.load(std::memory_order_relaxed); }
     void reset();
 
 private:
@@ -46,6 +49,7 @@ private:
     static Summary summarise(Window w);
     static constexpr std::size_t kMax = 20000;
 
+    std::atomic<long long> m_drawn{0};
     mutable QMutex m_lock;
     Window m_user, m_log;
     double m_last = -1, m_logStart = -1, m_renderEnd = -1;

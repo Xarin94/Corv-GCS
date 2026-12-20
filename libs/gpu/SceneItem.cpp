@@ -59,8 +59,14 @@ namespace {
 constexpr double kTriGridFullAgl = 150;   // TERRAIN_GRID.fullAgl
 constexpr double kTriGridMaxAgl = 200;    // TERRAIN_GRID.maxAgl
 constexpr double kNear = 1.0, kFar = 300000.0;
-constexpr double kPersonM = 2.0, kVehicleM = 5.0, kContactMinPx = 10, kContactMaxPx = 90;
-constexpr std::size_t kMaxContacts = 60;
+constexpr double kContactMidM = 0.8;   // the middle of a person or of a car above the ground
+constexpr double kPersonM = 2.0, kVehicleM = 5.0;
+constexpr double kContactNearM = 20.0, kContactFarM = 1500.0;
+constexpr double kContactMaxPx = 64.0;
+constexpr double kPersonNearPx = 22.0, kPersonFarPx = 7.0;
+constexpr double kVehicleNearPx = 28.0, kVehicleFarPx = 8.0;
+constexpr double kContactVelLookaheadS = 5.0, kContactArrowMinM = 4.0, kContactArrowMaxM = 80.0;
+constexpr std::size_t kMaxContacts = 60, kMaxContactLabels = 24;   // the nearest
 
 // Trail (Scene3D.js)
 constexpr std::size_t kMaxTrailPoints = 50000;
@@ -205,13 +211,17 @@ QString fmtDeltaH3D(double dh)
 /// Text labels (makeLabel / fitLabel of SymbolLayer.js): each one is painted once,
 /// main text and a smaller second text with a dark halo, into an atlas the 3D
 /// view samples. Full: everything is painted again from an empty atlas.
+/// Painted labels, in two pages: when one is full the other is emptied and goes on. What is still
+/// shown from the full one stays as it is, so labels whose figures change (distances) do not have
+/// all the others painted again: with 24 contacts in flight that took 80 ms a frame.
 class LabelAtlas
 {
 public:
-    static constexpr int kW = 1024, kH = 512;
+    static constexpr int kW = 1024, kPageH = 512, kH = 2 * kPageH;
     struct Slot {
         float u0, v0, u1, v1;
         float w, h;   // px
+        int page;
     };
 
     LabelAtlas() : m_img(kW, kH, QImage::Format_RGBA8888_Premultiplied) { m_img.fill(Qt::transparent); }
@@ -239,15 +249,16 @@ public:
             m_y += m_rowH + 1;
             m_rowH = 0;
         }
-        if (m_y + h > kH) return std::nullopt;
+        if (m_y + h > kPageH) return std::nullopt;
+        const int top = m_page * kPageH + m_y;
 
         QPainter p(&m_img);
         p.setRenderHint(QPainter::Antialiasing);
         p.setCompositionMode(QPainter::CompositionMode_Source);
-        p.fillRect(QRect(m_x, m_y, w, h), Qt::transparent);
+        p.fillRect(QRect(m_x, top, w, h), Qt::transparent);
         p.setCompositionMode(QPainter::CompositionMode_SourceOver);
         // textBaseline 'middle': the em box centred on the label
-        const qreal mid = m_y + h / 2.0;
+        const qreal mid = top + h / 2.0;
         QPainterPath mainPath, subPath;
         mainPath.addText(m_x + pad, mid + (mm.ascent() - mm.descent()) / 2.0, fm, main);
         if (!sub.isEmpty()) subPath.addText(m_x + pad + wMain + gap, mid + dpr + (ms.ascent() - ms.descent()) / 2.0, fs, sub);
@@ -261,29 +272,30 @@ public:
         }
         p.end();
 
-        const Slot slot{float(m_x) / kW, float(m_y) / kH, float(m_x + w) / kW, float(m_y + h) / kH, float(w), float(h)};
+        const Slot slot{float(m_x) / kW, float(top) / kH, float(m_x + w) / kW, float(top + h) / kH, float(w), float(h), m_page};
+        m_dirty |= QRect(m_x, top, w, h);
         m_x += w + 1;
         m_rowH = std::max(m_rowH, h);
         m_slots.insert(key, slot);
-        m_dirty = true;
         return slot;
     }
 
-    void reset()
+    /// The page is full: on with the other one, emptied. The slots given before in this frame may be gone.
+    void turn()
     {
-        m_slots.clear();
-        m_img.fill(Qt::transparent);
+        m_page = 1 - m_page;
+        m_slots.removeIf([this](const auto &it) { return it.value().page == m_page; });
         m_x = m_y = m_rowH = 0;
-        m_dirty = true;
     }
-    bool takeDirty() { return std::exchange(m_dirty, false); }
+    /// What was painted since the last time, empty for nothing.
+    QRect takeDirty() { return std::exchange(m_dirty, {}); }
     const QImage &image() const { return m_img; }
 
 private:
     QImage m_img;
     QHash<QString, Slot> m_slots;
-    int m_x = 0, m_y = 0, m_rowH = 0;
-    bool m_dirty = false;
+    int m_x = 0, m_y = 0, m_rowH = 0, m_page = 0;
+    QRect m_dirty{0, 0, kW, kH};   // all of it the first time
 };
 
 /// A label to the right of its point, centred on it (fitLabel).
@@ -750,11 +762,12 @@ public:
             symbol(L, fm.at, circlePx(2, 8), fm.color, 4, 0.5f);
         }
 
-        // PEOPLE AND VEHICLES: a square round each contact, as large as it would be there but never
-        // too small to see, its way over the next 5 s when it moves; darker once out of sight
+        // PEOPLE AND VEHICLES: distance-adaptive square around each contact, horizontal velocity
+        // vector with arrowhead when moving, and side label with ΔH, distance and speed (m/s)
         m_contactLabels.clear();
         if (!relative) {
             const GroundContactsPtr contacts = groundContacts::get();
+            if (m_contactTexts.size() > 300) m_contactTexts.removeIf([now](const auto &it) { return now - it.value().usedMs > 5000; });
             const double ownAlt = s->rawAlt + s->offsetAlt;
             const double focal = std::max(1.0, it->height()) / (2 * std::tan(m_frame.fovDeg * kDeg / 2));
             std::vector<std::pair<double, const GroundContact *>> near;
@@ -768,15 +781,52 @@ public:
                 const double ahead = !c.live ? 0 : ar && m_look ? std::clamp(double(m_look->takenMs - c.seenMs) / 1000, -2.0, 2.0) : std::min(age, 2.0);
                 const double lat = c.lat + c.vn * ahead / kMetersPerDegLat, lon = c.lon + c.ve * ahead / (kMetersPerDegLat * std::cos(c.lat * kDeg));
                 const double size = c.person ? kPersonM : kVehicleM;
-                const QVector3D foot = world(lat, lon, ground(lat, lon).value_or(c.alt), origin), at = foot + QVector3D(0, float(size / 2), 0);
+                const QVector3D foot = world(lat, lon, ground(lat, lon).value_or(c.alt), origin), at = foot + QVector3D(0, float(kContactMidM), 0);
                 QColor col = c.person ? (light ? QColor(0x8A6A00) : QColor(0xFFE14A)) : (light ? QColor(0x0A5FA8) : QColor(0x4AD8FF));
                 if (!c.live) col = light ? col.lighter(150) : col.darker(170);
-                const double half = std::clamp(0.7 * size * focal / std::max(1.0, double((at - cam).length())), kContactMinPx, kContactMaxPx);
-                symbol(L, at, squarePx(half), col, c.live ? 3.f : 2.f, 0.6f);
-                if (c.live && (c.vn != 0 || c.ve != 0))
-                    L.push_back(LineSeg::make(foot + QVector3D(0, 0.5f, 0), foot + QVector3D(float(c.ve * 5), 0.5f, float(-c.vn * 5)), col, 2.5f, 0.5f, 1.5f));
-                QString sub = u"\u0394H %1 \u00B7 %2"_s.arg(fmtDeltaH3D(c.alt - ownAlt), fmtDist3D(range));
-                if (const double v = std::hypot(c.vn, c.ve); c.live && v > 0) sub += u" \u00B7 %1 km/h"_s.arg(std::lround(v * 3.6));
+                const double camDist = std::max(1.0, double((at - cam).length()));
+                const double nearPx = c.person ? kPersonNearPx : kVehicleNearPx;
+                const double farPx = c.person ? kPersonFarPx : kVehicleFarPx;
+                const double dLog = std::clamp(camDist, kContactNearM, kContactFarM);
+                const double k = std::log(dLog / kContactNearM) / std::log(kContactFarM / kContactNearM);
+                const double logHalf = nearPx + (farPx - nearPx) * k;
+                const double perspHalf = 0.6 * size * focal / camDist;
+                const double half = std::clamp(std::max(perspHalf, logHalf), farPx, kContactMaxPx);
+                const float stroke = c.live ? (half > 18.0 ? 3.f : 2.2f) : 1.6f;
+                symbol(L, at, squarePx(half), col, stroke, 0.6f);
+                symbol(L, at, circlePx(2.0, 8), col, c.live ? 3.5f : 2.5f, 0.6f);
+                const double speed = std::hypot(c.vn, c.ve);
+                if (c.live && speed > 0.05) {
+                    const float ux = float(c.ve / speed), uz = float(-c.vn / speed);
+                    const float len = float(std::clamp(speed * kContactVelLookaheadS, kContactArrowMinM, kContactArrowMaxM));
+                    const float headLen = std::clamp(len * 0.28f, 1.5f, 10.0f);
+                    const float headHalfW = headLen * 0.45f;
+                    const QVector3D base = foot + QVector3D(0, 0.5f, 0);
+                    const QVector3D dir(ux, 0.f, uz);
+                    const QVector3D perp(-uz, 0.f, ux);
+                    const QVector3D tip = base + dir * len;
+                    const QVector3D leftWing = tip - dir * headLen + perp * headHalfW;
+                    const QVector3D rightWing = tip - dir * headLen - perp * headHalfW;
+                    L.push_back(LineSeg::make(base, tip, col, 2.5f, 0.5f, 1.5f));
+                    L.push_back(LineSeg::make(tip, leftWing, col, 2.5f, 0.5f, 1.5f));
+                    L.push_back(LineSeg::make(tip, rightWing, col, 2.5f, 0.5f, 1.5f));
+                    L.push_back(LineSeg::make(leftWing, rightWing, col, 2.0f, 0.45f, 1.2f));
+                }
+                if (m_contactLabels.size() >= kMaxContactLabels) continue;
+                // The figures once a second, each contact at a moment of its own: painting a label takes a
+                // millisecond or two, and in flight every distance changes all the time
+                ContactText &text = m_contactTexts[c.person ? c.id : -c.id];
+                text.usedMs = now;
+                const bool due = now >= text.nextMs || text.live != c.live;
+                if (!due) {
+                    m_contactLabels.push_back({at, (c.person ? u"PERSON %1"_s : u"VEHICLE %1"_s).arg(c.id), text.sub, col, float(half) + 8});
+                    continue;
+                }
+                text.nextMs = now + 1000 + (c.id * 137) % 300;
+                text.live = c.live;
+                QString &sub = text.sub;
+                sub = u"\u0394H %1 \u00B7 %2"_s.arg(fmtDeltaH3D(c.alt - ownAlt), fmtDist3D(range < 100 ? range : std::round(range / 5) * 5));
+                if (c.live && speed > 0.05) sub += u" \u00B7 %1 m/s"_s.arg(speed, 0, 'f', 1);
                 if (!c.live) sub += u" \u00B7 %1 s"_s.arg(int(age));
                 m_contactLabels.push_back({at, (c.person ? u"PERSON %1"_s : u"VEHICLE %1"_s).arg(c.id), sub, col, float(half) + 8});
             }
@@ -975,7 +1025,7 @@ public:
             m_pendingModel.reset();
             m_modelPending = false;
         }
-        if (m_atlas.takeDirty()) m_overlay->setLabelAtlas(m_atlas.image(), u);
+        if (const QRect r = m_atlas.takeDirty(); !r.isEmpty()) m_overlay->setLabelAtlas(m_atlas.image(), r, u);
         if (m_trailResetPending) {
             m_overlay->trailReset(m_trailSegs, u);
             m_trailResetPending = false;
@@ -1118,9 +1168,13 @@ private:
             return true;
         };
         if (!resolve()) {
-            // The atlas is full: start it again with what is on screen now
-            m_atlas.reset();
-            if (!resolve()) m_overlayFrame.labels.clear();
+            // The page is full: the labels of this frame again, from the other one. A second time when
+            // some were on the page that went
+            m_atlas.turn();
+            if (!resolve()) {
+                m_atlas.turn();
+                resolve();   // more than a page holds: the first ones
+            }
         }
     }
 
@@ -1605,6 +1659,12 @@ private:
     std::vector<LineSeg> m_missionLines;
     std::vector<LabelSpec> m_missionLabels;
     std::vector<LabelSpec> m_contactLabels;        // PEOPLE AND VEHICLES, this frame
+    struct ContactText {
+        QString sub;
+        std::int64_t nextMs = 0, usedMs = 0;
+        bool live = false;
+    };
+    QHash<int, ContactText> m_contactTexts;        // by number, vehicles below zero
     std::vector<LabelSpec> m_camMarkLabels;        // CAMERA GEOLOCATION, this frame
     // Traffic
     struct TrafficMark {

@@ -78,7 +78,7 @@ public:
     /// The vehicle model (null: none). Uploaded now.
     void setModel(const std::shared_ptr<const ModelData> &model, QRhiResourceUpdateBatch *u);
     /// The label atlas (RGBA8888 premultiplied), uploaded now; its size never changes.
-    void setLabelAtlas(const QImage &atlas, QRhiResourceUpdateBatch *u);
+    void setLabelAtlas(const QImage &atlas, const QRect &changed, QRhiResourceUpdateBatch *u);
     /// The trail: everything again (reset, new origin, downsampled) or new segments at the end.
     void trailReset(const std::vector<LineSeg> &segs, QRhiResourceUpdateBatch *u);
     void trailAppend(const std::vector<LineSeg> &segs, QRhiResourceUpdateBatch *u);

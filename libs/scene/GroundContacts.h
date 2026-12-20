@@ -15,6 +15,7 @@ struct GroundContact {
     double lat = 0, lon = 0;
     double alt = 0;              // the ground, m AMSL
     double vn = 0, ve = 0;       // m/s
+    double conf = 0;             // smoothed confidence (0..1)
     std::int64_t seenMs = 0;     // wall clock of the picture it was last in
     bool live = false;           // in sight at the last analysis
 };

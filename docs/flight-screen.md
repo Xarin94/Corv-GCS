@@ -621,8 +621,13 @@ picture. The stream does not have to be on screen: while the option is on it run
   moment the picture was taken, as for a [point located on the picture](#locating-points-on-the-picture): the
   same settings and the same errors. What stands on a roof or a bridge is placed on the ground behind it.
 - A contact is shown after three sights. A Kalman filter follows it from a picture to the next and gives the
-  speed; faint sights keep it where the filter expects it and never make a new one. Out of sight it turns darker,
-  with the seconds since, and goes after two minutes.
+  speed; faint sights keep it where the filter expects it and never make a new one. One that is in the picture and
+  not seen again goes at once; out of the picture it turns darker, with the seconds since, and goes after two minutes.
+- Seen from above, roofs are taken for lorries and sheds for cars: what would be too large or too small on the
+  ground, for its distance and the zoom, is left out, and more is asked of lorries and buses. On a flight of
+  December 2026 over a village, 55 of the 58 sights accepted were right, and 532 were left out for their size.
+- When the picture is the screen of a controller, figures and buttons near its edges are left out once the ground
+  has gone by under them. Hiding them on the controller is better still.
 - Nothing closer than 2 m, cut by the bottom of the picture, or so near the horizon that its place is unsure by
   more than 150 m.
 - **It is an aid, not a search.** It misses people who are small, lying down or under trees, and sometimes takes
@@ -632,8 +637,13 @@ picture. The stream does not have to be on screen: while the option is on it run
 (`yolo export format=ncnn`: a folder with `model.ncnn.param`, `model.ncnn.bin` and `metadata.yaml`) in
 `data/models/detect`. With two, the one with the smaller input sees the whole picture and the other its tiles:
 640 × 480 and 896 × 896 do well. COCO and VisDrone class names are known. Mind the licence of the network you
-choose: those of Ultralytics are AGPL-3.0. It runs on the GPU (Vulkan), or on the CPU where there is none. The line
-under the option says which network is in use and how many pictures a second it goes through.
+choose: those of Ultralytics are AGPL-3.0. A network trained on pictures from drones finds far more than one trained
+on ordinary photographs: on the same flight, a YOLO26s with the two classes `person` and `vehicle` found 286 vehicles
+of 383, with 15 mistakes, where the YOLO26n of COCO found 36, with 21. Of a network with a class `vehicle` more
+confidence is asked (0.5 for people, 0.6 for vehicles, 0.8 for those longer than 7.5 m). It runs on a graphics card of its own (Vulkan) or, beside an integrated GPU,
+on the CPU at low priority, some three pictures a second: the video and the interface come first, and it goes
+slower when they do not keep their pace. The squares move with the filter in between. The line under the option
+says which network is in use and how many pictures a second it goes through.
 
 ### Locating points on the picture
 

@@ -2,6 +2,7 @@
 add_library(corv_detect STATIC
     ObjectDetector.h ObjectDetector.cpp
     ContactTracker.h ContactTracker.cpp
+    ScreenGraphics.h ScreenGraphics.cpp
 )
 target_include_directories(corv_detect PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(corv_detect PUBLIC corv_scene corv_core Qt6::Core)
@@ -18,6 +19,11 @@ if(NCNN_ROOT)
         target_include_directories(corv_detect SYSTEM PRIVATE ${CORV_NCNN_INCLUDE} ${CORV_NCNN_INCLUDE}/ncnn)
         target_link_libraries(corv_detect PRIVATE ${CORV_NCNN_LIB})
         target_compile_definitions(corv_detect PRIVATE CORV_HAVE_NCNN)
+        # The OpenMP ncnn runs on, to set the priority of its threads
+        find_package(OpenMP COMPONENTS CXX)
+        if(OpenMP_CXX_FOUND)
+            target_link_libraries(corv_detect PRIVATE OpenMP::OpenMP_CXX)
+        endif()
         set(CORV_NCNN "${NCNN_ROOT}")
     endif()
 endif()

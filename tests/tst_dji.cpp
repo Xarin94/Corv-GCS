@@ -1063,6 +1063,7 @@ private slots:
         connect(&link, &LinkManager::message, this, [&](const MavMessage &m) { got << m; });
         connect(&link, &LinkManager::rawFrame, this, [&](const QByteArray &b) { forwarded += b; });
         QSignalSpy warning(&link, &LinkManager::linkWarning);
+        qputenv("CORV_NO_ADB", "1");   // its server, started here, would keep the output of the test open
         link.open(QStringLiteral("dji-tcp"), QStringLiteral("127.0.0.1"), bridge.serverPort());
         QCOMPARE(link.connectionType(), QStringLiteral("dji-tcp"));
         QVERIFY(bridge.hasPendingConnections() || bridge.waitForNewConnection(2000));
