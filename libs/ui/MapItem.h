@@ -108,6 +108,7 @@ private:
     void drawVehicle(QPainter *p, QPointF at, double yaw);
     void drawFootprint(QPainter *p, const std::function<QPointF(double, double)> &toScreen);
     void drawCameraMarks(QPainter *p, const std::function<QPointF(double, double)> &toScreen);
+    void drawContacts(QPainter *p, const VehicleState &s, const std::function<QPointF(double, double)> &toScreen);
 
     static VehicleHub *s_hub;
     static std::vector<LatLon> s_frozen;

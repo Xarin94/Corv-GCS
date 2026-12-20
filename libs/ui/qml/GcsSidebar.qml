@@ -328,7 +328,7 @@ Rectangle {
                     objectName: "contactsCheck"
                     visible: Contacts.available
                     text: "PEOPLE AND VEHICLES"
-                    tip: "Looks for people and vehicles in the FPV stream and puts them on the ground in the 3D view, with their height difference and distance"
+                    tip: "Looks for people and vehicles in the FPV stream and puts them on the ground in the 3D view and 2D map, with distance, height difference and speed"
                     checked: Contacts.enabled
                     onToggled: (on) => Contacts.enabled = on
                 }

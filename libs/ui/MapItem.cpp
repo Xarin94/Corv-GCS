@@ -1,9 +1,11 @@
 #include "ui/MapItem.h"
 #include "ui/MapDraw.h"
 
+#include "core/Clock.h"
 #include "scene/CameraFootprint.h"
 #include "scene/CameraMarks.h"
 #include "scene/CellOverlay.h"
+#include "scene/GroundContacts.h"
 #include "terrain/TileStore.h"
 #include "ui/GeoZoneController.h"
 #include "ui/GeoZonePainter.h"
@@ -220,6 +222,7 @@ void MapItem::paint(QPainter *p)
     }
     if (!relative) drawFootprint(p, toScreen);
     if (!relative) drawCameraMarks(p, toScreen);
+    if (!relative) drawContacts(p, *s, toScreen);
     if (!relative) drawTraffic(p, *s, toScreen);
     drawVehicle(p, toScreen(s->lat, s->lon), s->yaw);
 
@@ -440,6 +443,172 @@ void MapItem::drawCameraMarks(QPainter *p, const std::function<QPointF(double, d
         p->setPen(Qt::NoPen);
         p->setBrush(c);
         p->drawPath(path);
+    }
+}
+
+// PEOPLE AND VEHICLES: distance-adaptive square markers, horizontal velocity vector with arrowhead,
+// and side label (ΔH, 3D distance, estimated speed in m/s)
+void MapItem::drawContacts(QPainter *p, const VehicleState &s, const std::function<QPointF(double, double)> &toScreen)
+{
+    const GroundContactsPtr contacts = groundContacts::get();
+    if (!contacts || contacts->empty()) return;
+
+    const std::int64_t now = wallMs();
+    const double ownAlt = s.rawAlt + s.offsetAlt;
+    const bool ownPos = s.hasPosition || s.lat != 0 || s.lon != 0;
+
+    struct Item {
+        const GroundContact *c;
+        QPointF at;
+        double range;
+        double dh;
+        double speed;
+        double half;
+        double age;
+        QColor col;
+    };
+    const QRectF view(-100, -100, width() + 200, height() + 200);
+    std::vector<Item> items;
+    items.reserve(contacts->size());
+
+    constexpr double kNearM = 20.0, kFarM = 1500.0;
+    for (const GroundContact &c : *contacts) {
+        const double age = std::max(0.0, double(now - c.seenMs) / 1000.0);
+        const double ahead = c.live ? std::min(age, 2.0) : 0.0;
+        const double lat = c.lat + c.vn * ahead / kMetersPerDegLat;
+        const double lon = c.lon + c.ve * ahead / (kMetersPerDegLat * std::cos(c.lat * kDeg));
+        const QPointF at = toScreen(lat, lon);
+        if (!view.contains(at)) continue;
+
+        const double dh = c.alt - ownAlt;
+        const double range = ownPos ? std::hypot(flatDistance(s.lat, s.lon, lat, lon), dh) : 200.0;
+        const double speed = std::hypot(c.vn, c.ve);
+        const double dLog = std::clamp(range, kNearM, kFarM);
+        const double t = std::log(dLog / kNearM) / std::log(kFarM / kNearM);
+        const double nearPx = c.person ? 7.5 : 9.0;
+        const double farPx = c.person ? 4.0 : 4.5;
+        const double half = nearPx + (farPx - nearPx) * t;
+
+        QColor col = c.person ? QColor(0xFF, 0xE1, 0x4A) : QColor(0x4A, 0xD8, 0xFF);
+        if (!c.live) col = col.darker(165);
+        items.push_back({&c, at, range, dh, speed, half, age, col});
+    }
+    if (items.empty()) return;
+
+    std::sort(items.begin(), items.end(), [](const Item &a, const Item &b) { return a.range < b.range; });
+    if (items.size() > 60) items.resize(60);
+
+    // First pass: horizontal velocity vectors with arrowheads
+    for (const Item &it : items) {
+        if (!it.c->live || it.speed <= 0.05) continue;
+        const double dx = it.c->ve / it.speed;
+        const double dy = -it.c->vn / it.speed;   // north is up (-y) on screen
+        const double aheadLat = it.c->lat + (it.c->vn * 5.0) / kMetersPerDegLat;
+        const double aheadLon = it.c->lon + (it.c->ve * 5.0) / (kMetersPerDegLat * std::cos(it.c->lat * kDeg));
+        const QPointF worldTip = toScreen(aheadLat, aheadLon);
+        const double worldPx = std::hypot(worldTip.x() - it.at.x(), worldTip.y() - it.at.y());
+        const double scalarPx = std::clamp(12.0 + it.speed * 3.0, 14.0, 60.0);
+        const double len = std::clamp(std::max(worldPx, scalarPx), 14.0, 90.0);
+
+        const QPointF start(it.at.x() + dx * it.half, it.at.y() + dy * it.half);
+        const QPointF tip(it.at.x() + dx * (it.half + len), it.at.y() + dy * (it.half + len));
+        const double headLen = std::clamp(len * 0.28, 6.0, 11.0);
+        const double headHalfW = headLen * 0.5;
+        const QPointF px(-dy, dx);
+        const QPointF wL = tip - QPointF(dx * headLen, dy * headLen) + px * headHalfW;
+        const QPointF wR = tip - QPointF(dx * headLen, dy * headLen) - px * headHalfW;
+
+        // Dark casing for readability over satellite tiles
+        p->setPen(QPen(QColor(0, 0, 0, 200), 3.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p->drawLine(start, tip);
+        p->setPen(QPen(it.col, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p->drawLine(start, tip);
+
+        QPolygonF head;
+        head << tip << wL << wR;
+        p->setPen(QPen(QColor(0, 0, 0, 200), 1.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p->setBrush(it.col);
+        p->drawPolygon(head);
+    }
+
+    // Second pass: adaptive squares + center dots
+    const Item *hovered = nullptr;
+    double bestHover = 16.0;
+    for (const Item &it : items) {
+        const QRectF sq(it.at.x() - it.half, it.at.y() - it.half, it.half * 2.0, it.half * 2.0);
+        QColor fill = it.col;
+        fill.setAlpha(it.c->live ? 48 : 24);
+        p->setPen(QPen(QColor(0, 0, 0, 200), it.c->live ? 3.2 : 2.4, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+        p->setBrush(Qt::NoBrush);
+        p->drawRect(sq);
+        p->setPen(QPen(it.col, it.c->live ? 1.6 : 1.2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+        p->setBrush(fill);
+        p->drawRect(sq);
+        p->setPen(Qt::NoPen);
+        p->setBrush(it.col);
+        p->drawEllipse(it.at, 1.6, 1.6);
+
+        if (m_hover) {
+            const double d = std::hypot(it.at.x() - m_hover->x(), it.at.y() - m_hover->y());
+            if (d < bestHover) {
+                bestHover = d;
+                hovered = &it;
+            }
+        }
+    }
+
+    // Third pass: side labels (avoiding overlap; hovered contact always shown on top)
+    QFont labelFont(u"IBM Plex Mono"_s);
+    labelFont.setPixelSize(9);
+    labelFont.setBold(true);
+    const QFontMetricsF fm(labelFont);
+    p->setFont(labelFont);
+
+    auto makeLabel = [&](const Item &it) {
+        QString label = u"%1%2"_s.arg(it.c->person ? u"P"_s : u"V"_s).arg(it.c->id);
+        if (ownPos) label += u" \u00B7 \u0394H %1 \u00B7 %2"_s.arg(formatDeltaH(it.dh), formatAbsDistance(it.range));
+        if (it.c->live && it.speed > 0.05) label += u" \u00B7 %1m/s"_s.arg(it.speed, 0, 'f', 1);
+        else if (!it.c->live) label += u" \u00B7 %1s"_s.arg(int(it.age));
+        return label;
+    };
+
+    auto paintPill = [&](const Item &it, const QRectF &pill, const QString &text) {
+        QColor border = it.col;
+        border.setAlpha(it.c->live ? 190 : 120);
+        p->setPen(QPen(border, 1.0));
+        p->setBrush(QColor(7, 10, 15, 218));
+        p->drawRoundedRect(pill, 3.0, 3.0);
+        p->setPen(it.col.lighter(115));
+        p->drawText(pill, Qt::AlignCenter, text);
+    };
+
+    std::vector<QRectF> placed;
+    constexpr std::size_t kMaxMapLabels = 16;
+    for (const Item &it : items) {
+        if (&it == hovered) continue;
+        if (placed.size() >= kMaxMapLabels) break;
+        const QString text = makeLabel(it);
+        const double tw = fm.horizontalAdvance(text) + 10.0;
+        const double th = 16.0;
+        double lx = it.at.x() + it.half + 6.0;
+        if (lx + tw > width() - 2.0 && it.at.x() - it.half - 6.0 - tw >= 2.0)
+            lx = it.at.x() - it.half - 6.0 - tw;
+        const double ly = std::clamp(it.at.y() - th / 2.0, 2.0, std::max(2.0, height() - th - 2.0));
+        const QRectF pill(lx, ly, tw, th);
+        const bool overlaps = std::any_of(placed.begin(), placed.end(), [&](const QRectF &r) { return r.intersects(pill.adjusted(-2, -2, 2, 2)); });
+        if (overlaps) continue;
+        placed.push_back(pill);
+        paintPill(it, pill, text);
+    }
+    if (hovered) {
+        const QString text = makeLabel(*hovered);
+        const double tw = fm.horizontalAdvance(text) + 10.0;
+        const double th = 16.0;
+        double lx = hovered->at.x() + hovered->half + 6.0;
+        if (lx + tw > width() - 2.0 && hovered->at.x() - hovered->half - 6.0 - tw >= 2.0)
+            lx = hovered->at.x() - hovered->half - 6.0 - tw;
+        const double ly = std::clamp(hovered->at.y() - th / 2.0, 2.0, std::max(2.0, height() - th - 2.0));
+        paintPill(*hovered, QRectF(lx, ly, tw, th), text);
     }
 }
 
