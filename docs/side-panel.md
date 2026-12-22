@@ -109,7 +109,8 @@ Shown while no vehicle is connected.
 2. The panel shows **FILE**, **FORMAT**, **DUR** (duration) and **MSGS** (messages); the flight screen
    behaves as if the vehicle were connected: HUD, 3D, mini-map, annunciators, the mission.
 3. The **REPLAY** timeline at the bottom right: **▶** play / **❚❚** pause, the time elapsed, the
-   scrubber to jump anywhere, the total time, **×** to unload.
+   scrubber to jump anywhere, the total time, **×** to unload. The red trail is the whole recorded
+   flight, on the maps and in 3D, from the moment the log is loaded and wherever the cursor is.
 4. **UNLOAD** (or ×) ends the replay.
 
 A `.bin` with IMU samples also feeds the [vibration spectra](flight-screen.md#vibration-fft): the

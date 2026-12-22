@@ -23,16 +23,8 @@ using namespace Qt::StringLiterals;
 namespace corv {
 
 VehicleHub *MapItem::s_hub = nullptr;
-std::vector<LatLon> MapItem::s_frozen;
-int MapItem::s_frozenEpoch = 0;
 std::vector<MapItem::MissionPoint> MapItem::s_mission;
 std::optional<LatLon> MapItem::s_target;
-
-void MapItem::setFrozenTrail(std::vector<LatLon> points)
-{
-    s_frozen = std::move(points);
-    ++s_frozenEpoch;
-}
 
 void MapItem::setMission(std::vector<MissionPoint> points) { s_mission = std::move(points); }
 void MapItem::setTarget(std::optional<LatLon> target) { s_target = target; }
@@ -126,15 +118,10 @@ void MapItem::sample()
         m_wasRelative = s->relativeMode;
         m_trail.clear();
     }
-    // LOG REPLAY: the recorded flight replaces the trail; unloaded, it starts again
-    if (m_frozenEpoch != s_frozenEpoch) {
-        m_frozenEpoch = s_frozenEpoch;
-        m_trail.assign(s_frozen.begin(), s_frozen.end());
-    }
     // A jump is no flight: a new connection after the demo, another vehicle
-    if (s_frozen.empty() && !m_trail.empty() && flatDistance(m_trail.back().lat, m_trail.back().lon, here.lat, here.lon) > kTrailMaxJumpM) m_trail.clear();
-    if (!s_frozen.empty()) {
-        // frozen: the live samples do not add to it
+    if (!m_trail.empty() && flatDistance(m_trail.back().lat, m_trail.back().lon, here.lat, here.lon) > kTrailMaxJumpM) m_trail.clear();
+    if (s->recordedTrail) {
+        m_trail.clear();   // LOG REPLAY draws the recorded flight; unloaded, this one starts again
     } else if (m_trail.empty() || flatDistance(m_trail.back().lat, m_trail.back().lon, here.lat, here.lon) > 2) {
         m_trail.push_back(here);
         if (m_trail.size() > kTrailMax) m_trail.pop_front();
@@ -163,7 +150,7 @@ void MapItem::paint(QPainter *p)
     if (!relative) drawMission(p, toScreen);
 
     const auto fleet = s_hub ? s_hub->fleetSnapshot() : nullptr;
-    const bool useFleetTrails = fleet && !fleet->empty() && s_frozen.empty() && !s->isDemo();
+    const bool useFleetTrails = fleet && !fleet->empty() && !s->isDemo();
 
     // Unselected controlled vehicles: trail + square in assigned list color + ΔH & 3D distance label
     if (useFleetTrails) drawOtherVehicles(p, *s, *fleet, toScreen);
@@ -174,23 +161,21 @@ void MapItem::paint(QPainter *p)
         for (const FleetVehicle &fv : *fleet)
             if (fv.selected) { selectedFv = &fv; break; }
     }
-    if (selectedFv && selectedFv->trail && !selectedFv->trail->empty()) {
-        const auto &tr = *selectedFv->trail;
-        QPainterPath path;
+    QPainterPath path;
+    const auto addPoints = [&](const auto &tr) {
+        if (tr.empty()) return;
         path.moveTo(toScreen(tr.front().lat, tr.front().lon));
         for (std::size_t i = 1; i < tr.size(); ++i) path.lineTo(toScreen(tr[i].lat, tr[i].lon));
+    };
+    if (s->recordedTrail) {
+        addPoints(*s->recordedTrail);   // LOG REPLAY: the whole flight, wherever the cursor is
+    } else if (selectedFv && selectedFv->trail && !selectedFv->trail->empty()) {
+        addPoints(*selectedFv->trail);
         if (s->hasPosition) path.lineTo(toScreen(s->lat, s->lon));
-        if (tr.size() > 1 || s->hasPosition) {
-            p->setBrush(Qt::NoBrush);
-            p->setPen(QPen(QColor(0, 0, 0, 155), 3.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            p->drawPath(path);
-            p->setPen(QPen(QColor(255, 59, 48, 240), 2.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            p->drawPath(path);
-        }
-    } else if (m_trail.size() > 1) {
-        QPainterPath path;
-        path.moveTo(toScreen(m_trail.front().lat, m_trail.front().lon));
-        for (std::size_t i = 1; i < m_trail.size(); ++i) path.lineTo(toScreen(m_trail[i].lat, m_trail[i].lon));
+    } else {
+        addPoints(m_trail);
+    }
+    if (path.elementCount() > 1) {
         p->setBrush(Qt::NoBrush);
         p->setPen(QPen(QColor(0, 0, 0, 155), 3.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         p->drawPath(path);

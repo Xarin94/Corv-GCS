@@ -73,6 +73,11 @@ struct VibrationSample {
     std::int64_t t = 0;
 };
 
+struct TrailPoint {
+    double lat = 0, lon = 0;
+    float alt = 0;   // rawAlt (m)
+};
+
 struct VehicleState {
     // Source / mode
     QString mode = QStringLiteral("LIVE");            // LIVE, REPLAY, FREEZE...
@@ -305,13 +310,11 @@ struct VehicleState {
         const double mag = std::hypot(ax, ay, az) / 9.81;
         return az > 0 ? -mag : mag;
     }
+    /// LOG REPLAY: the whole recorded flight of this vehicle, drawn in place of the trail; null otherwise.
+    std::shared_ptr<const std::vector<TrailPoint>> recordedTrail;
+
     /// Demo flight: LIVE without a link.
     bool isDemo() const { return mode == QLatin1String("LIVE") && !connected; }
-};
-
-struct TrailPoint {
-    double lat = 0, lon = 0;
-    float alt = 0;   // rawAlt (m)
 };
 
 struct FleetVehicle {

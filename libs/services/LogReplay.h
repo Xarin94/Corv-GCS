@@ -10,7 +10,8 @@
 // Clock: every 50 ms the frames whose time has come go out (at most 200 a tick);
 // every 100 ms a tick tells the timeline where the cursor is. A seek resets the
 // vehicle state, re-sends the last of the "sticky" messages before the cursor
-// (mode, home, battery, GPS...) and restarts the log spectra 60 s back. A .bin's
+// (mode, home, battery, GPS...) and restarts the log spectra 60 s back. The track
+// of the whole flight goes to VehicleHub at the load and outlives the seeks. A .bin's
 // IMU samples feed LogSpectrum, pumped every 50 ms on this thread.
 //
 // Everything is invoked through queued calls from the GUI (ReplayController).
@@ -20,8 +21,6 @@
 #include "vehicle/SpectrumMonitor.h"
 
 #include <QFile>
-#include <QList>
-#include <QMetaType>
 #include <QObject>
 #include <QTimer>
 #include <memory>
@@ -31,8 +30,6 @@ namespace corv {
 class LinkManager;
 class MavlinkParser;
 class VehicleHub;
-
-using TrackList = QList<TrackPoint>;
 
 class LogReplay : public QObject
 {
@@ -56,7 +53,6 @@ public slots:
 signals:
     /// LOADED, PLAYING, PAUSED, UNLOADED
     void stateChanged(const QString &state, const QString &fileName, const QString &format, double totalMs, int totalMessages);
-    void loaded(const corv::TrackList &track);
     void loadFailed(const QString &error);
     void tick(double currentMs, double totalMs, bool playing);
     /// A seek or a load: the views drop what they drew of another time.
@@ -94,5 +90,3 @@ private:
 };
 
 } // namespace corv
-
-Q_DECLARE_METATYPE(corv::TrackList)

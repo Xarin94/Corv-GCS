@@ -26,7 +26,6 @@ const int kSticky[] = {0, 1, 24, 33, 42, 74, 147, 242, 253};
 LogReplay::LogReplay(LinkManager *link, VehicleHub *hub, QObject *parent)
     : QObject(parent), m_link(link), m_hub(hub), m_tick(this), m_uiTick(this), m_spectrumPump(this)
 {
-    qRegisterMetaType<corv::TrackList>();
     qRegisterMetaType<corv::LogSpectrumMsg>();
     m_parser = std::make_unique<MavlinkParser>([this](const mavlink_message_t &msg, const QByteArray &) {
         MavMessage m;
@@ -228,7 +227,15 @@ void LogReplay::load(const QString &path)
     // REPLAY: VehicleHub takes only replay frames, and the demo flight stops
     m_hub->setMode(u"REPLAY"_s);
     m_hub->resetTelemetry();
-    m_initialPos = m_log.gpsTrack.empty() ? std::nullopt : std::optional<TrackPoint>(m_log.gpsTrack.front());
+    m_initialPos.reset();
+    std::map<int, std::vector<TrailPoint>> trails;
+    for (const auto &[sysId, track] : m_log.tracks) {
+        if (!m_initialPos) m_initialPos = track.front();
+        std::vector<TrailPoint> &t = trails[sysId];
+        t.reserve(track.size());
+        for (const TrackPoint &p : track) t.push_back({p.lat, p.lon, float(p.alt)});
+    }
+    m_hub->setRecordedTrails(std::move(trails));
     // A log is a data stream too: the scene starts at its first fix
     if (m_initialPos) m_hub->setSceneOrigin(m_initialPos->lat, m_initialPos->lon);
     seedPosition();
@@ -236,7 +243,6 @@ void LogReplay::load(const QString &path)
     emit resetState();
     sendState(u"LOADED"_s);
     sendUiTick();
-    emit loaded(TrackList(m_log.gpsTrack.begin(), m_log.gpsTrack.end()));
 
     // A .bin with IMU samples: the GCS computes the spectra. A .tlog carries the
     // vehicle's own (DEBUG_FLOAT_ARRAY), replayed like any message.

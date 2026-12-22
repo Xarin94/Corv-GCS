@@ -659,7 +659,7 @@ public:
         m_overlayFrame.fill.clear();
 
         // Live bridge segment from the selected vehicle's stored trail tail to its smoothed 3D pose P
-        if (selectedFv && selectedFv->trail && !selectedFv->trail->empty() && s->hasPosition) {
+        if (!s->recordedTrail && selectedFv && selectedFv->trail && !selectedFv->trail->empty() && s->hasPosition) {
             const TrailPoint &tail = selectedFv->trail->back();
             double tailY = tail.alt + s->offsetAlt;
             if (clamp >= 2 && !relative) {
@@ -1194,10 +1194,17 @@ private:
     void syncTrail(SceneItem *it, const VehicleState &s, const FleetVehicle *selectedFv, const Pose &pose, double alt,
                    LatLon origin, int epoch, int clamp, bool relative, const Palette &pal)
     {
-        if (selectedFv && selectedFv->trail) {
-            const auto &fvTr = *selectedFv->trail;
+        // LOG REPLAY: the whole recorded flight, there with or without a vehicle
+        const bool recorded = bool(s.recordedTrail);
+        const auto line = recorded ? s.recordedTrail : selectedFv ? selectedFv->trail : nullptr;
+        const bool recordedChanged = s.recordedTrail != m_recordedTrail
+            || (recorded && clamp >= 2 && it->m_groundVersion != m_trailGround);   // laid on terrain that came after it
+        m_recordedTrail = s.recordedTrail;
+        if (line) {
+            const auto &fvTr = *line;
+            const int trailId = recorded ? kRecordedTrailId : selectedFv->systemId;
             const TrailPoint firstPt = fvTr.empty() ? TrailPoint{} : fvTr.front();
-            const bool needReset = (selectedFv->systemId != m_primaryTrailSysId)
+            const bool needReset = recordedChanged || (trailId != m_primaryTrailSysId)
                 || (it->m_trailVersion != m_trailVersion)
                 || (epoch != m_trailEpoch)
                 || (pal.trail != m_trailColour)
@@ -1215,7 +1222,8 @@ private:
             };
 
             if (needReset) {
-                m_primaryTrailSysId = selectedFv->systemId;
+                m_primaryTrailSysId = trailId;
+                m_trailGround = it->m_groundVersion;
                 m_primaryFirstPt = firstPt;
                 m_trailVersion = it->m_trailVersion;
                 m_trailEpoch = epoch;
@@ -1611,7 +1619,10 @@ private:
     std::shared_ptr<const ModelData> m_pendingModel;
     // Trail
     int m_trailVersion = -1, m_trailEpoch = -1, m_trailClamp = -1;
+    static constexpr int kRecordedTrailId = -2;   // in m_primaryTrailSysId
     int m_primaryTrailSysId = -1;
+    std::shared_ptr<const std::vector<TrailPoint>> m_recordedTrail;
+    int m_trailGround = 0;
     TrailPoint m_primaryFirstPt{};
     double m_trailOffset = 0;
     std::size_t m_trailSent = 0;
@@ -1696,6 +1707,9 @@ SceneItem::SceneItem(QQuickItem *parent) : QQuickRhiItem(parent)
     connect(&m_terrainTimer, &QTimer::timeout, this, &SceneItem::tick);
     m_terrainTimer.start();
     m_clock.start();
+    // A recorded trail is there before the terrain under it: laid on it again when that comes
+    connect(&HgtStore::instance(), &HgtStore::tileLoaded, this, [this] { ++m_groundVersion; });
+    connect(&HgtStore::instance(), &HgtStore::tileReplaced, this, [this] { ++m_groundVersion; });
     // The look-around sweep runs on its own 60 Hz while a key is held or the view is still turning
     g_items.insert(this);
     m_lookTimer.setInterval(16);

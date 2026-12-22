@@ -57,6 +57,10 @@ public:
     /// Clear recorded flight trails for all controlled vehicles. Thread-safe.
     void clearTrails();
 
+    /// LOG REPLAY: the whole flight of each SYS ID in the log, drawn from the load on. A seek leaves
+    /// them alone; leaving the REPLAY mode or clearTrails() drops them. Thread-safe.
+    void setRecordedTrails(std::map<int, std::vector<TrailPoint>> trails);
+
     /// Palette color for a controlled vehicle slot index (never red, which is reserved for active trail & ADS-B).
     static QColor paletteColor(int slotIndex);
 
@@ -113,7 +117,14 @@ private:
         bool wasRelative = false;
     };
 
+    struct RecordedTrail {
+        std::shared_ptr<const std::vector<TrailPoint>> points;
+        double shift = 0;   // m added to the logged altitudes, see alignRecordedTrail()
+    };
+
     void onMessage(const MavMessage &m);
+    std::shared_ptr<const std::vector<TrailPoint>> recordedTrail(int sysId, const VehicleState &s) const;
+    void alignRecordedTrail(const MavMessage &m, const VehicleState &s);
     VehicleSlot *ensureVehicle(int sysId, int compId, int linkId, bool *created = nullptr);
     QColor pickNextColor() const;
     void updateFlightTimer(VehicleState &s, qint64 now);
@@ -133,6 +144,7 @@ private:
     StateMapper m_baseMapper;   // used only when no vehicle slot exists yet (FREEZE tests)
     VehicleState m_baseState;
     std::map<int, VehicleSlot> m_vehicles;
+    std::map<int, RecordedTrail> m_recorded;
     QHash<int, LinkInfo> m_openLinks;
     int m_selectedSysId = 0;
     std::atomic<int> m_selectedAtomic{1};

@@ -17,6 +17,8 @@ namespace {
 constexpr std::size_t kMaxFleetTrailPoints = 12000;
 constexpr double kTrailMinStepM = 2.0;
 constexpr double kTrailMaxJumpM = 2000.0;
+constexpr std::size_t kMaxRecordedTrailPoints = 50000;
+constexpr double kRecordedShiftM = 1.0;
 constexpr std::int64_t kHeartbeatAliveMs = 3500;
 
 const QColor kFleetColors[] = {
@@ -350,8 +352,57 @@ void VehicleHub::clearTrails()
             slot.trail = std::make_shared<std::vector<TrailPoint>>();
             ++slot.trailVersion;
         }
+        m_recorded.clear();
         publish();
     });
+}
+
+void VehicleHub::setRecordedTrails(std::map<int, std::vector<TrailPoint>> trails)
+{
+    // Thinned as the live trail is, with a longer step when the flight needs it
+    for (auto &[_, pts] : trails) {
+        for (double step = kTrailMinStepM; pts.size() > 1; step *= 2) {
+            std::vector<TrailPoint> out{pts.front()};
+            for (std::size_t i = 1; i < pts.size(); ++i) {
+                const TrailPoint &a = out.back(), &b = pts[i];
+                if (i + 1 == pts.size() || std::hypot(flatDistance(a.lat, a.lon, b.lat, b.lon), double(b.alt - a.alt)) >= step)
+                    out.push_back(b);
+            }
+            pts = std::move(out);
+            if (pts.size() <= kMaxRecordedTrailPoints) break;
+        }
+    }
+    post([this, trails = std::move(trails)] {
+        m_recorded.clear();
+        for (const auto &[sysId, pts] : trails)
+            if (pts.size() > 1) m_recorded[sysId].points = std::make_shared<const std::vector<TrailPoint>>(pts);
+        publish();
+    });
+}
+
+/// Null when the live trail is the one to draw: no log, no position in it, the relative frame.
+std::shared_ptr<const std::vector<TrailPoint>> VehicleHub::recordedTrail(int sysId, const VehicleState &s) const
+{
+    if (m_mode != "REPLAY"_L1 || s.relativeMode || m_recorded.empty()) return nullptr;
+    // No vehicle yet (just loaded, or amid a seek): the first of the log
+    const auto it = sysId > 0 ? m_recorded.find(sysId) : m_recorded.begin();
+    return it != m_recorded.end() ? it->second.points : nullptr;
+}
+
+/// StateMapper puts a DJI on the elevation data and a sub under its water: not at the altitude logged.
+/// The offset is the same for the whole flight, so the recorded trail moves with the vehicle.
+void VehicleHub::alignRecordedTrail(const MavMessage &m, const VehicleState &s)
+{
+    if (!m.replay || m.msg.msgid != MAVLINK_MSG_ID_GLOBAL_POSITION_INT || s.relativeMode || !s.hasPosition) return;
+    const auto it = m_recorded.find(m.msg.sysid);
+    if (it == m_recorded.end()) return;
+    RecordedTrail &r = it->second;
+    const double shift = s.rawAlt - mavlink_msg_global_position_int_get_alt(&m.msg) / 1000.0;
+    if (std::abs(shift - r.shift) < kRecordedShiftM) return;
+    auto pts = std::make_shared<std::vector<TrailPoint>>(*r.points);
+    for (TrailPoint &p : *pts) p.alt += float(shift - r.shift);
+    r.points = std::move(pts);
+    r.shift = shift;
 }
 
 VehicleState &VehicleHub::activeState()
@@ -410,7 +461,8 @@ void VehicleHub::publish()
 {
     const qint64 now = wallMs();
     const VehicleState &primary = activeState();
-    auto snap = std::make_shared<const VehicleState>(primary);
+    auto snap = std::make_shared<VehicleState>(primary);
+    snap->recordedTrail = recordedTrail(m_vehicles.empty() ? 0 : primary.systemId, primary);
 
     auto fleet = std::make_shared<FleetSnapshot>();
     fleet->reserve(m_vehicles.size());
@@ -443,6 +495,7 @@ void VehicleHub::publish()
         fv.posTime = vs.posTime;
         fv.trailVersion = slot.trailVersion;
         fv.trail = slot.trail;
+        if (auto recorded = recordedTrail(id, vs)) fv.trail = std::move(recorded);
         fleet->push_back(std::move(fv));
     }
 
@@ -518,6 +571,7 @@ void VehicleHub::onMessage(const MavMessage &m)
     slot->mapper->finish(slot->state, now);
     updateFlightTimer(slot->state, now);
     sampleTrail(*slot);
+    alignRecordedTrail(m, slot->state);
 
     publish();
 
@@ -549,7 +603,10 @@ void VehicleHub::setMode(const QString &mode)
     post([this, mode] {
         // The vehicles of a log are not those of the link: one with the same SYS ID starts afresh
         const bool logClosed = m_mode == "REPLAY"_L1 && mode != m_mode;
-        if (logClosed) clearVehicles();
+        if (logClosed) {
+            clearVehicles();
+            m_recorded.clear();
+        }
         m_mode = mode;
         m_baseState.mode = mode;
         for (auto &[_, slot] : m_vehicles) slot.state.mode = mode;
@@ -645,6 +702,7 @@ void VehicleHub::resetTelemetry()
         clearVehicles();
         emit vehiclesChanged();
         m_baseMapper.resetTelemetry(m_baseState);
+        m_baseState.offsetAlt = m_offsetAlt;
         publish();
     });
 }

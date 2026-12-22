@@ -382,8 +382,8 @@ private slots:
         QCOMPARE(int(p.index[25].tsMs), 240);     // 2 minutes → 100 ms
         QCOMPARE(int(p.index[26].tsMs), 260);
         QCOMPARE(p.gapsCompressed, 1);
-        QCOMPARE(int(p.gpsTrack.size()), 27);
-        QVERIFY(std::abs(p.gpsTrack[0].lat - 45.05) < 1e-9 && std::abs(p.gpsTrack[0].alt - 100) < 1e-9);
+        QCOMPARE(int(p.tracks.at(1).size()), 27);
+        QVERIFY(std::abs(p.tracks.at(1)[0].lat - 45.05) < 1e-9 && std::abs(p.tracks.at(1)[0].alt - 100) < 1e-9);
         QCOMPARE(frameMsgId(reinterpret_cast<const std::uint8_t *>(f.constData()) + p.index[0].offset, p.index[0].len), int(MAVLINK_MSG_ID_GLOBAL_POSITION_INT));
     }
 };

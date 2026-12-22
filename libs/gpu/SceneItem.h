@@ -316,6 +316,7 @@ private:
     };
     std::vector<TrailPt> m_trail;
     int m_trailVersion = 0;
+    int m_groundVersion = 0;   // elevation tiles loaded or replaced
 
     // Vehicle model
     std::shared_ptr<const ModelData> m_model;

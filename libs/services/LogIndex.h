@@ -25,6 +25,7 @@
 #include <QByteArray>
 #include <QString>
 #include <cstdint>
+#include <map>
 #include <vector>
 
 namespace corv {
@@ -44,7 +45,7 @@ struct ParsedLog {
     QByteArray frames;              // .bin: the synthetic frames
     std::vector<LogEntry> index;
     std::uint32_t totalMs = 0;
-    std::vector<TrackPoint> gpsTrack;
+    std::map<int, std::vector<TrackPoint>> tracks;   // the whole flight of each SYS ID in the log
     int mavType = 1;
     int gapsCompressed = 0;
     ImuStreams imu;

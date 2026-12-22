@@ -624,20 +624,22 @@ void PlanMapItem::drawMarkers(QPainter *p)
                 p->setPen(fv.color.lighter(120));
                 p->drawText(pill, Qt::AlignCenter, label);
             }
-
-            // Selected vehicle's red trail on FLIGHT PLAN map
-            for (const FleetVehicle &fv : *fleet) {
-                if (!fv.selected || !fv.trail || fv.trail->size() < 2) continue;
-                QPolygonF poly;
-                poly.reserve(qsizetype(fv.trail->size() + 1));
-                for (const TrailPoint &tp : *fv.trail) poly.append(toScreen(tp.lat, tp.lon));
-                if (s->hasPosition) poly.append(toScreen(s->lat, s->lon));
-                p->setBrush(Qt::NoBrush);
-                p->setPen(mkPen(QColor(0, 0, 0, 150), 3.4));
-                p->drawPolyline(poly);
-                p->setPen(mkPen(QColor(255, 59, 48), 2.0, 0.94));
-                p->drawPolyline(poly);
-            }
+        }
+        // Selected vehicle's red trail on FLIGHT PLAN map; in LOG REPLAY the whole recorded flight
+        std::shared_ptr<const std::vector<TrailPoint>> trail = s->recordedTrail;
+        if (!trail && fleet && !s->isDemo())
+            for (const FleetVehicle &fv : *fleet)
+                if (fv.selected) trail = fv.trail;
+        if (trail && trail->size() >= 2) {
+            QPolygonF poly;
+            poly.reserve(qsizetype(trail->size() + 1));
+            for (const TrailPoint &tp : *trail) poly.append(toScreen(tp.lat, tp.lon));
+            if (s->hasPosition && !s->recordedTrail) poly.append(toScreen(s->lat, s->lon));
+            p->setBrush(Qt::NoBrush);
+            p->setPen(mkPen(QColor(0, 0, 0, 150), 3.4));
+            p->drawPolyline(poly);
+            p->setPen(mkPen(QColor(255, 59, 48), 2.0, 0.94));
+            p->drawPolyline(poly);
         }
         if (s->lat || s->lon) vehicleMarker(p, toScreen(s->lat, s->lon), s->yaw * 180 / M_PI);
     }
