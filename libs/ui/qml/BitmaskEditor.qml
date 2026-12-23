@@ -52,7 +52,7 @@ Popup {
             Row {
                 spacing: 10
                 Text { id: nameText; text: pop.name; color: Theme.accentBlue; font.family: Theme.fontData; font.pixelSize: 14; font.weight: Font.Bold }
-                Text { text: qsTr("BITMASK"); anchors.baseline: nameText.baseline; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.5 }
+                Text { text: qsTr("BITMASK"); anchors.baseline: nameText.baseline; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 0.8 }
             }
             Text {
                 width: parent.width
@@ -85,7 +85,7 @@ Popup {
             ScrollBar.vertical: ScrollBar {
                 width: 4
                 policy: ScrollBar.AsNeeded
-                contentItem: Rectangle { radius: 2; color: Qt.rgba(1, 1, 1, 0.16) }
+                contentItem: Rectangle { radius: 2; color: Theme.veil(0.16) }
                 background: Item {}
             }
             Grid {
@@ -138,7 +138,7 @@ Popup {
                 Row {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 8
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("VALUE"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4 }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("VALUE"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 0.8 }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: pop.value + "   0x" + pop.value.toString(16).toUpperCase()

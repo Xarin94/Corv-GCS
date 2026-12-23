@@ -20,6 +20,7 @@ endfunction()
 
 corv_test(tst_posesmoother corv_vehicle)
 corv_test(tst_statemapper corv_vehicle)
+corv_test(tst_geoid corv_vehicle)
 corv_test(tst_servomap corv_vehicle)
 corv_test(tst_terrainfeed corv_vehicle)
 corv_test(tst_bc1 corv_terrain)

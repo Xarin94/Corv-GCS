@@ -1,5 +1,4 @@
-// Enlarged tactile vision toggle button inside the header's segmented capsule (38×34 px):
-// distinct key surface, generous hit target, 19 px vector icon, and crisp active accent pill.
+// Icon toggle of a tool column or bar (36 x 36): flat until hovered, filled with the accent while on.
 import QtQuick
 import QtQuick.Controls.Basic
 
@@ -13,13 +12,13 @@ Rectangle {
     signal clicked()
 
     readonly property color fg: active ? Theme.textMain : (mouse.containsMouse ? Theme.textMain : Theme.textMutedBright)
-    width: 38
-    height: 34
+    width: 36
+    height: 36
     radius: Theme.radiusSm
     color: active ? Qt.rgba(accent.r, accent.g, accent.b, mouse.containsMouse ? 0.24 : 0.16)
-         : (mouse.containsMouse ? Theme.bgControlHover : Theme.bgControl)
+         : (mouse.containsMouse ? Theme.bgControlHover : "transparent")
     border.color: active ? Qt.rgba(accent.r, accent.g, accent.b, 0.60)
-                : (mouse.containsMouse ? Theme.borderHover : Theme.borderSubtle)
+                : "transparent"
     border.width: 1
     Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -29,7 +28,7 @@ Rectangle {
         width: 19
         height: 19
         parts: b.icon ? b.icon : []
-        color: b.active && !Qt.colorEqual(b.accent, Theme.accentBlue) ? b.accent : b.fg
+        color: b.active ? b.accent : b.fg
     }
     Text {
         visible: b.label.length > 0
@@ -40,16 +39,6 @@ Rectangle {
         font.pixelSize: 12
         font.weight: Font.Bold
         font.letterSpacing: 0.5
-    }
-    Rectangle {
-        visible: b.active
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 2
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: 8
-        height: 2
-        radius: 1
-        color: b.accent
     }
     MouseArea {
         id: mouse

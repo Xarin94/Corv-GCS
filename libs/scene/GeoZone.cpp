@@ -1,5 +1,7 @@
 #include "scene/GeoZone.h"
 
+#include "core/Geoid.h"
+
 #include <QDateTime>
 #include <QHash>
 #include <QRegularExpression>
@@ -210,6 +212,14 @@ bool isAgl(const QString &ref)
     return re.match(ref.isEmpty() ? u"AGL"_s : ref).hasMatch();
 }
 
+std::optional<double> fromReference(std::optional<double> metres, const QString &ref, const std::vector<GeoZone::Polygon> &polys)
+{
+    static const QRegularExpression re(u"WGS|HAE|ELLIPS"_s, QRegularExpression::CaseInsensitiveOption);
+    if (!metres || *metres >= kUnlimitedM || !re.match(ref).hasMatch() || polys.empty() || polys[0].empty() || polys[0][0].size() < 2) return metres;
+    const double n = geoid::undulation(polys[0][0][1], polys[0][0][0]);
+    return std::isfinite(n) ? *metres - n : *metres;
+}
+
 QString restrictionKind(const QString &r)
 {
     const QString v = r.toUpper();
@@ -278,9 +288,11 @@ GeoZoneList parseEdZones(const QJsonValue &json, const QString &src)
                 const QString uom = str(g, "uomDimensions");
                 QString name = str(f, "name");
                 if (name.isEmpty()) name = str(f, "identifier");
+                const QString lowRef = str(g, "lowerVerticalReference"), upRef = str(g, "upperVerticalReference");
+                const auto low = fromReference(toMetres(g.value(u"lowerLimit"_s), uom), lowRef, polys);
+                const auto up = fromReference(toMetres(g.value(u"upperLimit"_s), uom), upRef, polys);
                 auto z = makeZone(src, geoms.size() > 1 ? u"%1#%2"_s.arg(base).arg(i) : base, name, kind,
-                                  toMetres(g.value(u"lowerLimit"_s), uom).value_or(0), isAgl(str(g, "lowerVerticalReference")),
-                                  toMetres(g.value(u"upperLimit"_s), uom), isAgl(str(g, "upperVerticalReference")),
+                                  low.value_or(0), isAgl(lowRef), up, isAgl(upRef),
                                   std::move(polys), info);
                 if (z) zones.push_back(std::move(*z));
             }
@@ -304,10 +316,13 @@ GeoZoneList parseEdZones(const QJsonValue &json, const QString &src)
             if (restriction.isEmpty()) restriction = str(p, "type");
             QString info = str(p, "message");
             if (info.isEmpty()) info = str(p, "otherReasonInfo");
-            auto z = makeZone(src, key, name, restrictionKind(restriction), toMetres(pick("lower", "lowerLimit"), uom).value_or(0),
-                              isAgl(pick("lowerReference", "lowerVerticalReference").toString()),
-                              toMetres(pick("upper", "upperLimit"), uom), isAgl(pick("upperReference", "upperVerticalReference").toString()),
-                              geojsonPolys(f.value(u"geometry"_s).toObject()), info);
+            std::vector<GeoZone::Polygon> polys = geojsonPolys(f.value(u"geometry"_s).toObject());
+            const QString lowRef = pick("lowerReference", "lowerVerticalReference").toString();
+            const QString upRef = pick("upperReference", "upperVerticalReference").toString();
+            const auto low = fromReference(toMetres(pick("lower", "lowerLimit"), uom), lowRef, polys);
+            const auto up = fromReference(toMetres(pick("upper", "upperLimit"), uom), upRef, polys);
+            auto z = makeZone(src, key, name, restrictionKind(restriction), low.value_or(0), isAgl(lowRef), up, isAgl(upRef),
+                              std::move(polys), info);
             if (z) zones.push_back(std::move(*z));
         }
     }
@@ -401,6 +416,11 @@ Evaluation evaluate(const GeoZoneList &zones, double lat, double lon, std::optio
         const auto top = heightAgl(z->top, z->topAgl, terrain);
         if (!floor) continue;
         if (agl && top && *agl > *top) continue;   // over the zone
+        // A conditional zone from the ground up needs a permission, it is no ceiling
+        if ((z->prohibited() || *floor > 0.5) && (!r.maxAgl || *floor < *r.maxAgl || (*floor == *r.maxAgl && z->prohibited()))) {
+            r.maxAgl = std::max(0.0, *floor);
+            r.maxFirm = z->prohibited();
+        }
         if (*floor <= 0.5) {
             if (!airborne) continue;
             if (z->prohibited()) { if (!noFly) noFly = z; }

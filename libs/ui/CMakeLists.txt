@@ -33,6 +33,7 @@ qt_add_qml_module(corv_ui
         LteController.h LteController.cpp
         JoystickController.h JoystickController.cpp
         GeoZoneController.h GeoZoneController.cpp
+        AltReference.h AltReference.cpp
         GeoZonePainter.h GeoZonePainter.cpp
         SetupController.h SetupController.cpp
         LidarController.h LidarController.cpp
@@ -55,6 +56,7 @@ qt_add_qml_module(corv_ui
         qml/Theme.qml
         qml/TitleBar.qml
         qml/HeaderBar.qml
+        qml/HealthChips.qml
         qml/CommandBar.qml
         qml/ConfirmSlider.qml
         qml/GcsSidebar.qml

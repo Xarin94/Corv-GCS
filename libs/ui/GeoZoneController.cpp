@@ -111,6 +111,7 @@ void GeoZoneController::setEnabled(bool on)
         m_pending = 0;
         m_alerts.clear();
         m_overHeight = false;
+        m_maxAgl = -1;
         emit statusChanged();
         notify();
     }
@@ -231,9 +232,10 @@ void GeoZoneController::closeArmAlert()
 void GeoZoneController::evaluate()
 {
     auto clear = [this] {
-        if (m_alerts.isEmpty() && !m_overHeight) return;
+        if (m_alerts.isEmpty() && !m_overHeight && m_maxAgl < 0) return;
         m_alerts.clear();
         m_overHeight = false;
+        m_maxAgl = -1;
         emit statusChanged();
     };
     if (!m_enabled || !m_hub) {
@@ -269,9 +271,12 @@ void GeoZoneController::evaluate()
         alerts << QVariantMap{{u"id"_s, a.id}, {u"level"_s, a.level}, {u"icon"_s, a.icon},
                               {u"label"_s, a.label}, {u"value"_s, a.value}, {u"title"_s, alertTitle(a)}};
     }
-    if (alerts != m_alerts || e.overHeight != m_overHeight) {
+    const double maxAgl = e.maxAgl.value_or(-1);
+    if (alerts != m_alerts || e.overHeight != m_overHeight || maxAgl != m_maxAgl || e.maxFirm != m_maxFirm) {
         m_alerts = alerts;
         m_overHeight = e.overHeight;
+        m_maxAgl = maxAgl;
+        m_maxFirm = e.maxFirm;
         emit statusChanged();
     }
 

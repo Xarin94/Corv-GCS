@@ -107,7 +107,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     text: Theme.tr(cs.takeoff ? "TAKEOFF" : cs.restart ? "RESTART MISSION" : "LAND")
                     color: Theme.textMain
-                    font.family: Theme.fontDisplay; font.pixelSize: 14; font.weight: Font.Bold; font.letterSpacing: 1.8
+                    font.family: Theme.fontDisplay; font.pixelSize: 14; font.weight: Font.Bold; font.letterSpacing: 0.8
                 }
             }
             Text {
@@ -292,7 +292,7 @@ Rectangle {
                 opacity: 1 - track.progress * 1.4
                 text: Theme.tr(cs.takeoff ? "SLIDE TO TAKE OFF" : cs.restart ? "SLIDE TO RESTART" : "SLIDE TO LAND") + "   ›››"
                 color: Theme.textMutedBright
-                font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 1.6
+                font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold; font.letterSpacing: 0.8
             }
 
             Rectangle {

@@ -204,6 +204,7 @@ void VehicleHub::resetBaseVehicle()
     m_baseState.gpsHdop = fresh.gpsHdop;
     m_baseState.gpsVdop = fresh.gpsVdop;
     m_baseState.gpsReceiver = fresh.gpsReceiver;
+    m_baseState.gpsSeparation.reset();
     m_baseState.batteryVoltage = m_baseState.batteryCurrent = 0;
     m_baseState.batteryRemaining = fresh.batteryRemaining;
     m_baseState.batteryCells = fresh.batteryCells;

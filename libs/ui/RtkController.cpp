@@ -1,5 +1,6 @@
 #include "ui/RtkController.h"
 
+#include "core/Geoid.h"
 #include "core/Clock.h"
 #include "core/DebugLog.h"
 #include "core/Settings.h"
@@ -459,7 +460,8 @@ void RtkController::sendGga()
     }
     if (!std::isfinite(lat) || !std::isfinite(lon)) return;
     if (lat == 0 && lon == 0) return;
-    m_ntrip->write(rtcm::buildGga(lat, lon, std::isfinite(alt) ? alt : 0));
+    const double separation = geoid::undulation(lat, lon);
+    m_ntrip->write(rtcm::buildGga(lat, lon, std::isfinite(alt) ? alt : 0, std::isfinite(separation) ? separation : 0));
     ++m_ggaSentCount;
 }
 

@@ -18,7 +18,7 @@ Rectangle {
     implicitWidth: row.implicitWidth + 24
     implicitHeight: 34
     radius: Theme.radiusPill
-    color: Qt.rgba(10 / 255, 13 / 255, 19 / 255, 0.86)
+    color: Theme.glassHudStrong
     border.color: Theme.borderInput
     border.width: 1
 
@@ -46,7 +46,7 @@ Rectangle {
             font.family: Theme.fontUi
             font.pixelSize: 11
             font.weight: Font.Bold
-            font.letterSpacing: 1.8
+            font.letterSpacing: 0.8
         }
         Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 1; height: 14; color: Theme.borderSubtle }
         Text {
@@ -79,10 +79,10 @@ Rectangle {
                 height: 22
                 radius: Theme.radiusPill
                 opacity: modelData.off ? 0.5 : 1
-                color: modelData.on || modelData.rough ? Qt.rgba(76 / 255, 154 / 255, 1, 0.22)
+                color: modelData.on || modelData.rough ? Theme.accentA(0.22)
                      : (btnHover.hovered ? Theme.bgControlHover : Theme.bgControl)
                 border.width: 1
-                border.color: modelData.on ? Theme.borderAccentMid : modelData.rough ? Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.6) : Theme.borderInput
+                border.color: modelData.on ? Theme.borderAccentMid : modelData.rough ? Theme.orangeA(0.6) : Theme.borderInput
                 Text {
                     id: btnText
                     anchors.centerIn: parent

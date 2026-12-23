@@ -23,7 +23,7 @@ Rectangle {
         x: 18; y: 16
         text: qsTr("PARAMETERS")
         color: Theme.textMain
-        font.family: Theme.fontDisplay; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 1.8
+        font.family: Theme.fontDisplay; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 0.8
     }
     Rectangle { x: 18; y: 42; width: parent.width - 36; height: Theme.hairline; color: Theme.borderSubtle }
 
@@ -50,7 +50,7 @@ Rectangle {
                 spacing: 8
                 Item {
                     width: parent.width; height: 16
-                    Text { text: qsTr("PARAM LIST"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4 }
+                    Text { text: qsTr("PARAM LIST"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 0.8 }
                     Text { anchors.right: parent.right; text: Params.catalogCount; color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: 10 }
                 }
                 CfgInput {
@@ -94,7 +94,7 @@ Rectangle {
                 ScrollBar.vertical: ScrollBar {
                     width: 4
                     policy: ScrollBar.AsNeeded
-                    contentItem: Rectangle { radius: 2; color: Qt.rgba(1, 1, 1, 0.16) }
+                    contentItem: Rectangle { radius: 2; color: Theme.veil(0.16) }
                     background: Item {}
                 }
                 Rectangle { anchors.top: parent.top; width: parent.width; height: Theme.hairline; color: Theme.borderSubtle }
@@ -108,10 +108,10 @@ Rectangle {
                     required property bool favorite
                     width: catList.width
                     height: 25
-                    color: page.selected === row.name ? Qt.rgba(76 / 255, 154 / 255, 1, 0.13)
-                         : custom ? Qt.rgba(76 / 255, 154 / 255, 1, 0.06)
-                         : rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.03) : "transparent"
-                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Qt.rgba(1, 1, 1, 0.03) }
+                    color: page.selected === row.name ? Theme.accentA(0.13)
+                         : custom ? Theme.accentA(0.06)
+                         : rowMouse.containsMouse ? Theme.veil(0.03) : "transparent"
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Theme.veil(0.03) }
                     MouseArea {
                         id: rowMouse
                         anchors.fill: parent
@@ -128,7 +128,7 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         horizontalAlignment: Text.AlignHCenter
                         text: row.favorite ? "★" : "☆"
-                        color: row.favorite ? Theme.accentOrange : Qt.rgba(1, 1, 1, 0.20)
+                        color: row.favorite ? Theme.accentOrange : Theme.veil(0.20)
                         font.pixelSize: 11
                         MouseArea { anchors.fill: parent; anchors.margins: -4; cursorShape: Qt.PointingHandCursor; onClicked: Params.toggleFavorite(row.name) }
                     }
@@ -266,7 +266,7 @@ Rectangle {
                                 text: Theme.tr(modelData[0])
                                 elide: Text.ElideRight
                                 color: Theme.textMuted
-                                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.3
+                                font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 0.8
                             }
                         }
                     }
@@ -283,7 +283,7 @@ Rectangle {
                     ScrollBar.vertical: ScrollBar {
                         width: 5
                         policy: ScrollBar.AsNeeded
-                        contentItem: Rectangle { radius: 2.5; color: Qt.rgba(1, 1, 1, 0.16) }
+                        contentItem: Rectangle { radius: 2.5; color: Theme.veil(0.16) }
                         background: Item {}
                     }
                     delegate: Rectangle {
@@ -302,10 +302,10 @@ Rectangle {
                         readonly property bool selected: page.selected === name
                         width: table.width
                         height: 32
-                        color: selected ? Qt.rgba(76 / 255, 154 / 255, 1, 0.11) : (hover.hovered ? Qt.rgba(1, 1, 1, 0.03) : "transparent")
+                        color: selected ? Theme.accentA(0.11) : (hover.hovered ? Theme.veil(0.03) : "transparent")
                         HoverHandler { id: hover }
                         MouseArea { anchors.fill: parent; onClicked: page.selected = prow.name }
-                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Qt.rgba(1, 1, 1, 0.04) }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Theme.veil(0.04) }
                         Rectangle { visible: prow.selected; width: 2; height: parent.height; color: Theme.accentBlue }
 
                         Text {
@@ -530,7 +530,7 @@ Rectangle {
                     ScrollBar.vertical: ScrollBar {
                         width: 4
                         policy: choiceView.contentHeight > choiceView.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-                        contentItem: Rectangle { radius: 2; color: Qt.rgba(1, 1, 1, 0.16) }
+                        contentItem: Rectangle { radius: 2; color: Theme.veil(0.16) }
                         background: Item {}
                     }
                     Flow {

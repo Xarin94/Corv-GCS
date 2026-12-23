@@ -212,7 +212,7 @@ Flickable {
                             x: rr.t.colX(index + 1) + 6
                             width: rr.t.colW(index + 1) - 12
                             text: Theme.tr(modelData)
-                            color: index === 0 ? (rr.r.ok ? Theme.accentGreen : "#ff7070") : Theme.textMain
+                            color: index === 0 ? (rr.r.ok ? Theme.accentGreen : Theme.statusRed) : Theme.textMain
                         }
                     }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Theme.borderSubtle }

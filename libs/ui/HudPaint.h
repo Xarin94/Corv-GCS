@@ -43,7 +43,7 @@ inline QPainterPath arcPath(double cx, double cy, double r, double startDeg, dou
 
 inline QFont uiFont(double px)
 {
-    QFont f(QStringLiteral("Space Grotesk"));
+    QFont f(QStringLiteral("B612"));
     f.setPixelSize(std::max(1, int(std::lround(px))));
     f.setWeight(QFont::Medium);
     return f;

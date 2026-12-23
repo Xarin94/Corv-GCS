@@ -58,8 +58,10 @@ std::vector<GeoZone::Polygon> geojsonPolys(const QJsonObject &geometry);
 std::vector<GeoZone::Polygon> circlePoly(double lon, double lat, double radiusM, int n = 48);
 /// Metres from a value and its unit (M, FT, Feet...); nullopt when not a number.
 std::optional<double> toMetres(const QJsonValue &value, const QString &uom);
-/// true AGL (AGL, SFC, GND), false MSL (AMSL, WGS84, a flight level).
+/// true AGL (AGL, SFC, GND), false MSL (AMSL, a flight level; WGS84 after fromReference()).
 bool isAgl(const QString &ref);
+/// A limit given above the WGS84 ellipsoid (ED-318), above sea level at the zone; others as they are.
+std::optional<double> fromReference(std::optional<double> metres, const QString &ref, const std::vector<GeoZone::Polygon> &polys);
 /// ED-269 / ED-318 restriction -> kind; empty for NO_RESTRICTION.
 QString restrictionKind(const QString &r);
 /// A zone from its parts; nullopt without a kind or a polygon.
@@ -93,6 +95,8 @@ struct Evaluation {
     std::vector<const GeoZone *> here;
     std::vector<Alert> alerts;
     bool overHeight = false;
+    std::optional<double> maxAgl;   // the lowest zone ceiling here, 0 in a no-fly zone; none outside the zones (the general limit is `limit`)
+    bool maxFirm = false;           // set by a prohibition, not by a conditional zone
 };
 /// What the zones and the general limit say about a vehicle agl metres above ground of height terrain.
 Evaluation evaluate(const GeoZoneList &zones, double lat, double lon, std::optional<double> agl, std::optional<double> terrain,

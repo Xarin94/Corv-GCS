@@ -96,7 +96,7 @@ Flickable {
                                 visible: grp.modelData.name !== ""
                                 text: Theme.tr(grp.modelData.name)
                                 color: Theme.groupAmber
-                                font.family: Theme.fontUi; font.pixelSize: Theme.fsXs; font.weight: Font.Bold; font.letterSpacing: 2
+                                font.family: Theme.fontUi; font.pixelSize: Theme.fsXs; font.weight: Font.Bold; font.letterSpacing: 1.0
                             }
                             Repeater {
                                 model: grp.modelData.fields

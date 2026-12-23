@@ -16,6 +16,8 @@
 #include "terrain/HgtDownloader.h"
 #include "vehicle/CommandSender.h"
 #include "vehicle/Ecosystem.h"
+#include "vehicle/FlightModes.h"
+#include "vehicle/ParamStore.h"
 #include "vehicle/VehicleHub.h"
 
 #include <QDateTime>
@@ -239,6 +241,7 @@ void PlanController::poll()
             || std::abs(m_compiled.home->lng - t->lng) > 1e-7)
         && !m_compileTimer.isActive() && !m_terrainRetry.isActive())
         scheduleCompile();
+    updateMissionSpeed();
     if (!m_visible) return;
     // An empty plan goes where the vehicle is
     const bool live = t && (kind == "home"_L1 || kind == "vehicle"_L1);
@@ -1507,6 +1510,59 @@ QStringList PlanController::vehicleMissionLabels(int total) const
     return labels.size() == total + 1 ? labels : QStringList();
 }
 
+void PlanController::setMissionSpeed(double speed)
+{
+    const int sys = m_cmd->targetSystem();
+    m_cmd->setMissionSpeed(speed, 1, [self = QPointer<PlanController>(this), sys, speed](bool gotAck, const CommandSender::Ack &ack) {
+        const auto s = self ? self->snapshot() : nullptr;
+        if (!s || !gotAck || ack.result != MAV_RESULT_ACCEPTED || s->systemId != sys || s->flightMode != "AUTO"_L1) return;
+        self->m_speedSet[sys] = {speed, s->missionCurrentSeq};
+        self->updateMissionSpeed();
+    });
+}
+
+void PlanController::updateMissionSpeed()
+{
+    const auto s = snapshot();
+    double v = -1;
+    // The vehicle forgets a speed it was given when it leaves AUTO
+    if (s && s->flightMode != "AUTO"_L1) m_speedSet.remove(s->systemId);
+    const modes::Table t = s ? modes::tableFor(s->vehicleType, s->connectionType) : modes::Table::Copter;
+    if (s && s->connected && !s->isDemo() && s->missionCount > 0 && t != modes::Table::Inav) {
+        const bool plane = t == modes::Table::Plane;
+        const QList<RawItem> items = m_itemsOnVehicle.value(s->systemId);
+        const bool known = items.size() == s->missionCount + 1;
+        const auto set = m_speedSet.constFind(s->systemId);
+        std::optional<double> speed;
+        if (!plane && set != m_speedSet.constEnd()) speed = set->speed;
+        if (known)
+            if (const auto m = missionSpeedAt(items, s->missionCurrentSeq, plane, speed ? set->seq : 0)) speed = m;
+        // No speed in the mission as far as it has come: the vehicle's own. Not when the mission is not
+        // known, it may well hold one
+        if (!speed && known) {
+            struct Source { QString name; double scale; };
+            const QList<Source> sources = plane ? QList<Source>{{u"AIRSPEED_CRUISE"_s, 1}, {u"TRIM_ARSPD_CM"_s, 0.01}}
+                                        : t == modes::Table::Rover ? QList<Source>{{u"WP_SPEED"_s, 1}, {u"CRUISE_SPEED"_s, 1}}
+                                                                   : QList<Source>{{u"WP_SPD"_s, 1}, {u"WPNAV_SPEED"_s, 0.01}};
+            for (const Source &src : sources) {
+                const ParamValue *p = ParamStore::s_instance ? ParamStore::s_instance->find(src.name) : nullptr;
+                if (p && p->value > 0) { speed = p->value * src.scale; break; }
+            }
+            // One of the two names answers, the other firmware's stays silent
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            if (!speed && receiveOnlyReason(*s).isEmpty() && m_speedParamAsks.value(s->systemId) < 3 && now - m_speedParamAskedAt > 4000) {
+                m_speedParamAskedAt = now;
+                ++m_speedParamAsks[s->systemId];
+                for (const Source &src : sources) m_cmd->requestParameter(src.name);
+            }
+        }
+        v = speed.value_or(-1);
+    }
+    if (v == m_missionSpeed) return;
+    m_missionSpeed = v;
+    emit missionSpeedChanged();
+}
+
 void PlanController::readDone(const QJsonObject &route, int count)
 {
     loadRoute(route, {}, {}, 400);
@@ -1543,7 +1599,8 @@ void PlanController::doUpload()
 {
     if (!beginTransfer(m_uploadText, u"UPLOADING…"_s)) return;
     QList<MissionItem> items;
-    for (const RawItem &r : uploadItems(m_compiled.items)) items.append(missionItemOf(r));
+    const QList<RawItem> raw = uploadItems(m_compiled.items);
+    for (const RawItem &r : raw) items.append(missionItemOf(r));
     const int n = int(items.size());
     // What each item is, for RESTART on the bottom bar: the command and the segment it flies,
     // numbered as its card in the list
@@ -1559,9 +1616,12 @@ void PlanController::doUpload()
         labels << l;
     }
     QPointer<PlanController> self(this);
-    m_cmd->uploadMission(items, [self, sys = m_cmd->targetSystem(), n, labels](bool ok, const QString &text) {
+    m_cmd->uploadMission(items, [self, sys = m_cmd->targetSystem(), n, labels, raw](bool ok, const QString &text) {
         if (!self) return;
-        if (ok) self->m_onVehicle[sys] = labels;
+        if (ok) {
+            self->m_onVehicle[sys] = labels;
+            self->m_itemsOnVehicle[sys] = raw;
+        }
         if (!ok) emit self->toast(u"Upload failed: %1"_s.arg(text));
         self->flashButton(self->m_uploadText, ok ? u"DONE (%1)"_s.arg(n) : u"UPLOAD"_s, 2000);
     });
@@ -1587,6 +1647,7 @@ void PlanController::doRead()
                 labels << (i == 0 ? u"HOME"_s : missionCommandLabel(items[i].command));
             }
             self->m_onVehicle[sys] = labels;
+            self->m_itemsOnVehicle[sys] = raw;
             const QJsonObject route = itemsToRoute(raw, u"From vehicle"_s, true);
             // ArduPilot always keeps its home at seq 0: with nothing after it there is no mission
             if (route.value(u"segments"_s).toArray().isEmpty()) self->readFailed(u"The vehicle has no mission stored (only its home position)."_s, 10);

@@ -1,5 +1,5 @@
 // Bento card container for Setup subpages: matte obsidian-graphite surface,
-// Space Grotesk section title, and subtle architectural hairline.
+// IBM Plex Sans section title, and subtle architectural hairline.
 import QtQuick
 
 Rectangle {
@@ -21,7 +21,7 @@ Rectangle {
         font.family: Theme.fontDisplay
         font.pixelSize: 12
         font.weight: Font.Bold
-        font.letterSpacing: 1.6
+        font.letterSpacing: 0.8
     }
     Rectangle { x: 18; y: 42; width: panel.width - 36; height: Theme.hairline; color: Theme.borderSubtle }
     Column {

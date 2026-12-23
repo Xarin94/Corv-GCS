@@ -9,9 +9,10 @@
 // an image of the item's size in device pixels, and reads only what sync()
 // stored.
 //
-// The drawing is white over a black shadow and the HUD colour is applied by
-// the material (shaders/hudtint.*): green, blue and the disarmed red/orange
-// pulse cost a uniform, not a repaint.
+// The symbols are white over a black shadow and the HUD colour is applied by
+// the material (shaders/hudtint.*): arming costs a uniform, not a repaint.
+// What has more than one colour (value windows, FMA, compass) is drawn in its
+// own colours with a white tint, and the colours are part of its key.
 //
 //   instrument      moves with                    repaints on
 //   HudLadder       roll (rotation), pitch (y)    nothing after the first paint
@@ -20,12 +21,13 @@
 //   HudFpm          AoA / SSA (x, y)              caged, speed-error pixel
 //   HudTrackMarker  track / flight-path angle     caged
 //   HudBoresight    pitch in horizon lock         caged
-//   HudHeadingTape  -                             heading degree (the box and its number)
-//   HudHeadingStrip heading (x, clipped)          nothing after the first paint (the scale)
-//   HudTapeDiamond  track (x, clipped)            nothing (the ground-track diamond on the scale)
-//   HudNavBug       nav bearing (x)               nothing (cyan, not tinted)
-//   HudVario        -                             pointer pixel or readout of the VSI
-//   HudFma          -                             mode, waypoint line, wind arrow degree
+//   HudHeading      -                             heading degree
+//   HudTapeStrip    speed / altitude (y, clipped) the span painted left behind
+//   HudSpeedTape    -                             value, trend or target pixel
+//   HudAltTape      -                             value, trend, target or ground pixel
+//   HudCompassRose  heading (rotation)            nothing after the first paint
+//   HudCompass      -                             a degree or a figure
+//   HudFma          -                             mode, arming, waypoint line, ten seconds after a mode change
 //   HudMessages     -                             a message added, expired or fading (own colours)
 #pragma once
 
@@ -153,25 +155,89 @@ protected:
     bool m_caged = false;
 };
 
-class HudHeadingTape : public HudInstrument
+/// The heading as a figure: over the compass, top centre where that has no room.
+class HudHeading : public HudInstrument
 {
     Q_OBJECT
 public:
     using HudInstrument::HudInstrument;
     void sync(const HudFrame &f) override;
-    /// Where the tick scale starts, HUD y (the strip and the nav bug sit on it)
-    static double scaleTop();
-    /// Width and height of the visible scale (61 degrees)
-    static QSizeF scaleSize();
 
 protected:
     void draw(QPainter *p) override;
-    int m_heading = 0;    // the number in the box
+    int m_heading = 0;
+    QColor m_color;
 };
 
-/// The tick scale of the heading tape, painted once from -40 to 400 degrees and
-/// slid under a clip as wide as the 61 degrees shown.
-class HudHeadingStrip : public HudInstrument
+/// Geometry of the speed (left) and altitude (right) tapes, beside the attitude as in the basic T.
+struct HudTape {
+    enum Kind { Speed, Altitude };
+    static constexpr double kWidth = 58;       // the scale
+    static constexpr double kWindowW = 86;     // the value window, wider than the scale outwards
+    static constexpr double kWindowH = 34;
+    double pxPer = 8, minor = 1, major = 5;    // px per unit, tick and label steps
+    double span = 40;                          // units the strip slides before it is painted again
+
+    static HudTape spec(const HudFrame &f, Kind k);
+    /// The scale's rectangle on the HUD; empty where there is no room for the tape.
+    static QRectF rect(const HudFrame &f, Kind k);
+    static double value(const HudFrame &f, Kind k);
+    /// Speed tape: airspeed on planes, ground speed on everything else.
+    static bool airspeed(const HudFrame &f);
+};
+
+/// The figures and ticks of a tape, painted for a span around the value and slid by the scene graph.
+class HudTapeStrip : public HudInstrument
+{
+    Q_OBJECT
+public:
+    HudTapeStrip(HudItem *hud, QQuickItem *parent, HudTape::Kind kind) : HudInstrument(hud, parent), m_kind(kind) {}
+    void sync(const HudFrame &f) override;
+
+protected:
+    void draw(QPainter *p) override;
+    HudTape::Kind m_kind;
+    HudTape m_tape;
+    double m_top = 0, m_bottom = 0;   // values at the ends of the strip
+};
+
+/// Value window of the speed tape, 6 s trend, target speed, ground speed under it.
+class HudSpeedTape : public HudInstrument
+{
+    Q_OBJECT
+public:
+    using HudInstrument::HudInstrument;
+    void sync(const HudFrame &f) override;
+
+protected:
+    void draw(QPainter *p) override;
+    QString m_tag, m_main, m_sub, m_vs, m_sel;
+    QColor m_color, m_target;
+    double m_half = 0, m_trend = 0, m_bug = 0;
+    bool m_hasBug = false;
+    double m_filtered = 0, m_filteredAt = 0;   // the trend is the slope of the filtered speed
+    int m_sysId = -1;
+};
+
+/// Value window of the altitude tape, 6 s trend, target altitude, ground under the vehicle, AGL, and
+/// what lies over the height limit hatched as the ground is.
+class HudAltTape : public HudInstrument
+{
+    Q_OBJECT
+public:
+    using HudInstrument::HudInstrument;
+    void sync(const HudFrame &f) override;
+
+protected:
+    void draw(QPainter *p) override;
+    QString m_tag, m_main, m_sub, m_sel, m_max;
+    QColor m_color, m_target, m_limitColor;
+    double m_half = 0, m_trend = 0, m_bug = 0, m_ground = 0, m_limit = 0;
+    bool m_hasBug = false, m_hasGround = false, m_hasLimit = false;
+};
+
+/// The rose of the navigation compass, painted once and turned with the heading.
+class HudCompassRose : public HudInstrument
 {
     Q_OBJECT
 public:
@@ -182,66 +248,25 @@ protected:
     void draw(QPainter *p) override;
 };
 
-class HudTapeDiamond : public HudInstrument
+/// Over the rose: the aircraft, its track, home, waypoint, target and wind, with their figures.
+class HudCompass : public HudInstrument
 {
     Q_OBJECT
 public:
     using HudInstrument::HudInstrument;
     void sync(const HudFrame &f) override;
+    static constexpr double kRadius = 60;
+    static constexpr double kHead = 34;   // over the ring, for the heading
+    static bool shown(const HudFrame &f);
+    /// Top edge on the HUD, or the HUD's bottom margin while the compass is not shown.
+    static double top(const HudFrame &f);
 
 protected:
     void draw(QPainter *p) override;
-};
-
-class HudNavBug : public HudInstrument
-{
-    Q_OBJECT
-public:
-    using HudInstrument::HudInstrument;
-    void sync(const HudFrame &f) override;
-
-protected:
-    void draw(QPainter *p) override;
-};
-
-/// MIL-STD-1787B / NASA Basic-T left speed reference box (IAS when available, else GS)
-class HudSpeedBox : public HudInstrument
-{
-    Q_OBJECT
-public:
-    using HudInstrument::HudInstrument;
-    void sync(const HudFrame &f) override;
-
-protected:
-    void draw(QPainter *p) override;
-    QString m_tag, m_main, m_sub;
-};
-
-/// MIL-STD-1787B / NASA Basic-T right altitude reference box (MSL + AGL/RALT sub-readout)
-class HudAltBox : public HudInstrument
-{
-    Q_OBJECT
-public:
-    using HudInstrument::HudInstrument;
-    void sync(const HudFrame &f) override;
-
-protected:
-    void draw(QPainter *p) override;
-    QString m_main, m_sub;
-};
-
-class HudVario : public HudInstrument
-{
-    Q_OBJECT
-public:
-    using HudInstrument::HudInstrument;
-    void sync(const HudFrame &f) override;
-
-protected:
-    void draw(QPainter *p) override;
-    double m_tapeH = 110;
-    double m_vs = 0;    // readout, rounded to 0.1
-    double m_vsY = 0;   // pointer position, px
+    QColor m_color, m_target;
+    double m_track = 0, m_home = 0, m_wp = 0, m_wind = 0, m_aim = 0;   // degrees from the nose
+    bool m_hasTrack = false, m_hasHome = false, m_hasWp = false, m_hasWind = false, m_hasAim = false;
+    QString m_homeText, m_wpText, m_eteText, m_windText;
 };
 
 class HudFma : public HudInstrument
@@ -250,13 +275,17 @@ class HudFma : public HudInstrument
 public:
     using HudInstrument::HudInstrument;
     void sync(const HudFrame &f) override;
+    static constexpr double kHeight = 28;
+    /// Its top edge on the HUD.
+    static double top(const HudFrame &f);
 
 protected:
     void draw(QPainter *p) override;
-    QString m_mode, m_wp, m_windText;
-    bool m_wind = false;
-    double m_windRot = 0;      // degrees, rounded
-    double m_cx = 0, m_windX = 0;
+    QString m_mode, m_wp;
+    QColor m_color, m_target;
+    bool m_armed = false, m_demo = false, m_fresh = false;   // m_fresh: the mode changed less than 10 s ago
+    double m_changedAt = 0;
+    int m_sysId = -1;
 };
 
 class HudMessages : public HudInstrument

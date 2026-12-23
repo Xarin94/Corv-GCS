@@ -6,6 +6,7 @@ add_library(corv_vehicle STATIC
     GpsReceivers.h GpsReceivers.cpp
     RelativeNav.h RelativeNav.cpp
     StateMapper.h StateMapper.cpp
+    AltRef.h AltRef.cpp
     PoseSmoother.h PoseSmoother.cpp
     PoseHistory.h PoseHistory.cpp
     DemoFlight.h DemoFlight.cpp

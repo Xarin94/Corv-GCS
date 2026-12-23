@@ -128,7 +128,7 @@ Item {
                     leftPadding: 10
                     rightPadding: 10
                     color: Theme.textMain
-                    selectionColor: Qt.rgba(76 / 255, 154 / 255, 1, 0.32)
+                    selectionColor: Theme.accentA(0.32)
                     selectedTextColor: Theme.textMain
                     font.family: Theme.fontData
                     font.pixelSize: 13
@@ -172,7 +172,7 @@ Item {
                         width: okText.implicitWidth + 40
                         height: 30
                         radius: Theme.radiusSm
-                        color: okHover.hovered ? "#5CA5FF" : Theme.accentBlue
+                        color: okHover.hovered ? Qt.lighter(Theme.accentBlue, 1.12) : Theme.accentBlue
                         focus: host.mode === "confirm"
                         Keys.onShortcutOverride: (e) => e.accepted = (e.key === Qt.Key_Escape || e.key === Qt.Key_Return || e.key === Qt.Key_Enter)
                         Keys.onReturnPressed: host.close(true)

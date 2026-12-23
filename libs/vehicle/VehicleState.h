@@ -188,6 +188,7 @@ struct VehicleState {
     int gpsFix = 0, gpsNumSat = 0;
     double gpsHdop = 99.9, gpsVdop = 99.9;          // 99.9: not reported
     std::int64_t gpsDataTime = 0;
+    std::optional<double> gpsSeparation;   // geoid above the ellipsoid as the receiver has it, m
     int gpsReceiver = 0;          // 1 GPS_RAW_INT, 2 GPS2_RAW; 0 none yet
 
     // Radio

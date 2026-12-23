@@ -63,6 +63,7 @@ public:
     /// A fixed wing: to the landing sequence (DO_LAND_START) of its mission, in AUTO.
     void landSequence();
     Q_INVOKABLE void setMissionSpeed(double speed, int speedType = 1);
+    void setMissionSpeed(double speed, int speedType, AckDone done);
     /// MAV_CMD_DO_SET_MISSION_CURRENT: the mission goes on from item `seq`; `reset` also rewinds the
     /// DO_JUMP counters and starts a finished mission again (param 2, ArduPilot 4.4 and later).
     void setMissionCurrent(int seq, bool reset, AckDone done);

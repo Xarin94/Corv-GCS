@@ -256,7 +256,7 @@ SITL port (TCP 5762). ArduSub only accepts `MANUAL_CONTROL` from its own GCS sys
 | Dead reckoning | only while no `LOCAL_POSITION_NED` arrives; steps longer than 0.5 s skipped |
 | Pressure to depth | fresh 997 / sea 1 025 kg/m³; first reading > 1 100 hPa → 1 013.25 hPa taken as the surface |
 | Trail | restarts on a jump of more than 2 km (a new connection, a log loaded) |
-| GPS in the command bar | a fix older than 5 s is shown as no GPS |
+| GNSS in the header | a fix older than 5 s is shown as no GPS |
 
 The code is in `libs/gpu` (`SceneItem`, `OverlayRenderer`: the mission, the water, the grids) and
 `libs/vehicle` (`RelativeNav`); the layout of the sources is in

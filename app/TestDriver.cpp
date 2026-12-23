@@ -18,6 +18,7 @@
 #include "ui/SensorsController.h"
 #include "ui/FpvController.h"
 #include "ui/GcsController.h"
+#include "ui/AltReference.h"
 #include "ui/GeoZoneController.h"
 #include "ui/JoystickController.h"
 #include "ui/LogsController.h"
@@ -104,6 +105,7 @@ QObject *TestDriver::viewModel(const QString &name)
     if (name == "Lte"_L1) return LteController::s_instance;
     if (name == "SetupCfg"_L1) return SetupController::s_instance;
     if (name == "Sitl"_L1) return SitlController::s_instance;
+    if (name == "AltRef"_L1) return AltReference::s_instance;
     if (name == "GeoZones"_L1) return GeoZoneController::s_instance;
     if (name == "SysConfig"_L1) return SysConfig::s_instance;
     if (name == "Joystick"_L1) return JoystickController::s_instance;

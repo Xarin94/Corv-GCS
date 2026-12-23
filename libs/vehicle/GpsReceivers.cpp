@@ -17,6 +17,7 @@ void fill(GpsReading &r, const T &g, std::int64_t now)
     r.lat = g.lat;
     r.lon = g.lon;
     r.altMm = g.alt;
+    r.altEllipsoidMm = g.alt_ellipsoid;
     r.vel = g.vel;
     r.cog = g.cog;
     r.time = now;

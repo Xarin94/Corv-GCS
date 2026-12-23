@@ -1,5 +1,7 @@
 #include "vehicle/StateMapper.h"
 
+#include "core/Geoid.h"
+
 #include "core/DebugLog.h"
 #include "link/dji/DjiAircraft.h"
 #include "link/dji/DjiNames.h"
@@ -391,6 +393,7 @@ void StateMapper::gpsRaw(const MavMessage &mm, VehicleState &s, std::int64_t now
     s.gpsNumSat = g.sats;
     s.gpsHdop = g.hdop;
     s.gpsVdop = g.vdop;
+    s.gpsSeparation = g.fix >= 3 && g.altEllipsoidMm ? std::optional((g.altEllipsoidMm - g.altMm) / 1000.0) : std::nullopt;
 
     // Raw GPS fills position / velocity only while no GLOBAL_POSITION_INT arrived recently
     if (now - m_lastGlobalPosTs <= kGlobalPosStaleMs) return;
@@ -766,6 +769,9 @@ void StateMapper::adsbVehicle(const mavlink_message_t &m, VehicleState &s, std::
     e.lat = a.lat / 1e7;
     e.lon = a.lon / 1e7;
     e.alt = a.altitude / 1000.0;
+    // A GNSS altitude in ADS-B is above the ellipsoid; the vehicles here are above sea level
+    if (a.altitude_type == ADSB_ALTITUDE_TYPE_GEOMETRIC)
+        if (const double n = geoid::undulation(e.lat, e.lon); std::isfinite(n)) e.alt -= n;
     e.velocity = a.hor_velocity / 100.0;
     e.heading = a.heading / 100.0;
     e.vertRate = a.ver_velocity / 100.0;

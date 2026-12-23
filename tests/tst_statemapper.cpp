@@ -1,6 +1,8 @@
 // StateMapper: the behaviours the Electron mapper had and the port must keep.
 #include "vehicle/FlightModes.h"
 #include "vehicle/StateMapper.h"
+#include "core/Clock.h"
+#include "core/Geoid.h"
 
 #include <QTest>
 #include <QtEndian>
@@ -32,6 +34,41 @@ class TestStateMapper : public QObject
 {
     Q_OBJECT
 private slots:
+    void ellipsoidHeights()
+    {
+        StateMapper mapper;
+        VehicleState s;
+        const auto feed = [&](const mavlink_message_t &m) {
+            MavMessage mm;
+            mm.msg = m;
+            mm.arrivalMs = wallMs();
+            mapper.apply(mm, s);
+        };
+        // MSL 500 m, ellipsoid 547.3 m: the receiver's geoid is 47.3 m up; not reported, or no fix: none
+        mavlink_message_t g;
+        const auto gps = [&](int fix, int ellipsoid) {
+            mavlink_msg_gps_raw_int_pack(1, 1, &g, 0, std::uint8_t(fix), 460000000, 110000000, 500000, 80, 120, 0, 0, 12, ellipsoid, 0, 0, 0, 0, 0);
+            feed(g);
+        };
+        gps(3, 547300);
+        QCOMPARE(s.gpsSeparation.value(), 47.3);
+        gps(3, 0);
+        QVERIFY(!s.gpsSeparation);
+        gps(1, 547300);
+        QVERIFY(!s.gpsSeparation);
+        // ADS-B: a GNSS altitude is above the ellipsoid, a pressure one stays
+        s.adsbEnabled = true;
+        const auto alt = [&](int type) {
+            mavlink_message_t a;
+            mavlink_msg_adsb_vehicle_pack(1, 1, &a, 0x4b1234, 460000000, 110000000, std::uint8_t(type), 3000000, 0, 0, 0, "TEST", 0, 1, 0, 0);
+            s.traffic.clear();
+            feed(a);
+            return s.traffic.empty() ? -1 : s.traffic.front().alt;
+        };
+        QCOMPARE(alt(ADSB_ALTITUDE_TYPE_PRESSURE_QNH), 3000.0);
+        QVERIFY(std::abs(alt(ADSB_ALTITUDE_TYPE_GEOMETRIC) - (3000 - geoid::undulation(46, 11))) < 0.01);
+    }
+
     void rpmSensors()
     {
         StateMapper mapper;

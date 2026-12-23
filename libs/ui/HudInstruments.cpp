@@ -2,7 +2,7 @@
 
 #include "core/Clock.h"
 #include "core/Geo.h"
-#include "terrain/Hgt.h"
+#include "vehicle/AltRef.h"
 #include "vehicle/FlightModes.h"
 
 #include <QElapsedTimer>
@@ -15,6 +15,7 @@
 #include <QSGMaterial>
 #include <QSGMaterialShader>
 #include <QSGTexture>
+#include <QSet>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -28,21 +29,26 @@ namespace {
 // 0.7 px contrast casing for crisp legibility against bright sky, snow, and terrain.
 const QColor kInk(255, 255, 255);
 const QColor kShadow(0, 0, 0, 215);
-const QColor kCyan(0x4C, 0x9A, 0xFF);
+const QColor kGround(196, 146, 92);        // tan: earth (AC 25-11B table 5-1)
+const QColor kRed(0xEF, 0x44, 0x44);      // flight envelope limit
+const QColor kOrange(0xF5, 0x9E, 0x0B);   // ... that a permission lifts
+const QColor kWindow(10, 12, 14, 225);     // behind the figures
+const QColor kPlate(0, 0, 0, 92);          // behind the scales
 constexpr double kShadowOffset = 1.1;
 constexpr double kShadowWidth = 3.2;
 constexpr double kLineWidth = 1.85;
-constexpr double kStepWidth = 8;   // px per degree on the heading tape
-constexpr int kTapeSteps = 61;     // degrees shown on the heading tape
 constexpr int kMaxMsgs = 5;
 constexpr qint64 kMsgDurationMs = 5000;
 
-QFont hudFont(double px, bool mono = true)
+/// `figures`: numbers with equal digits; else words. B612 has equal digits in its proportional cut,
+/// whose narrow decimal point reads better than that of the mono.
+QFont hudFont(double px, bool figures = true)
 {
     QFont f;
-    f.setFamilies({mono ? u"IBM Plex Mono"_s : u"IBM Plex Sans"_s});
+    // B612: drawn for Airbus cockpit displays; Plex for the glyphs it lacks
+    f.setFamilies({u"B612"_s, figures ? u"IBM Plex Mono"_s : u"IBM Plex Sans"_s});
     f.setPixelSize(std::max(1, int(std::lround(px))));
-    f.setWeight(mono ? QFont::DemiBold : QFont::Bold);
+    f.setWeight(QFont::Bold);
     return f;
 }
 
@@ -80,6 +86,25 @@ void withShadow(QPainter *p, F &&draw)
     draw(kShadow, kShadowWidth);
     p->restore();
     draw(kInk, kLineWidth);
+}
+
+/// The same with a colour of its own, for instruments of more than one colour.
+template <class F>
+void inColor(QPainter *p, const QColor &c, F &&draw)
+{
+    p->save();
+    p->translate(kShadowOffset, kShadowOffset);
+    draw(kShadow, kShadowWidth);
+    p->restore();
+    draw(c, kLineWidth);
+}
+
+void shadowedText(QPainter *p, const QColor &c, double x, double y, const QString &t, Qt::Alignment h, Qt::Alignment v)
+{
+    inColor(p, c, [&](const QColor &k, double) {
+        p->setPen(k);
+        textAt(p, x, y, t, h, v);
+    });
 }
 
 void fillPolygon(QPainter *p, const QColor &c, std::initializer_list<QPointF> pts)
@@ -252,6 +277,20 @@ void HudInstrument::resizeTo(double w, double h)
     m_keyed = false;   // a new texture: paint it whatever the key says
 }
 
+namespace {
+/// Half width of the attitude area: the tapes start here on both sides of the centre.
+double datumOffset(const HudFrame &f)
+{
+    // The altitude tape with its window stands between here and the telemetry column
+    return std::clamp((f.W - f.rightInset - f.W / 2) - HudTape::kWindowW - 12.0, 126.0, 280.0);
+}
+/// The bank arc: its 60 degree ends stay clear of the tapes in a narrow window.
+double bankRadius(const HudFrame &f)
+{
+    return std::round(std::min({180.0, f.H * 0.28, (datumOffset(f) - 20.0) / std::sin(kPi / 3)}));
+}
+} // namespace
+
 // ── Pitch ladder and horizon (drawHorizonLadder, drawPitchLadder) ───────────
 // Painted once for -90..+90 degrees; the roll frame rotates it and the pitch
 // moves it, both on the GPU.
@@ -260,12 +299,11 @@ void HudLadder::sync(const HudFrame &f)
 {
     setTint(f.color);
     m_pxPerDeg = f.pxPerDeg;
-    const double rightClear = std::clamp((f.W - f.rightInset - f.W / 2) - 122.0, 144.0, 208.0);
-    m_horizonHalf = std::round(std::clamp(rightClear - 12.0, 132.0, 200.0));
+    m_horizonHalf = std::round(datumOffset(f) - 24.0)   /* clear of the trends and the targets */;
     const double halfH = 90 * f.pxPerDeg + 40;
-    resizeTo(480, 2 * halfH);
+    resizeTo(640, 2 * halfH);
     // In the roll frame (origin on the HUD centre): the horizon sits pitchShift below it
-    place(-240, -halfH + f.pitchShift * f.pxPerRad);
+    place(-320, -halfH + f.pitchShift * f.pxPerRad);
     repaintIf(HudKey() << qint64(std::lround(f.pxPerDeg * 100)) << qint64(m_horizonHalf));
 }
 
@@ -307,7 +345,7 @@ void HudLadder::draw(QPainter *p)
 void HudSkyPointer::sync(const HudFrame &f)
 {
     setTint(f.color);
-    const double radius = std::min(180.0, f.H * 0.28);
+    const double radius = bankRadius(f);
     m_skid = std::round(std::clamp(-f.s->ay / 9.81 * 2, -1.0, 1.0) * 16);
     resizeTo(64, 32);
     place(-32, -radius);   // local (32, 0) is (0, -radius) of the roll frame
@@ -328,7 +366,7 @@ void HudSkyPointer::draw(QPainter *p)
 void HudBankScale::sync(const HudFrame &f)
 {
     setTint(f.color);
-    m_radius = std::round(std::min(180.0, f.H * 0.28));
+    m_radius = bankRadius(f);
     resizeTo(2 * (m_radius + 20), m_radius / 2 + 28);
     place(std::round(f.W / 2) - m_radius - 20, std::round(f.H / 2) - m_radius - 20);
     repaintIf(HudKey() << qint64(m_radius));
@@ -448,10 +486,8 @@ void HudBoresight::draw(QPainter *p)
     });
 }
 
-// ── Heading tape (drawHeading), top centre ─────────────────────────────────
-// The box with the heading repaints when the number changes; the scale under
-// it is a strip painted once and slid by the scene graph inside a clip of
-// 61 degrees, the ground-track diamond moves over it.
+// ── Heading, a figure over the navigation compass ──────────────────────────
+// Top centre where the compass has no room.
 
 namespace {
 struct HeadingBox {
@@ -464,387 +500,556 @@ HeadingBox headingBox()
     const double length = textSide * 2 + textWidth;
     return {textWidth, length, textTop * 2 + fontSize + 6};
 }
-constexpr double kScaleFont = 12.5, kScaleTextBorder = 3;
-constexpr double kStepLen[3] = {12, 8, 4.5};
-constexpr int kStripFrom = -40, kStripTo = 400;   // degrees painted on the strip
-constexpr double kStripMargin = 24;               // px each side, for the labels and the shadow
-
-/// Heading, degrees in [0, 360), rounded to one pixel of the tape.
-double tapeHeading(const HudFrame &f)
-{
-    double v = std::round(f.pose.yaw * kRad * kStepWidth) / kStepWidth;
-    v = std::fmod(v, 360.0);
-    return v < 0 ? v + 360 : v;
-}
 } // namespace
 
-double HudHeadingTape::scaleTop()
+void HudHeading::sync(const HudFrame &f)
 {
-    static const double top = 12 + headingBox().height + 3;
-    return top;
-}
-
-QSizeF HudHeadingTape::scaleSize() { return {kTapeSteps * kStepWidth + 24, kStepLen[0] + 2 * kScaleTextBorder + kScaleFont}; }
-
-void HudHeadingTape::sync(const HudFrame &f)
-{
-    setTint(f.color);
-    int hdg = int(std::lround(tapeHeading(f)));
+    m_color = f.color;
+    const int hdg = int(std::lround(f.pose.yaw * kRad));
     m_heading = ((hdg % 360) + 360) % 360;
     const HeadingBox box = headingBox();
     resizeTo(box.length + 8, box.height + 8);
-    place(f.W / 2 - box.length / 2 - 4, 12 - 4);
-    repaintIf(HudKey() << qint64(m_heading));
+    // Its pointer on the ring
+    const double y = HudCompass::shown(f) ? HudCompass::top(f) + HudCompass::kHead - box.height - 2 : 12;
+    place(f.W / 2 - box.length / 2 - 4, std::round(y) - 4);
+    repaintIf(HudKey() << qint64(m_heading) << qint64(m_color.rgba()));
 }
 
-void HudHeadingTape::draw(QPainter *p)
+void HudHeading::draw(QPainter *p)
 {
     const HeadingBox box = headingBox();
     const double rectH = box.height - 5;
-    p->save();
     p->translate(box.length / 2 + 4, 4);
-    // Subtle dark backdrop inside heading capsule for instant readability over sky
-    p->setPen(Qt::NoPen);
-    p->setBrush(QColor(0, 0, 0, 110));
+    p->setPen(hudPen(m_color, 1.4));
+    p->setBrush(kWindow);
     p->drawRoundedRect(QRectF(-box.length / 2, 0, box.length, rectH), 3, 3);
-    p->restore();
+    fillPolygon(p, m_color, {{-4, rectH + 1}, {4, rectH + 1}, {0, box.height + 1}});
+    p->setPen(kInk);
+    p->setFont(hudFont(16));
+    textAt(p, 0, rectH / 2, QStringLiteral("%1").arg(m_heading, 3, 10, QLatin1Char('0')), Qt::AlignHCenter, Qt::AlignVCenter);
+}
 
-    withShadow(p, [&](const QColor &c, double lw) {
-        p->save();
-        p->translate(box.length / 2 + 4, 4);
-        const double fontSize = 16;
-        p->setPen(hudPen(c, lw));
-        p->setBrush(Qt::NoBrush);
-        p->drawRoundedRect(QRectF(-box.length / 2, 0, box.length, rectH), 3, 3);
-        fillPolygon(p, c, {{-4, rectH + 1}, {4, rectH + 1}, {0, box.height + 1}});
-        p->setPen(c);
-        p->setFont(hudFont(fontSize));
-        textAt(p, 0, rectH / 2, QStringLiteral("%1").arg(m_heading, 3, 10, QLatin1Char('0')), Qt::AlignHCenter, Qt::AlignVCenter);
-        p->restore();
+// ── Speed and altitude tapes ───────────────────────────────────────────────
+// Airspeed left and altitude right of the attitude, centred on it (14 CFR
+// 25.1321(b)), the scales on the side of the attitude as DJI Pilot 2, Garmin
+// and Airbus draw them. The strip with the figures only slides; the window,
+// the trend, the target and the ground are repainted when they move a pixel.
+
+namespace {
+constexpr double kTrendSeconds = 6;
+
+/// A mode in which the autopilot flies to a target of its own (NAV_CONTROLLER_OUTPUT means something)
+bool guided(const HudFrame &f)
+{
+    static const QSet<QString> m = {u"AUTO"_s, u"GUIDED"_s, u"RTL"_s, u"SMART_RTL"_s, u"QRTL"_s, u"AUTO_RTL"_s};
+    return f.navFresh && m.contains(f.s->flightMode);
+}
+
+
+/// Shared by both tapes, in item coordinates with y = 0 on the present value: `edge` is the side of
+/// the attitude, `out` the direction away from it (-1 left, +1 right).
+void drawTrend(QPainter *p, double edge, double out, double trend)
+{
+    if (std::abs(trend) < 5) return;
+    const double x = edge - out * 5, tip = trend > 0 ? -1 : 1;
+    inColor(p, kInk, [&](const QColor &c, double) {
+        p->setPen(hudPen(c, 2.4));
+        p->drawLine(QPointF(x, 0), QPointF(x, -trend));
+        fillPolygon(p, c, {{x - 4, -trend}, {x + 4, -trend}, {x, -trend + 5 * tip}});
     });
 }
 
-void HudHeadingStrip::sync(const HudFrame &f)
+/// The target, an arrowhead on the inner side of the tape that points at it on the scale; at the end of
+/// the tape while beyond it.
+void drawBug(QPainter *p, const QColor &color, double edge, double out, double y)
 {
-    setTint(f.color);
-    resizeTo((kStripTo - kStripFrom) * kStepWidth + 2 * kStripMargin, HudHeadingTape::scaleSize().height() + 4);
-    // In the clip (origin on the scale's left edge, the heading under its centre)
-    const double centre = HudHeadingTape::scaleSize().width() / 2;
-    place(centre - kStripMargin - (tapeHeading(f) - kStripFrom) * kStepWidth, 0);
-    repaintIf(HudKey());
+    inColor(p, color, [&](const QColor &c, double) { fillPolygon(p, c, {{edge + out * 2, y}, {edge + out * 15, y - 8}, {edge + out * 15, y + 8}}); });
 }
 
-void HudHeadingStrip::draw(QPainter *p)
+/// A stretch of a tape that cannot be flown, hatched from top to bottom with a firm line at `line`:
+/// the ground under the vehicle, the heights over a limit.
+void drawMask(QPainter *p, const QColor &color, double left, double top, double bottom, double line)
 {
-    static const QHash<int, QString> card = {{0, u"N"_s}, {45, u"NE"_s}, {90, u"E"_s},
-                                            {135, u"SE"_s}, {180, u"S"_s}, {225, u"SW"_s},
-                                            {270, u"W"_s}, {315, u"NW"_s}};
+    const QRectF r(left, top, HudTape::kWidth, bottom - top);
+    QColor c = color;
+    c.setAlpha(96);
+    p->fillRect(r, c);
+    p->save();
+    p->setClipRect(r);
+    c.setAlpha(170);
+    p->setPen(QPen(c, 1.2));
+    for (double y = top - HudTape::kWidth; y < bottom; y += 9) p->drawLine(QPointF(left, y + HudTape::kWidth), QPointF(left + HudTape::kWidth, y));
+    p->restore();
+    p->fillRect(QRectF(left, line, HudTape::kWidth, 2.5), color);
+}
+
+void drawWindow(QPainter *p, const QColor &frame, double edge, double out, const QString &text)
+{
+    constexpr double w = HudTape::kWindowW, h = HudTape::kWindowH;
+    const QRectF r(out < 0 ? edge - w : edge, -h / 2, w, h);
+    p->setPen(hudPen(frame, 1.5));
+    p->setBrush(kWindow);
+    p->drawRoundedRect(r, 3, 3);
+    fillPolygon(p, frame, {{edge - out, -5}, {edge - out, 5}, {edge - out * 7, 0}});
+    p->setPen(kInk);
+    p->setFont(hudFont(20));
+    textAt(p, r.right() - 8, 0, text, Qt::AlignRight, Qt::AlignVCenter);
+}
+} // namespace
+
+bool HudTape::airspeed(const HudFrame &f)
+{
+    // Planes only: a multirotor's airspeed is an estimate that is noise in the hover, a rover has none
+    return modes::isPlaneType(f.s->vehicleType);
+}
+
+HudTape HudTape::spec(const HudFrame &f, Kind k)
+{
+    const bool plane = modes::isPlaneType(f.s->vehicleType);
+    HudTape t;
+    if (k == Speed) {
+        if (plane) t.pxPer = 5, t.minor = 2, t.major = 10, t.span = 60;
+        else t.pxPer = 9, t.minor = 1, t.major = 5, t.span = 40;
+    } else {
+        if (plane) t.pxPer = 1, t.minor = 10, t.major = 50, t.span = 400;
+        else t.pxPer = 2, t.minor = 5, t.major = 20, t.span = 200;
+    }
+    return t;
+}
+
+double HudTape::value(const HudFrame &f, Kind k)
+{
+    const VehicleState &s = *f.s;
+    if (k == Altitude) return altref::msl(s, f.onEllipsoid) + f.altShift;
+    const double v = airspeed(f) ? s.as : s.gs;
+    return std::isfinite(v) ? std::max(0.0, v) : 0.0;
+}
+
+QRectF HudTape::rect(const HudFrame &f, Kind k)
+{
+    const double cx = std::round(f.W / 2), cy = std::round(f.H / 2), off = std::round(datumOffset(f));
+    const double half = std::round(std::min(150.0, f.H * 0.2));
+    if (k == Speed) {
+        if (cx - off - kWindowW < f.leftInset) return {};
+        return {cx - off - kWidth, cy - half, kWidth, 2 * half};
+    }
+    if (cx + off + kWindowW > f.W - f.rightInset + 6) return {};
+    return {cx + off, cy - half, kWidth, 2 * half};
+}
+
+void HudTapeStrip::sync(const HudFrame &f)
+{
+    const QRectF r = HudTape::rect(f, m_kind);
+    if (r.isEmpty()) return;   // its clip is hidden
+    setTint(f.color);
+    m_tape = HudTape::spec(f, m_kind);
+    const double v = HudTape::value(f, m_kind), half = r.height() / 2;
+    const double base = std::round(v / m_tape.span) * m_tape.span;
+    const double reach = m_tape.span / 2 + half / m_tape.pxPer + m_tape.major;
+    m_top = base + reach;
+    m_bottom = base - reach;
+    resizeTo(r.width(), 2 * reach * m_tape.pxPer);
+    place(0, half - (m_top - v) * m_tape.pxPer);
+    repaintIf(HudKey() << std::llround(base) << std::llround(reach * 100) << std::llround(m_tape.pxPer * 10));
+}
+
+void HudTapeStrip::draw(QPainter *p)
+{
+    const bool speed = m_kind == HudTape::Speed;
+    const double w = width(), edge = speed ? w : 0, out = speed ? -1 : 1;
+    p->fillRect(QRectF(0, 0, w, height()), kPlate);
+    p->setFont(hudFont(12));
     withShadow(p, [&](const QColor &c, double lw) {
-        p->setFont(hudFont(kScaleFont));
-        p->setPen(c);
         QPainterPath ticks;
-        for (int i = kStripFrom; i <= kStripTo; ++i) {
-            const double x = kStripMargin + (i - kStripFrom) * kStepWidth;
-            const int posI = std::abs(i);
-            const double len = posI % 10 == 0 ? kStepLen[0] : posI % 5 == 0 ? kStepLen[1] : kStepLen[2];
-            ticks.moveTo(x, 0);
-            ticks.lineTo(x, len);
-            if (posI % 10 == 0 || posI % 45 == 0) {
-                const int mod = ((i % 360) + 360) % 360;
-                textAt(p, x, kStepLen[0] + kScaleTextBorder + kScaleFont / 2, card.value(mod, QString::number(mod)), Qt::AlignHCenter,
-                       Qt::AlignVCenter);
-            }
+        ticks.moveTo(edge + out, 0);
+        ticks.lineTo(edge + out, height());
+        const int perMajor = int(std::lround(m_tape.major / m_tape.minor));
+        for (auto i = std::llround(std::ceil(m_bottom / m_tape.minor)); i * m_tape.minor <= m_top; ++i) {
+            if (speed && i < 0) continue;
+            const double y = (m_top - i * m_tape.minor) * m_tape.pxPer;
+            const bool major = i % perMajor == 0;
+            ticks.moveTo(edge + out, y);
+            ticks.lineTo(edge + out * (major ? 12 : 6), y);
+            if (!major) continue;
+            p->setPen(c);
+            textAt(p, edge + out * 17, y, QString::number(std::lround(i * m_tape.minor)), speed ? Qt::AlignRight : Qt::AlignLeft, Qt::AlignVCenter);
         }
-        p->setPen(hudPen(c, lw));
+        p->setPen(hudPen(c, lw == kLineWidth ? 1.3 : 2.4));
         p->drawPath(ticks);
     });
 }
 
-void HudTapeDiamond::sync(const HudFrame &f)
-{
-    setTint(f.color);
-    // Drift / crab: the track against the heading, on the scale
-    const double tx = wrapDeg180(f.s->track * kRad - tapeHeading(f)) * kStepWidth;
-    resizeTo(16, 20);
-    place(HudHeadingTape::scaleSize().width() / 2 + tx - 7, 0);
-    repaintIf(HudKey());
-}
+// Room above and under a tape for its captions
+namespace { constexpr double kCaption = 34; }
 
-void HudTapeDiamond::draw(QPainter *p)
+void HudSpeedTape::sync(const HudFrame &f)
 {
-    withShadow(p, [&](const QColor &c, double lw) {
-        p->setPen(hudPen(c, lw));
-        const QPointF d[4] = {{7, 2}, {12, 8}, {7, 14}, {2, 8}};
-        p->drawPolygon(d, 4);
-    });
-}
-
-// ── Nav bearing bug: the cyan caret on the tape while guidance is active ───
-
-void HudNavBug::sync(const HudFrame &f)
-{
+    const QRectF r = HudTape::rect(f, HudTape::Speed);
+    setVisible(!r.isEmpty());
     const VehicleState &s = *f.s;
-    const double bx = wrapDeg180(s.navBearing - tapeHeading(f)) * kStepWidth;
-    // Clipped with the tape it sits on
-    setVisible(f.navFresh && s.wpDist > 0 && std::abs(bx) <= kTapeSteps * kStepWidth / 2);
-    resizeTo(20, 20);
-    place(f.W / 2 + bx - 8, HudHeadingTape::scaleTop());
-    repaintIf(HudKey());
+    const double v = HudTape::value(f, HudTape::Speed);
+    // Trend: the slope of a one-second low-pass of the speed; from scratch for another vehicle or after a gap
+    const double dt = (f.nowMs - m_filteredAt) / 1000;
+    if (m_sysId != s.systemId || dt < 0 || dt > 1) m_filtered = v;
+    else m_filtered += (v - m_filtered) * dt;
+    m_sysId = s.systemId;
+    m_filteredAt = f.nowMs;
+    if (r.isEmpty()) return;
+
+    const HudTape t = HudTape::spec(f, HudTape::Speed);
+    m_half = r.height() / 2;
+    m_color = f.color;
+    m_target = f.target;
+    m_trend = std::round(std::clamp((v - m_filtered) * kTrendSeconds * t.pxPer, -m_half + 8, m_half - 8));
+    const bool air = HudTape::airspeed(f);
+    m_tag = air ? u"IAS m/s"_s : u"GS m/s"_s;
+    m_main = QString::number(v, 'f', 1);
+    m_sub = air && std::isfinite(s.gs) ? u"GS %1"_s.arg(std::max(0.0, s.gs), 0, 'f', 1) : QString();
+    const double vs = std::isfinite(s.vs) && std::abs(s.vs) >= 0.05 ? s.vs : 0;
+    m_vs = u"VS %1%2"_s.arg(vs > 0 ? u"+"_s : QString()).arg(vs, 0, 'f', 1);
+    // What it is to fly at: the airspeed a guided plane reports, else the speed of the mission
+    const double target = air && guided(f) && v + s.aspdError > 0.5 ? v + s.aspdError : f.missionSpeed;
+    m_hasBug = target > 0;
+    m_bug = m_hasBug ? std::round(std::clamp((v - target) * t.pxPer, -m_half, m_half)) : 0;
+    m_sel = m_hasBug ? QString::number(target, 'g', 3) : QString();
+    resizeTo(HudTape::kWindowW + 24, r.height() + 2 * kCaption);
+    place(r.right() - HudTape::kWindowW - 8, r.top() - kCaption);
+    repaintIf(HudKey() << m_tag << m_main << m_sub << m_vs << m_sel << qint64(m_trend) << qint64(m_bug) << qint64(m_hasBug) << qint64(m_half)
+                       << qint64(m_color.rgba()));
 }
 
-void HudNavBug::draw(QPainter *p)
+void HudSpeedTape::draw(QPainter *p)
 {
-    p->save();
-    p->translate(kShadowOffset, kShadowOffset);
-    fillPolygon(p, kShadow, {{8, 2}, {2, 13}, {14, 13}});
-    p->restore();
-    fillPolygon(p, kCyan, {{8, 2}, {2, 13}, {14, 13}});
+    const double edge = HudTape::kWindowW + 8;
+    p->translate(0, kCaption + m_half);
+    drawTrend(p, edge, -1, m_trend);
+    if (m_hasBug) drawBug(p, m_target, edge, 1, m_bug);
+    drawWindow(p, m_color, edge, -1, m_main);
+    p->setFont(hudFont(11, false));
+    shadowedText(p, m_color, edge, -m_half - 6, m_tag, Qt::AlignRight, Qt::AlignBottom);
+    if (!m_sel.isEmpty()) {
+        p->setFont(hudFont(13));
+        shadowedText(p, m_target, edge, -m_half - 19, m_sel, Qt::AlignRight, Qt::AlignBottom);
+    }
+    p->setFont(hudFont(13));
+    shadowedText(p, kInk, edge, m_half + 6, m_sub, Qt::AlignRight, Qt::AlignTop);
+    shadowedText(p, kInk, edge, m_half + (m_sub.isEmpty() ? 6 : 21), m_vs, Qt::AlignRight, Qt::AlignTop);
 }
 
-// ── Basic-T Speed & Altitude reference boxes (MIL-STD-1787B / NASA PFD) ────
+void HudAltTape::sync(const HudFrame &f)
+{
+    const QRectF r = HudTape::rect(f, HudTape::Altitude);
+    setVisible(!r.isEmpty());
+    if (r.isEmpty()) return;
+    const VehicleState &s = *f.s;
+    const HudTape t = HudTape::spec(f, HudTape::Altitude);
+    const double shown = HudTape::value(f, HudTape::Altitude), msl = shown - f.altShift, vs = std::isfinite(s.vs) ? s.vs : 0;
+    m_half = r.height() / 2;
+    m_color = f.color;
+    m_target = f.target;
+    m_trend = std::round(std::clamp(vs * kTrendSeconds * t.pxPer, -m_half + 8, m_half - 8));
+    m_tag = u"ALT m "_s + (s.relativeMode ? u"REL"_s : altref::tag(altref::Mode(f.altReference)));
+    m_main = QString::number(std::lround(shown));
+    const auto elev = f.ground;
+    if (s.rangefinderDist && std::isfinite(*s.rangefinderDist) && *s.rangefinderDist > 0)
+        m_sub = u"RA %1"_s.arg(*s.rangefinderDist, 0, 'f', *s.rangefinderDist < 20 ? 1 : 0);
+    else if (f.altReference == altref::Terrain) m_sub = u"MSL %1"_s.arg(std::lround(msl));
+    else if (elev) m_sub = u"AGL %1"_s.arg(std::lround(msl - *elev));
+    else m_sub.clear();
+    // The ground on the tape: from where it is down to the end of the scale
+    const double ground = elev ? (msl - *elev) * t.pxPer : 1e9;
+    m_hasGround = ground < m_half;
+    m_ground = m_hasGround ? std::round(std::max(ground, -m_half)) : 0;
+    // What is over the height limit, above the ground turned into MSL. Where the terrain is not loaded the
+    // ground is the home's, as for the zones' alerts
+    const auto under = elev ? elev : s.relativeMode ? std::nullopt : s.homeAlt;
+    const double limit = f.maxAgl >= 0 && under ? *under + f.maxAgl : 1e9;
+    const double limitY = (msl - limit) * t.pxPer;
+    m_hasLimit = limitY > -m_half;
+    m_limit = m_hasLimit ? std::round(std::min(limitY, m_half)) : 0;
+    m_max = m_hasLimit ? u"MAX %1"_s.arg(std::lround(limit + f.altShift)) : QString();
+    m_limitColor = f.maxFirm ? kRed : kOrange;
+    // ArduCopter's error is from the point it has reached along its path, not from the altitude of the
+    // waypoint: near zero in a steady climb, it would call the present altitude the target
+    m_hasBug = guided(f) && std::isfinite(s.altError) && (modes::isPlaneType(s.vehicleType) || std::abs(s.altError) >= 3);
+    m_bug = m_hasBug ? std::round(std::clamp(-s.altError * t.pxPer, -m_half, m_half)) : 0;
+    m_sel = m_hasBug ? QString::number(std::lround(shown + s.altError)) : QString();
+    resizeTo(HudTape::kWindowW + 24, r.height() + 2 * kCaption);
+    place(r.left() - 16, r.top() - kCaption);
+    repaintIf(HudKey() << m_tag << m_main << m_sub << m_sel << qint64(m_trend) << qint64(m_bug) << qint64(m_hasBug) << qint64(m_ground)
+                       << qint64(m_hasGround) << m_max << qint64(m_limit) << qint64(m_hasLimit) << qint64(m_limitColor.rgba())
+                       << qint64(m_half) << qint64(m_color.rgba()));
+}
+
+void HudAltTape::draw(QPainter *p)
+{
+    constexpr double edge = 16;
+    p->translate(0, kCaption + m_half);
+    if (m_hasGround) {
+        drawMask(p, kGround, edge, m_ground, m_half, m_ground);
+    }
+    if (m_hasLimit) {
+        drawMask(p, m_limitColor, edge, -m_half, m_limit, m_limit - 2.5);
+        // The limit in MSL, as the scale: over its line, under it at the top of the tape, over the value
+        // window where that would hide it
+        double y = m_limit + (m_limit + m_half > 20 ? -11 : 10);
+        if (std::abs(y) < HudTape::kWindowH / 2 + 9) y = -HudTape::kWindowH / 2 - 10;
+        const QRectF plate(edge + 1, y - 7.5, HudTape::kWidth - 2, 15);
+        p->fillRect(plate, kWindow);
+        p->setPen(m_limitColor);
+        textAt(p, plate.center().x(), plate.center().y(), m_max, Qt::AlignHCenter, Qt::AlignVCenter);
+    }
+    if (m_hasBug) drawBug(p, m_target, edge, -1, m_bug);
+    drawTrend(p, edge, 1, m_trend);
+    drawWindow(p, m_color, edge, 1, m_main);
+    p->setFont(hudFont(11, false));
+    shadowedText(p, m_color, edge, -m_half - 6, m_tag, Qt::AlignLeft, Qt::AlignBottom);
+    if (!m_sel.isEmpty()) {
+        p->setFont(hudFont(13));
+        shadowedText(p, m_target, edge, -m_half - 19, m_sel, Qt::AlignLeft, Qt::AlignBottom);
+    }
+    p->setFont(hudFont(13));
+    shadowedText(p, kInk, edge, m_half + 6, m_sub, Qt::AlignLeft, Qt::AlignTop);
+}
+
+// ── Navigation compass, bottom centre ──────────────────────────────────────
+// The navigation display of DJI Pilot 2 and of a VCSi vehicle panel, heading
+// up: where the vehicle goes, home, the waypoint and the wind at a glance.
 
 namespace {
-double varioScaleX(const HudFrame &f)
+QPointF onRose(double degrees, double r)
 {
-    const double cx = f.W / 2;
-    return std::min(cx + 332.0, f.W - f.rightInset - 54.0);
+    const double a = degrees * kDeg;
+    return {std::sin(a) * r, -std::cos(a) * r};
 }
-double datumOffset(const HudFrame &f)
+QString distanceText(double m)
 {
-    // Full ±208 px clearance on wide displays, tightening smoothly to ±146 px on compact 1100 px tablets
-    return std::clamp((f.W - f.rightInset - f.W / 2) - 122.0, 144.0, 208.0);
+    return m >= 1000 ? u"%1 km"_s.arg(m / 1000, 0, 'f', m >= 10000 ? 1 : 2) : u"%1 m"_s.arg(std::lround(m));
 }
+constexpr double kCompassSide = 118;   // room for the figures on each side of the rose
+constexpr double kCompassMargin = 16;
 } // namespace
 
-void HudSpeedBox::sync(const HudFrame &f)
+bool HudCompass::shown(const HudFrame &f)
 {
-    const VehicleState &s = *f.s;
-    setTint(f.color);
-    const double cx = std::round(f.W / 2), cy = std::round(f.H / 2);
-    constexpr double kBoxW = 86, kBoxH = 54;
-    const double rightEdge = cx - datumOffset(f);
-    const double x = std::max(f.leftInset, rightEdge - kBoxW);
-    setVisible(rightEdge - f.leftInset >= kBoxW - 6);
-
-    // ArduRover (rover/boat) and ArduSub have no aerodynamic airspeed/TAS: always display GS only
-    const bool gsOnly = modes::isRoverType(s.vehicleType) || modes::isSubType(s.vehicleType);
-    const bool hasAirspeed = !gsOnly && (modes::isPlaneType(s.vehicleType) || std::abs(s.as) >= 0.5);
-    const double spd = std::isfinite(hasAirspeed ? s.as : s.gs) ? std::max(0.0, hasAirspeed ? s.as : s.gs) : 0.0;
-    const double gs = std::isfinite(s.gs) ? std::max(0.0, s.gs) : 0.0;
-    m_tag = hasAirspeed ? u"IAS"_s : u"GS"_s;
-    m_main = QString::number(spd, 'f', 1);
-    m_sub = hasAirspeed ? u"GS %1"_s.arg(gs, 0, 'f', 1) : u"M/S"_s;
-
-    resizeTo(kBoxW + 8, kBoxH + 8);
-    place(x - 4, cy - kBoxH / 2 - 4);
-    repaintIf(HudKey() << m_tag << m_main << m_sub);
+    const double left = f.W / 2 - kRadius - kCompassSide;
+    return f.H - f.bottomInset >= 640 && left >= f.bottomLeft + 8;
 }
 
-void HudSpeedBox::draw(QPainter *p)
+double HudCompass::top(const HudFrame &f)
 {
-    constexpr double w = 78, h = 30, x0 = 4, y0 = 15;
-    p->save();
+    return shown(f) ? f.H - f.bottomInset - kCompassMargin - 2 * kRadius - kHead : f.H - 4;
+}
+
+void HudCompassRose::sync(const HudFrame &f)
+{
+    setVisible(HudCompass::shown(f));
+    if (!isVisible()) return;
+    constexpr double size = 2 * HudCompass::kRadius + 8;
+    setTint(f.color);
+    resizeTo(size, size);
+    setTransformOrigin(QQuickItem::Center);
+    place(std::round(f.W / 2) - size / 2, std::round(HudCompass::top(f)) + HudCompass::kHead - 4);
+    setRotation(-f.pose.yaw * kRad);
+    repaintIf(HudKey());
+}
+
+void HudCompassRose::draw(QPainter *p)
+{
+    constexpr double r = HudCompass::kRadius;
+    p->translate(width() / 2, height() / 2);
     p->setPen(Qt::NoPen);
-    p->setBrush(QColor(0, 0, 0, 155));
-    p->drawRoundedRect(QRectF(x0, y0, w, h), 3, 3);
-    p->restore();
-
-    withShadow(p, [&](const QColor &c, double lw) {
-        p->setPen(c);
-        p->setFont(hudFont(10));
-        textAt(p, x0 + w - 2, y0 - 3, m_tag, Qt::AlignRight, Qt::AlignBottom);
-        p->setPen(hudPen(c, lw));
-        p->setBrush(Qt::NoBrush);
-        p->drawRoundedRect(QRectF(x0, y0, w, h), 3, 3);
-        // Rightward datum pointer aimed at the horizon / pitch ladder
-        fillPolygon(p, c, {{x0 + w + 1, y0 + h / 2 - 4}, {x0 + w + 1, y0 + h / 2 + 4}, {x0 + w + 7, y0 + h / 2}});
-        p->setPen(c);
-        p->setFont(hudFont(16.5));
-        textAt(p, x0 + w - 7, y0 + h / 2, m_main, Qt::AlignRight, Qt::AlignVCenter);
-        QColor sub = c;
-        sub.setAlphaF(c.alphaF() * 0.85);
-        p->setPen(sub);
-        p->setFont(hudFont(10));
-        textAt(p, x0 + w - 2, y0 + h + 4, m_sub, Qt::AlignRight, Qt::AlignTop);
-    });
+    p->setBrush(QColor(0, 0, 0, 130));
+    p->drawEllipse(QPointF(0, 0), r, r);
+    p->setBrush(Qt::NoBrush);
+    static const QHash<int, QString> card = {{0, u"N"_s}, {90, u"E"_s}, {180, u"S"_s}, {270, u"W"_s}};
+    p->setPen(hudPen(kInk, 1.2));
+    p->drawEllipse(QPointF(0, 0), r, r);
+    for (int d = 0; d < 360; d += 10) p->drawLine(onRose(d, r), onRose(d, r - (d % 30 ? 4 : 7)));
+    for (int d = 0; d < 360; d += 30) {
+        p->save();
+        p->rotate(d);
+        p->setFont(hudFont(card.contains(d) ? 12 : 9, false));
+        p->setPen(kInk);
+        textAt(p, 0, -r + 15, card.value(d, QString::number(d / 10)), Qt::AlignHCenter, Qt::AlignVCenter);
+        p->restore();
+    }
 }
 
-void HudAltBox::sync(const HudFrame &f)
+void HudCompass::sync(const HudFrame &f)
 {
+    setVisible(shown(f));
+    if (!isVisible()) return;
     const VehicleState &s = *f.s;
-    setTint(f.color);
-    const double cx = std::round(f.W / 2), cy = std::round(f.H / 2);
-    constexpr double kBoxW = 90, kBoxH = 54;
-    const double leftMin = cx + datumOffset(f);
-    const double maxRight = varioScaleX(f) - 22.0;
-    const double x = std::max(leftMin, std::min(cx + 212.0, maxRight - kBoxW));
-    setVisible(maxRight - leftMin >= kBoxW - 4);
+    const double hdg = f.pose.yaw * kRad;
+    const auto rel = [&](double bearing) { return std::round(wrapDeg180(bearing - hdg)); };
+    m_color = f.color;
+    m_target = f.target;
+    m_hasTrack = s.gs > 0.5;
+    m_track = m_hasTrack ? rel(s.track * kRad) : 0;
 
-    const double msl = std::isfinite(s.rawAlt) ? s.rawAlt + s.offsetAlt : 0.0;
-    m_main = QString::number(std::lround(msl));
-    if (s.rangefinderDist && std::isfinite(*s.rangefinderDist) && *s.rangefinderDist > 0) {
-        m_sub = u"R %1m"_s.arg(*s.rangefinderDist, 0, 'f', *s.rangefinderDist < 20 ? 1 : 0);
-    } else if (s.relativeMode) {
-        m_sub = u"REL M"_s;
-    } else if (const auto elev = HgtStore::instance().elevation(s.lat, s.lon)) {
-        m_sub = u"AGL %1m"_s.arg(std::lround(msl - *elev));
-    } else {
-        m_sub = u"MSL M"_s;
+    m_hasHome = s.homeLat && s.homeLon && !s.relativeMode;
+    m_homeText.clear();
+    m_home = 0;
+    if (m_hasHome) {
+        const GroundMeters h = latLonToMeters(*s.homeLat, *s.homeLon, {s.lat, s.lon});   // x east, z south
+        const double dist = std::hypot(h.x, h.z);
+        m_home = rel(std::atan2(h.x, -h.z) * kRad);
+        m_homeText = distanceText(dist);
+        if (dist < 3) m_hasHome = false;   // on it: no direction worth a mark
+    }
+    // The target of GCS OPTIONS; no direction on it, none without a position
+    m_hasAim = false;
+    m_aim = 0;
+    if (f.gcsTarget && !s.relativeMode) {
+        const GroundMeters g = latLonToMeters(f.gcsTarget->lat, f.gcsTarget->lon, {s.lat, s.lon});
+        m_hasAim = std::hypot(g.x, g.z) >= 3;
+        if (m_hasAim) m_aim = rel(std::atan2(g.x, -g.z) * kRad);
+    }
+    m_hasWp = guided(f) && s.wpDist > 0;
+    m_wp = m_hasWp ? rel(s.targetBearing) : 0;
+    m_wpText = m_hasWp ? distanceText(s.wpDist) : QString();
+    m_eteText.clear();
+    if (m_hasWp && s.gs > 0.5 && s.wpDist / s.gs < 6000) {
+        const int t = int(std::lround(s.wpDist / s.gs));
+        m_eteText = u"%1:%2"_s.arg(t / 60).arg(t % 60, 2, 10, QLatin1Char('0'));
+    }
+    const bool wind = s.windDataTime && wallMs() - s.windDataTime <= 5000 && std::isfinite(s.windSpeed);
+    m_hasWind = wind && s.windSpeed >= 0.5;   // a calm has no direction
+    m_wind = m_hasWind ? rel(s.windDir) : 0;  // where it blows from
+    m_windText = wind ? u"%1 m/s"_s.arg(s.windSpeed, 0, 'f', 1) : QString();
+
+    resizeTo(2 * (kRadius + kCompassSide), 2 * kRadius + kHead + 10);
+    place(std::round(f.W / 2) - kRadius - kCompassSide, std::round(top(f)));
+    repaintIf(HudKey() << qint64(m_track) << qint64(m_hasTrack) << qint64(m_home) << qint64(m_hasHome) << qint64(m_wp) << qint64(m_wind) << qint64(m_hasWind) << qint64(m_aim) << qint64(m_hasAim)
+                       << m_homeText << m_wpText << m_eteText << m_windText << qint64(m_color.rgba()));
+}
+
+void HudCompass::draw(QPainter *p)
+{
+    p->translate(kRadius + kCompassSide, kHead + kRadius);
+    // The aircraft; the ground track, a hollow diamond on the ring; the wind, an arrow from where it
+    // blows towards the aircraft
+    if (m_hasTrack)
+        inColor(p, m_color, [&](const QColor &c, double lw) {
+            const QPointF o = onRose(m_track, kRadius);
+            const QPointF d[4] = {o + QPointF(0, -6), o + QPointF(5, 0), o + QPointF(0, 6), o + QPointF(-5, 0)};
+            p->setPen(hudPen(c, lw));
+            p->setBrush(Qt::NoBrush);
+            p->drawPolygon(d, 4);
+        });
+    if (m_hasWind) {
+        p->save();
+        p->rotate(m_wind);
+        inColor(p, kInk, [&](const QColor &c, double lw) {
+            p->setPen(hudPen(c, lw));
+            p->drawLine(QPointF(0, -kRadius + 23), QPointF(0, -kRadius + 34));
+            fillPolygon(p, c, {{0, -kRadius + 42}, {-4.5, -kRadius + 33}, {4.5, -kRadius + 33}});
+        });
+        p->restore();
+    }
+    inColor(p, kInk, [&](const QColor &c, double) { fillPolygon(p, c, {{0, -9}, {6.5, 8}, {0, 4.5}, {-6.5, 8}}); });
+    if (m_hasWp)
+        inColor(p, m_target, [&](const QColor &c, double) {
+            const QPointF o = onRose(m_wp, kRadius);
+            fillPolygon(p, c, {o + QPointF(0, -7), o + QPointF(6, 0), o + QPointF(0, 7), o + QPointF(-6, 0)});
+        });
+    if (m_hasHome) {
+        const QPointF o = onRose(m_home, kRadius);
+        p->setPen(hudPen(m_color, 1.5));
+        p->setBrush(kWindow);
+        p->drawEllipse(o, 8, 8);
+        p->setBrush(Qt::NoBrush);
+        p->setPen(kInk);
+        p->setFont(hudFont(10, false));
+        textAt(p, o.x(), o.y(), u"H"_s, Qt::AlignHCenter, Qt::AlignVCenter);
     }
 
-    resizeTo(kBoxW + 8, kBoxH + 8);
-    place(x - 4, cy - kBoxH / 2 - 4);
-    repaintIf(HudKey() << m_main << m_sub);
-}
-
-void HudAltBox::draw(QPainter *p)
-{
-    constexpr double w = 84, h = 30, x0 = 10, y0 = 15;
-    p->save();
-    p->setPen(Qt::NoPen);
-    p->setBrush(QColor(0, 0, 0, 155));
-    p->drawRoundedRect(QRectF(x0, y0, w, h), 3, 3);
-    p->restore();
-
-    withShadow(p, [&](const QColor &c, double lw) {
-        p->setPen(c);
-        p->setFont(hudFont(10));
-        textAt(p, x0 + 2, y0 - 3, u"ALT"_s, Qt::AlignLeft, Qt::AlignBottom);
-        p->setPen(hudPen(c, lw));
+    if (m_hasAim) {
+        // Red as its pole in the 3D view
+        const QPointF o = onRose(m_aim, kRadius);
+        p->setPen(QPen(kWindow, 1.5));
+        p->setBrush(kRed);
+        p->drawEllipse(o, 7.5, 7.5);
+        p->setPen(QPen(kInk, 1.5));
         p->setBrush(Qt::NoBrush);
-        p->drawRoundedRect(QRectF(x0, y0, w, h), 3, 3);
-        // Leftward datum pointer aimed at the horizon / pitch ladder
-        fillPolygon(p, c, {{x0 - 1, y0 + h / 2 - 4}, {x0 - 1, y0 + h / 2 + 4}, {x0 - 7, y0 + h / 2}});
-        p->setPen(c);
-        p->setFont(hudFont(16.5));
-        textAt(p, x0 + w - 7, y0 + h / 2, m_main, Qt::AlignRight, Qt::AlignVCenter);
-        QColor sub = c;
-        sub.setAlphaF(c.alphaF() * 0.85);
-        p->setPen(sub);
-        p->setFont(hudFont(10));
-        textAt(p, x0 + 2, y0 + h + 4, m_sub, Qt::AlignLeft, Qt::AlignTop);
-    });
-}
+        p->drawEllipse(o, 3, 3);
+    }
 
-// ── VSI (drawVSI, drawVertTape) ─────────────────────────────────────────────
-
-namespace {
-/// Non-linear tape: +-5 m/s over 72 % of the scale, 5-10 m/s compressed.
-double varioY(double v, double tapeH)
-{
-    constexpr double maxV = 10;
-    const double a = std::min(std::abs(v), maxV);
-    const double frac = a <= 5 ? a / 5 * 0.72 : 0.72 + (a - 5) / 5 * 0.28;
-    return -(v > 0 ? 1 : v < 0 ? -1 : 0) * frac * tapeH;
-}
-} // namespace
-
-void HudVario::sync(const HudFrame &f)
-{
-    setTint(f.color);
-    const double cy = f.H / 2;
-    const double x = varioScaleX(f);
-    m_tapeH = std::round(std::min(110.0, f.H * 0.16));
-    const double vs = std::isfinite(f.s->vs) ? f.s->vs : 0;
-    m_vs = std::round(vs * 10) / 10;
-    m_vsY = std::round(varioY(vs, m_tapeH));
-    resizeTo(40 + 72, 2 * m_tapeH + 48);
-    place(x - 40, std::round(cy) - m_tapeH - 24);
-    repaintIf(HudKey() << qint64(m_tapeH) << qint64(m_vsY) << std::llround(m_vs * 10));
-}
-
-void HudVario::draw(QPainter *p)
-{
-    const double H = m_tapeH, cy = H + 24;
-    // One tape, named VS on top, its unit underneath (the total-energy tape
-    // that stood beside it is gone)
-    auto tape = [&](const QColor &c, double lw, double x, double value, double vy, const QString &top, bool unit) {
-        p->save();
-        p->translate(x, cy);
-        p->setPen(hudPen(c, lw));
-        QPainterPath path;
-        path.moveTo(0, -H); path.lineTo(0, H);
-        for (double v : {-10.0, -5.0, -2.0, -1.0, 1.0, 2.0, 5.0, 10.0}) {
-            path.moveTo(0, varioY(v, H));
-            path.lineTo(std::abs(v) >= 5 ? -10 : -6, varioY(v, H));
-        }
-        path.moveTo(0, 0); path.lineTo(-12, 0);
-        p->drawPath(path);
-        p->setFont(hudFont(12));
-        p->setPen(c);
-        textAt(p, -14, varioY(5, H), u"5"_s, Qt::AlignRight, Qt::AlignVCenter);
-        textAt(p, -14, varioY(-5, H), u"5"_s, Qt::AlignRight, Qt::AlignVCenter);
-        fillPolygon(p, c, {{0, vy}, {9, vy - 5}, {9, vy + 5}});
-        p->setPen(c);
+    // Figures: wind and home left, waypoint right
+    const auto figure = [&](double side, double y, const QString &label, const QString &value, const QColor &c) {
+        const Qt::Alignment h = side < 0 ? Qt::AlignRight : Qt::AlignLeft;
+        const double x = side * (kRadius + 20);
+        p->setFont(hudFont(10, false));
+        shadowedText(p, m_color, x, y, label, h, Qt::AlignBottom);
         p->setFont(hudFont(14));
-        textAt(p, 13, vy, QString::number(value, 'f', 1), Qt::AlignLeft, Qt::AlignVCenter);
-        p->setFont(hudFont(10));
-        if (!top.isEmpty()) textAt(p, 0, -H - 6, top, Qt::AlignHCenter, Qt::AlignBottom);
-        if (unit) textAt(p, 0, H + 6, u"M/S"_s, Qt::AlignHCenter, Qt::AlignTop);
-        p->restore();
+        shadowedText(p, c, x, y + 2, value, h, Qt::AlignTop);
     };
-    withShadow(p, [&](const QColor &c, double lw) {
-        tape(c, lw, 40, m_vs, m_vsY, u"VS"_s, true);
-    });
+    if (!m_windText.isEmpty()) figure(-1, -20, u"WIND"_s, m_windText, kInk);
+    if (!m_homeText.isEmpty()) figure(-1, 26, u"HOME"_s, m_homeText, kInk);
+    if (m_hasWp) figure(1, -20, u"WAYPOINT"_s, m_wpText, m_target);
+    if (!m_eteText.isEmpty()) figure(1, 26, u"TIME"_s, m_eteText, m_target);
 }
 
-// ── Flight mode annunciator, waypoint line and wind (drawFMA, drawWind) ─────
+// ── Flight mode annunciator, top centre ─────────────────────────────
+// Three cells: arming, the mode in green (engaged), the guidance in cyan. A
+// new mode stands in a white frame for ten seconds, as on an Airbus FMA.
+
+double HudFma::top(const HudFrame &f) { return HudCompass::shown(f) ? 12 : 46; }   // under the heading, if that is up here
 
 void HudFma::sync(const HudFrame &f)
 {
     const VehicleState &s = *f.s;
-    setTint(f.color);
-    const double cx = std::round(f.W / 2), windX = std::max(f.leftInset + 20.0, cx - 290);
-    m_mode = s.flightMode.isEmpty() ? u"---"_s : s.flightMode;
+    m_color = f.color;
+    m_target = f.target;
+    m_armed = s.armed;
+    m_demo = s.isDemo();
+    const QString mode = s.flightMode.isEmpty() || s.flightMode == "UNKNOWN"_L1 ? u"---"_s : s.flightMode;
+    if (mode != m_mode) {
+        // The first mode heard of a vehicle is no change
+        m_changedAt = m_sysId == s.systemId && m_mode != "---"_L1 && mode != "---"_L1 ? f.nowMs : 0;
+        m_mode = mode;
+    }
+    m_sysId = s.systemId;
+    m_fresh = f.nowMs - m_changedAt < 10000;
     m_wp.clear();
-    if (f.navFresh && s.wpDist > 0) {
-        const double xtk = s.xtrackError;
-        m_wp = u"WP %1m   XTK %2%3m"_s.arg(std::lround(s.wpDist)).arg(xtk >= 0 ? u"+"_s : QString()).arg(xtk, 0, 'f', 0);
+    if (guided(f) && s.wpDist > 0) {
+        m_wp = s.flightMode == "AUTO"_L1 ? u"WP %1"_s.arg(s.missionCurrentSeq) : u"DIRECT"_s;
+        if (std::abs(s.xtrackError) >= 1) m_wp += u"  XTK %1%2"_s.arg(s.xtrackError > 0 ? u"+"_s : QString()).arg(s.xtrackError, 0, 'f', 0);
     }
-    const qint64 now = wallMs();
-    m_wind = s.windDataTime && now - s.windDataTime <= 5000 && std::isfinite(s.windSpeed) && s.windSpeed >= 0.5;
-    if (m_wind) {
-        // windDir is where the wind comes from; the arrow points where it goes
-        m_windRot = std::fmod(std::round(s.windDir + 180 - f.pose.yaw * kRad), 360.0);
-        m_windText = u"%1 M/S"_s.arg(s.windSpeed, 0, 'f', 1);
-    }
-    const double x0 = std::min(windX - 24, cx - 240);
-    resizeTo(cx + 240 - x0, 60);
-    place(x0, 88);
-    m_cx = cx - x0;
-    m_windX = windX - x0;
-    repaintIf(HudKey() << m_mode << m_wp << qint64(m_wind) << qint64(m_windRot) << m_windText << qint64(m_cx));
+    resizeTo(520, 28);
+    place(std::round(f.W / 2) - 260, top(f));
+    repaintIf(HudKey() << m_mode << m_wp << qint64(m_armed) << qint64(m_demo) << qint64(m_fresh) << qint64(m_color.rgba()));
 }
 
 void HudFma::draw(QPainter *p)
 {
-    withShadow(p, [&](const QColor &c, double) {
-        p->setPen(c);
-        p->setFont(hudFont(13, false));
-        textAt(p, m_cx, 4, m_mode, Qt::AlignHCenter, Qt::AlignTop);
-        if (!m_wp.isEmpty()) {
-            QColor dim = c;
-            dim.setAlphaF(c.alphaF() * 0.85);
-            p->setPen(dim);
-            p->setFont(hudFont(11, true));
-            textAt(p, m_cx, 22, m_wp, Qt::AlignHCenter, Qt::AlignTop);
-        }
-    });
-    if (!m_wind) return;
-    withShadow(p, [&](const QColor &c, double lw) {
-        p->save();
-        p->translate(m_windX, 13);
-        p->rotate(m_windRot);
-        p->setPen(hudPen(c, lw));
-        QPainterPath a;
-        a.moveTo(0, 8); a.lineTo(0, -8);
-        a.moveTo(-3.5, -3.5); a.lineTo(0, -8); a.lineTo(3.5, -3.5);
-        p->drawPath(a);
-        p->restore();
-        p->setPen(c);
-        p->setFont(hudFont(11, true));
-        textAt(p, m_windX + 11, 13, m_windText, Qt::AlignLeft, Qt::AlignVCenter);
-    });
+    const double cx = width() / 2, cy = height() / 2;
+    p->setFont(hudFont(14, false));
+    const double half = std::max(52.0, QFontMetricsF(p->font()).horizontalAdvance(m_mode) / 2 + 14);
+    const QString arm = m_demo ? u"DEMO"_s : m_armed ? u"ARMED"_s : u"DISARMED"_s;
+    p->setFont(hudFont(12, false));
+    const double side = std::max(QFontMetricsF(p->font()).horizontalAdvance(arm), QFontMetricsF(p->font()).horizontalAdvance(m_wp)) + 24;
+    p->setPen(Qt::NoPen);
+    p->setBrush(QColor(0, 0, 0, 120));
+    p->drawRoundedRect(QRectF(cx - half - side, 2, 2 * half + (m_wp.isEmpty() ? 1 : 2) * side, height() - 4), 3, 3);
+    p->setPen(QPen(QColor(255, 255, 255, 90), 1));
+    for (double x : {cx - half, cx + half})
+        if (x < cx || !m_wp.isEmpty()) p->drawLine(QPointF(x, 6), QPointF(x, height() - 6));
+    // On the dark plate the light-scene colours would not read: the engaged state has its own green
+    static const QColor engaged(72, 240, 150), idle(206, 213, 220), nav(64, 208, 255);
+    p->setPen(m_armed ? engaged : idle);
+    textAt(p, cx - half - side / 2, cy, arm, Qt::AlignHCenter, Qt::AlignVCenter);
+    p->setPen(nav);
+    textAt(p, cx + half + side / 2, cy, m_wp, Qt::AlignHCenter, Qt::AlignVCenter);
+    p->setFont(hudFont(14, false));
+    p->setPen(engaged);
+    textAt(p, cx, cy, m_mode, Qt::AlignHCenter, Qt::AlignVCenter);
+    if (m_fresh) {
+        p->setBrush(Qt::NoBrush);
+        p->setPen(QPen(kInk, 1.5));
+        p->drawRect(QRectF(cx - half + 4, 4.5, 2 * half - 8, height() - 9));
+    }
 }
 
 // ── Message list, bottom-left (drawHudMessages), in its own colours ────────
@@ -886,14 +1091,14 @@ void HudMessages::draw(QPainter *p)
     for (auto it = m_msgs.rbegin(); it != m_msgs.rend(); ++it) {
         const double a = it->alpha;
         QColor barCol = it->level == "error"_L1 ? QColor(239, 68, 68)
-                      : it->level == "warning"_L1 ? QColor(245, 158, 11) : QColor(76, 154, 255);
+                      : it->level == "warning"_L1 ? QColor(255, 176, 32) : QColor(154, 163, 173);
         QColor txtCol = it->level == "error"_L1 ? QColor(254, 202, 202)
                       : it->level == "warning"_L1 ? QColor(253, 230, 138) : QColor(241, 245, 249);
         barCol.setAlphaF(a);
         txtCol.setAlphaF(a);
         const QRectF pill(12, y - fs - 4, fm.horizontalAdvance(it->text) + 18, fs + 8);
         p->setPen(QPen(QColor(255, 255, 255, int(28 * a)), 1));
-        p->setBrush(QColor(10, 13, 19, int(195 * a)));
+        p->setBrush(QColor(18, 20, 23, int(210 * a)));
         p->drawRoundedRect(pill, 4, 4);
         p->fillRect(QRectF(pill.x(), pill.y() + 3, 2.5, pill.height() - 6), barCol);
         p->setPen(txtCol);

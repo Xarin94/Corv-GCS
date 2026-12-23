@@ -1,0 +1,2 @@
+# The geoid grid has no zero byte in its first lines: git would take it for text
+*.DAC binary

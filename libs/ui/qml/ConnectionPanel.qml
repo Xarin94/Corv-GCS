@@ -38,7 +38,7 @@ SetupPanel {
         rightPadding: 10
         color: Theme.textMain
         placeholderTextColor: Theme.textDim
-        selectionColor: Qt.rgba(76 / 255, 154 / 255, 1, 0.32)
+        selectionColor: Theme.accentA(0.32)
         selectedTextColor: Theme.textMain
         selectByMouse: true
         font.family: Theme.fontData
@@ -250,7 +250,7 @@ SetupPanel {
                         width: 48
                         height: 20
                         radius: Theme.radiusXs
-                        color: closeLkMouse.containsMouse ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.22) : Theme.bgControl
+                        color: closeLkMouse.containsMouse ? Theme.redA(0.22) : Theme.bgControl
                         border.color: closeLkMouse.containsMouse ? Theme.statusRed : Theme.borderInput
                         border.width: 1
                         Text {

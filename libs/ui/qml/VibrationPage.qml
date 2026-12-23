@@ -10,7 +10,7 @@ Flickable {
     ScrollBar.vertical: ScrollBar {
         width: 5
         policy: ScrollBar.AsNeeded
-        contentItem: Rectangle { radius: 2.5; color: Qt.rgba(1, 1, 1, 0.16) }
+        contentItem: Rectangle { radius: 2.5; color: Theme.veil(0.16) }
         background: Item {}
     }
 

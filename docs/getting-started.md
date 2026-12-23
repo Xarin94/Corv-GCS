@@ -126,8 +126,8 @@ go to the per-user data folder. Custom aircraft models (`.glb` / `.gltf`) go in 
 **FIRMWARE INFO** panel shows what answered. A cellular module (LTEtelem) is connected from
 **SETUP → COMMS → CELLULAR LINK** instead — see [Vehicle setup](setup.md#cellular-link).
 
-Once connected, the command bar at the bottom shows the link, the GNSS, the battery, the navigation
-filter and the flight mode — amber or red when something needs you — and the annunciators beside
+Once connected, the header shows the link, the GNSS, the battery and the navigation filter, and the
+command bar at the bottom the flight mode — amber or red when something needs you — and the annunciators beside
 the HUD flag anything wrong — see
 [Flight screen](flight-screen.md). Before a first flight, work through the ArduPilot
 [pre-arm checks](https://ardupilot.org/copter/docs/common-prearm-safety-checks.html) and

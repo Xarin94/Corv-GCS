@@ -27,7 +27,7 @@ Rectangle {
             font.family: Theme.fontUi
             font.pixelSize: 11
             font.weight: Font.Bold
-            font.letterSpacing: 1.5
+            font.letterSpacing: 0.8
         }
         SvgIcon {
             anchors.right: parent.right
@@ -183,7 +183,7 @@ Rectangle {
             font.family: Theme.fontDisplay
             font.pixelSize: 13
             font.weight: Font.Bold
-            font.letterSpacing: 1.6
+            font.letterSpacing: 0.8
         }
         Rectangle {
             anchors.right: parent.right
@@ -212,7 +212,7 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {
             width: 5
-            contentItem: Rectangle { radius: 2.5; color: Qt.rgba(1, 1, 1, 0.18) }
+            contentItem: Rectangle { radius: 2.5; color: Theme.veil(0.18) }
             background: Item {}
         }
 
@@ -391,7 +391,7 @@ Rectangle {
                         property alias text: rtlField.text
                         width: parent ? parent.width : 226
                         spacing: 6
-                        Text { visible: rf.index === 3; text: qsTr("SMART RTL"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.2; topPadding: 6 }
+                        Text { visible: rf.index === 3; text: qsTr("SMART RTL"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 0.8; topPadding: 6 }
                         Field { id: rtlField; k: rf.modelData.label; text: rf.modelData.text; tip: rf.modelData.param; enabled: rf.modelData.available }
                     }
                 }

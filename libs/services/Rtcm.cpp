@@ -85,7 +85,7 @@ QList<std::pair<uint8_t, QByteArray>> fragments(const QByteArray &frame, std::ui
     return out;
 }
 
-QByteArray buildGga(double lat, double lon, double alt, const QDateTime &utc)
+QByteArray buildGga(double lat, double lon, double alt, double separation, const QDateTime &utc)
 {
     const QTime t = utc.toUTC().time();
     const QString time = u"%1%2%3.00"_s.arg(t.hour(), 2, 10, '0'_L1).arg(t.minute(), 2, 10, '0'_L1)
@@ -94,10 +94,10 @@ QByteArray buildGga(double lat, double lon, double alt, const QDateTime &utc)
     const int latDeg = int(std::floor(latAbs)), lonDeg = int(std::floor(lonAbs));
     const QString latStr = u"%1%2"_s.arg(latDeg, 2, 10, '0'_L1).arg((latAbs - latDeg) * 60, 10, 'f', 7, '0'_L1);
     const QString lonStr = u"%1%2"_s.arg(lonDeg, 3, 10, '0'_L1).arg((lonAbs - lonDeg) * 60, 10, 'f', 7, '0'_L1);
-    const QString body = u"GPGGA,%1,%2,%3,%4,%5,1,10,1.0,%6,M,0.0,M,,"_s
+    const QString body = u"GPGGA,%1,%2,%3,%4,%5,1,10,1.0,%6,M,%7,M,,"_s
                              .arg(time, latStr, lat >= 0 ? u"N"_s : u"S"_s, lonStr,
                                   lon >= 0 ? u"E"_s : u"W"_s)
-                             .arg(alt, 0, 'f', 1);
+                             .arg(alt, 0, 'f', 1).arg(separation, 0, 'f', 1);
     uint8_t cs = 0;
     for (QChar c : body) cs ^= uint8_t(c.unicode());
     return u"$%1*%2\r\n"_s.arg(body, u"%1"_s.arg(cs, 2, 16, '0'_L1).toUpper()).toLatin1();

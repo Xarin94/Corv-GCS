@@ -8,7 +8,7 @@ Rectangle {
     width: Math.min(520, Theme.winW - 260)
     height: 42
     radius: Theme.radiusLg
-    color: Qt.rgba(12 / 255, 15 / 255, 22 / 255, 0.94)
+    color: Theme.glassHudStrong
     border.width: 1
     border.color: Theme.borderInput
 
@@ -48,8 +48,8 @@ Rectangle {
             width: repTxt.implicitWidth + 12
             height: 20
             radius: Theme.radiusXs
-            color: Qt.rgba(76 / 255, 154 / 255, 1, 0.14)
-            border.color: Qt.rgba(76 / 255, 154 / 255, 1, 0.4)
+            color: Theme.accentA(0.14)
+            border.color: Theme.accentA(0.4)
             border.width: 1
             Text {
                 id: repTxt
@@ -59,7 +59,7 @@ Rectangle {
                 font.family: Theme.fontUi
                 font.pixelSize: 10
                 font.weight: Font.Bold
-                font.letterSpacing: 1.2
+                font.letterSpacing: 0.8
             }
         }
         LrtButton {
@@ -84,7 +84,7 @@ Rectangle {
                 width: scrub.availableWidth
                 height: 4
                 radius: 2
-                color: Qt.rgba(1, 1, 1, 0.10)
+                color: Theme.veil(0.10)
                 Rectangle {
                     width: scrub.visualPosition * parent.width
                     height: parent.height

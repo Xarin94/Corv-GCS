@@ -1,5 +1,5 @@
-// Unified 48 px Aerospace Top Bar: brand mark on the left, segmented pill navigation
-// in the centre-left, and vision controls + FPS + update pill on the right.
+// Top bar: brand and tabs on the left, what the vehicle reports of itself on the right (LINK, GNSS,
+// BATT, EKF, the vehicle shown), then the theme. The buttons of the 3D view are on the view itself.
 import QtQuick
 import QtQuick.Controls.Basic
 
@@ -8,21 +8,19 @@ Rectangle {
     property var window: null
     property int currentTab: 0
     readonly property var tabs: ["FLIGHT DATA", "FLIGHT PLAN", "SETUP", "SYS CONFIG"]
-    property real fps: 0
-    property bool satellite: true
-    property bool firstPerson: true
-    property bool horizonLock: false
-    property bool trajectory: false
-    signal toggleSatellite()
-    signal toggleCamera()
-    signal toggleHorizonLock()
-    signal toggleTrajectory()
+    property bool battOpen: false
+    /// Left edge of the BATT chip, for its menu under the bar (Main)
+    readonly property real battX: rightRow.x + health.x + health.battX
     signal toggleTheme()
     signal openUpdate()
+    signal linkRequested()
+    signal gnssRequested()
+    signal battRequested()
+    signal ekfRequested()
 
     height: Theme.chromeTop
     color: Theme.glassToolbar
-    // Narrow windows: the FPS tag goes and the update pill shortens, so nothing overlaps the tabs
+    // Narrow windows: tabs closer and the update pill shorter, so nothing overlaps
     readonly property bool narrow: width < 1380
 
     Rectangle {
@@ -92,15 +90,16 @@ Rectangle {
                 font.family: Theme.fontDisplay
                 font.pixelSize: 15
                 font.weight: Font.Bold
-                font.letterSpacing: 3
+                font.letterSpacing: 1.0
             }
             Text {
+                visible: !header.narrow
                 text: "GCS"
                 color: Theme.textDim
                 font.family: Theme.fontDisplay
                 font.pixelSize: 13
                 font.weight: Font.Medium
-                font.letterSpacing: 2
+                font.letterSpacing: 1.0
                 anchors.baseline: parent.children[0].baseline
             }
         }
@@ -125,94 +124,64 @@ Rectangle {
         color: Theme.borderSubtle
     }
 
-    // ── Segmented Navigation Track (Tesla / SpaceX style) ──
-    Rectangle {
-        id: navTrack
-        x: brandDiv.x + 16
-        anchors.verticalCenter: parent.verticalCenter
-        width: tabRow.implicitWidth + 8
-        height: 38
-        radius: Theme.radiusMd
-        color: Theme.bgRecessed
-        border.color: Theme.borderSubtle
-        border.width: 1
-
-        Row {
-            id: tabRow
-            x: 4
-            y: 4
-            spacing: 3
-            Repeater {
-                model: header.tabs
-                delegate: Row {
-                    id: tabSlot
-                    required property string modelData
-                    required property int index
-                    readonly property bool primary: index < 2   // FLIGHT DATA / FLIGHT PLAN vs SETUP / SYS CONFIG
-                    spacing: 3
-                    // Subtle separator between primary flight operations and secondary configuration tabs
-                    Rectangle {
-                        visible: tabSlot.index === 2
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 1
-                        height: 16
-                        color: Theme.borderInput
-                    }
-                    Rectangle {
-                        id: tabBtn
-                        readonly property bool active: header.currentTab === tabSlot.index
-                        readonly property bool off: tabSlot.index === 1 && !Plan.missionsSupported
-                        opacity: off ? 0.35 : 1
-                        width: label.implicitWidth + (tabSlot.primary ? 30 : 22)
-                        height: 30
-                        radius: Theme.radiusSm
-                        color: active ? Theme.bgActiveTab : (tabMouse.containsMouse && !off ? Theme.hoverWash : "transparent")
-                        border.width: active ? 1 : 0
-                        border.color: Theme.borderInput
-                        Behavior on color { ColorAnimation { duration: 130 } }
-
-                        ToolTip.visible: off && tabMouse.containsMouse
-                        ToolTip.text: Theme.tr(Plan.noMissionReason)
-                        ToolTip.delay: 400
-
-                        Row {
-                            anchors.centerIn: parent
-                            spacing: 6
-                            Rectangle {
-                                visible: tabBtn.active
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 5
-                                height: 5
-                                radius: 2.5
-                                color: Theme.accentBlue
-                            }
-                            Text {
-                                id: label
-                                text: Theme.tr(tabSlot.modelData)
-                                color: tabBtn.active ? Theme.textMain
-                                     : (tabMouse.containsMouse ? Theme.textMutedBright : (tabSlot.primary ? Theme.textNav : Theme.textMuted))
-                                font.family: Theme.fontUi
-                                font.pixelSize: tabSlot.primary ? 12 : 11
-                                font.weight: tabBtn.active || tabSlot.primary ? Font.DemiBold : Font.Medium
-                                font.letterSpacing: tabSlot.primary ? 1.1 : 0.9
-                            }
-                        }
-
-                        MouseArea {
-                            id: tabMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: tabBtn.off ? Qt.ForbiddenCursor : Qt.PointingHandCursor
-                            onClicked: header.openTab(tabSlot.index)
-                        }
-                    }
+    // ── Tabs: plain words, the open one underlined ──
+    Row {
+        id: tabRow
+        x: brandDiv.x + 10
+        height: parent.height
+        Repeater {
+            model: header.tabs
+            delegate: Item {
+                id: tabBtn
+                required property string modelData
+                required property int index
+                readonly property bool active: header.currentTab === index
+                readonly property bool off: index === 1 && !Plan.missionsSupported
+                opacity: off ? 0.35 : 1
+                width: label.implicitWidth + (header.width < 1160 ? 14 : header.narrow ? 18 : 28)
+                height: tabRow.height
+                Rectangle {
+                    anchors.fill: parent
+                    color: tabMouse.containsMouse && !tabBtn.off && !tabBtn.active ? Theme.hoverWash : "transparent"
+                    Behavior on color { ColorAnimation { duration: 130 } }
                 }
+                Text {
+                    id: label
+                    anchors.centerIn: parent
+                    text: Theme.tr(tabBtn.modelData)
+                    color: tabBtn.active ? Theme.textMain : tabMouse.containsMouse ? Theme.textMutedBright : Theme.textMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: header.narrow ? 11 : 12
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: 0.4
+                }
+                Rectangle {
+                    visible: tabBtn.active
+                    anchors.bottom: parent.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: label.implicitWidth
+                    height: 3
+                    topLeftRadius: 1.5
+                    topRightRadius: 1.5
+                    color: Theme.accentBlue
+                }
+                MouseArea {
+                    id: tabMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: tabBtn.off ? Qt.ForbiddenCursor : Qt.PointingHandCursor
+                    onClicked: header.openTab(tabBtn.index)
+                }
+                ToolTip.visible: off && tabMouse.containsMouse
+                ToolTip.text: Theme.tr(Plan.noMissionReason)
+                ToolTip.delay: 400
             }
         }
     }
 
-    // ── Right cluster: Update pill · FPS readout · Vision controls capsule ──
+    // ── Right cluster: update · system health · vehicle · theme ──
     Row {
+        id: rightRow
         anchors.right: parent.right
         anchors.rightMargin: 116      // Clears the 3 frameless window buttons cleanly
         anchors.verticalCenter: parent.verticalCenter
@@ -226,14 +195,14 @@ Rectangle {
             width: updText.implicitWidth + 20
             height: 26
             radius: Theme.radiusPill
-            color: updMouse.containsMouse ? Qt.rgba(76 / 255, 154 / 255, 1, 0.22) : Qt.rgba(76 / 255, 154 / 255, 1, 0.12)
-            border.color: Qt.rgba(76 / 255, 154 / 255, 1, 0.55)
+            color: updMouse.containsMouse ? Theme.accentA(0.22) : Theme.accentA(0.12)
+            border.color: Theme.accentA(0.55)
             border.width: 1
             Text {
                 id: updText
                 anchors.centerIn: parent
                 text: (Updates.state === "downloading" ? (header.narrow ? "" : qsTr("DOWNLOADING ")) + (Updates.progress * 100).toFixed(0) + " %"
-                       : header.narrow ? qsTr("UPDATE") : qsTr("UPDATE ") + Updates.latest)
+                       : header.width < 1260 ? "↑" : header.narrow ? qsTr("UPDATE") : qsTr("UPDATE ") + Updates.latest)
                 color: Theme.accentIce
                 font.family: Theme.fontUi
                 font.pixelSize: 11
@@ -249,28 +218,21 @@ Rectangle {
             }
         }
 
-        // Subtle FPS telemetry tag (shown on FLIGHT DATA where the 3D viewport renders)
-        Rectangle {
-            visible: header.currentTab === 0 && !header.narrow
+        // System health: LINK · GNSS · BATT · EKF
+        HealthChips {
+            id: health
+            objectName: "healthChips"
             anchors.verticalCenter: parent.verticalCenter
-            width: fpsText.implicitWidth + 14
-            height: 26
-            radius: Theme.radiusSm
-            color: Theme.bgRecessed
-            border.color: Theme.borderSubtle
-            border.width: 1
-            Text {
-                id: fpsText
-                anchors.centerIn: parent
-                text: (header.fps > 0 ? header.fps.toFixed(0) : "--") + " FPS"
-                color: Theme.textDim
-                font.family: Theme.fontData
-                font.pixelSize: 10
-                font.letterSpacing: 0.5
-            }
+            compact: header.width < 1640
+            tight: header.width < 1400
+            battOpen: header.battOpen
+            onLinkRequested: header.linkRequested()
+            onGnssRequested: header.gnssRequested()
+            onBattRequested: header.battRequested()
+            onEkfRequested: header.ekfRequested()
         }
 
-        // Active Vehicle SYS ID dropdown selector (right next to FPS)
+        // Active Vehicle SYS ID dropdown selector
         Rectangle {
             id: vehSelector
             objectName: "vehicleSelector"
@@ -299,7 +261,7 @@ Rectangle {
                     color: vehSelector.hasVehicles ? Vehicle.assignedColor : Theme.textDim
                     opacity: vehSelector.hasVehicles ? 1.0 : 0.45
                     border.width: 1
-                    border.color: Qt.rgba(1, 1, 1, 0.32)
+                    border.color: Theme.veil(0.32)
                 }
 
                 Text {
@@ -319,8 +281,8 @@ Rectangle {
                     width: countLbl.implicitWidth + 8
                     height: 15
                     radius: 7.5
-                    color: Qt.rgba(76 / 255, 154 / 255, 1, 0.20)
-                    border.color: Qt.rgba(76 / 255, 154 / 255, 1, 0.45)
+                    color: Theme.accentA(0.20)
+                    border.color: Theme.accentA(0.45)
                     border.width: 1
                     Text {
                         id: countLbl
@@ -405,7 +367,7 @@ Rectangle {
                                     radius: 1.5
                                     color: vRow.modelData.color
                                     border.width: 1
-                                    border.color: Qt.rgba(1, 1, 1, 0.38)
+                                    border.color: Theme.veil(0.38)
                                 }
 
                                 Text {
@@ -471,38 +433,11 @@ Rectangle {
             }
         }
 
-        // Vision & Theme Controls Capsule: 3D/FPV viewport toggles appear only on FLIGHT DATA
-        // (Control-Display Integration: no hidden-target toggles on FLIGHT PLAN / SETUP / SYS CONFIG)
-        Rectangle {
+        SquareButton {
             anchors.verticalCenter: parent.verticalCenter
-            width: visionRow.implicitWidth + 8
-            height: 42
-            radius: Theme.radiusMd
-            color: Theme.bgRecessed
-            border.color: Theme.borderSubtle
-            border.width: 1
-
-            Row {
-                id: visionRow
-                x: 4
-                y: 4
-                spacing: 4
-                SquareButton {
-                    visible: header.currentTab === 0
-                    objectName: "btnFpv"
-                    icon: Icons.fpv
-                    active: Fpv.active || Fpv.connecting
-                    accent: Fpv.mode === 2 ? Theme.accentOrange : Theme.accentBlue
-                    opacity: Fpv.connecting ? 0.6 : 1
-                    tooltip: Fpv.tip
-                    onClicked: Fpv.click()
-                }
-                SquareButton { visible: header.currentTab === 0; icon: Icons.satellite; active: header.satellite; tooltip: "Satellite imagery (M) — off: schematic isoline view"; onClicked: header.toggleSatellite() }
-                SquareButton { visible: header.currentTab === 0; label: header.firstPerson ? "1P" : "3P"; active: !header.firstPerson; tooltip: "Toggle 1st/3rd person camera (C)"; onClicked: header.toggleCamera() }
-                SquareButton { visible: header.currentTab === 0; icon: Icons.tilt; active: header.horizonLock; tooltip: "Horizon-lock view — pitch always level (T)"; onClicked: header.toggleHorizonLock() }
-                SquareButton { visible: header.currentTab === 0; icon: Icons.trajectory; active: header.trajectory; tooltip: "Predicted trajectory corridor (P)"; onClicked: header.toggleTrajectory() }
-                SquareButton { icon: Icons.theme; active: Theme.light; tooltip: Theme.light ? "Switch to Black (Dark) mode" : "Switch to White (Light) mode"; onClicked: header.toggleTheme() }
-            }
+            icon: Icons.theme
+            tooltip: Theme.light ? "Switch to Black (Dark) mode" : "Switch to White (Light) mode"
+            onClicked: header.toggleTheme()
         }
     }
 }

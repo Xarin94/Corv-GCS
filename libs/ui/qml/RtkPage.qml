@@ -137,7 +137,7 @@ Flickable {
             CfgRow { label: "BYTES RX"; CfgValue { text: Rtk.bytesText } }
             CfgRow { label: "GGA SENT"; CfgValue { text: Rtk.ggaSent } }
             CfgRow { label: "RECONNECTS"; CfgValue { text: Rtk.reconnects } }
-            Text { text: qsTr("RTCM MESSAGE TYPES"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 1.5; topPadding: 8 }
+            Text { text: qsTr("RTCM MESSAGE TYPES"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 0.8; topPadding: 8 }
             Column {
                 width: parent.width
                 Text {

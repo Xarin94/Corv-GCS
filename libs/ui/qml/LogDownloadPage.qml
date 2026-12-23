@@ -36,7 +36,7 @@ Rectangle {
             id: pageTitle
             text: qsTr("LOG DOWNLOAD")
             color: Theme.textMain
-            font.family: Theme.fontDisplay; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 1.8
+            font.family: Theme.fontDisplay; font.pixelSize: 13; font.weight: Font.Bold; font.letterSpacing: 0.8
         }
         Text {
             anchors.baseline: pageTitle.baseline
@@ -81,7 +81,7 @@ Rectangle {
                 height: 30
                 text: "ERASE ALL LOGS"
                 enabled: Logs.linkReady && !Logs.downloading && !Logs.listing
-                frame: Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.45)
+                frame: Theme.redA(0.45)
                 tip: "Wipe every log from the vehicle's SD card (asks first)"
                 onClicked: Logs.eraseAll()
             }
@@ -93,7 +93,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("FOLDER")
                     color: Theme.textDim
-                    font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4
+                    font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 0.8
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
@@ -181,7 +181,7 @@ Rectangle {
                             verticalAlignment: Text.AlignVCenter
                             text: Theme.tr(modelData[0])
                             color: Theme.textMuted
-                            font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.3
+                            font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 0.8
                         }
                     }
                 }
@@ -198,7 +198,7 @@ Rectangle {
                 ScrollBar.vertical: ScrollBar {
                     width: 5
                     policy: ScrollBar.AsNeeded
-                    contentItem: Rectangle { radius: 2.5; color: Qt.rgba(1, 1, 1, 0.16) }
+                    contentItem: Rectangle { radius: 2.5; color: Theme.veil(0.16) }
                     background: Item {}
                 }
                 delegate: Rectangle {
@@ -213,10 +213,10 @@ Rectangle {
                     required property string detail
                     width: list.width
                     height: 34
-                    color: selected ? Qt.rgba(76 / 255, 154 / 255, 1, 0.10) : (hover.hovered ? Qt.rgba(1, 1, 1, 0.03) : "transparent")
+                    color: selected ? Theme.accentA(0.10) : (hover.hovered ? Theme.veil(0.03) : "transparent")
                     HoverHandler { id: hover }
                     MouseArea { anchors.fill: parent; enabled: !Logs.downloading; onClicked: Logs.toggle(row.logId) }
-                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Qt.rgba(1, 1, 1, 0.04) }
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Theme.veil(0.04) }
                     Tick {
                         x: 13
                         anchors.verticalCenter: parent.verticalCenter

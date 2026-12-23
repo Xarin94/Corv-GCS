@@ -13,7 +13,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: 6; height: 6; radius: 3
         color: Theme.accentGreen
-        Rectangle { anchors.centerIn: parent; width: 12; height: 12; radius: 6; color: Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.22); z: -1 }
+        Rectangle { anchors.centerIn: parent; width: 12; height: 12; radius: 6; color: Theme.greenA(0.22); z: -1 }
     }
 
     readonly property var sections: ({ "CONNECTION": "connection", "CELLULAR LINK": "lte-link", "TELEMETRY FORWARD": "tel-forward", "RTK / GPS INJECT": "rtk-gps",
@@ -86,7 +86,7 @@ Item {
             ScrollBar.vertical: ScrollBar {
                 width: 4
                 policy: ScrollBar.AsNeeded
-                contentItem: Rectangle { radius: 2; color: Qt.rgba(1, 1, 1, 0.16) }
+                contentItem: Rectangle { radius: 2; color: Theme.veil(0.16) }
                 background: Item {}
             }
             Column {
@@ -126,7 +126,7 @@ Item {
                                     font.family: Theme.fontUi
                                     font.pixelSize: 10
                                     font.weight: Font.Bold
-                                    font.letterSpacing: 1.6
+                                    font.letterSpacing: 0.8
                                 }
                             }
                             StatusDot { anchors.right: parent.right; anchors.rightMargin: 14; visible: page.groupBusy(grp.modelData.items) }

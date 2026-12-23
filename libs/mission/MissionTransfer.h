@@ -14,6 +14,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QString>
+#include <optional>
 
 namespace corv::mission {
 
@@ -42,6 +43,10 @@ QList<RawItem> itemsFromJson(const QJsonArray &a);
 
 /// INAV records read back → items itemsToRoute() understands (synthetic home first).
 QList<RawItem> inavToItems(const QList<InavWp> &wps);
+
+/// The speed (m/s) the mission has asked for on the way to item currentSeq: its last DO_CHANGE_SPEED
+/// before it, from item `from` on. Planes: airspeeds only, a ground speed is a minimum there.
+std::optional<double> missionSpeedAt(const QList<RawItem> &items, int currentSeq, bool plane, int from = 0);
 
 /// A MAV_CMD of a mission item as the operator reads it: WAYPOINT, TAKEOFF, LOITER… ("CMD n" when unknown).
 QString missionCommandLabel(int command);

@@ -1,5 +1,7 @@
 #include "ui/GcsController.h"
 
+#include "ui/AltReference.h"
+
 #include "services/AdsbClient.h"
 #include "ui/RtkController.h"
 #include "ui/TelForwardController.h"
@@ -134,6 +136,8 @@ void GcsController::createViewModels()
     new AnnunciatorController(m_hub, this);
     // UAS geographical zones: maps, terrain, height warnings (QML singleton GeoZones)
     m_geo = new GeoZoneController(m_hub, m_plan, this);
+    // The altitude reference of the flight screen: MSL, ellipsoid, home, terrain (QML singleton AltRef)
+    connect(new AltReference(m_hub, m_cmd, this), &AltReference::hudMessage, this, &GcsController::hudMessage);
     // SETUP → RTK / GPS INJECT: RTCM corrections to the vehicle (QML singleton Rtk)
     new RtkController(m_link, m_hub, this);
     // SETUP → TELEMETRY FORWARD: MAVLink mirror and LTM outputs (QML singleton TelForward)
@@ -406,7 +410,7 @@ void GcsController::rebootAutopilot()
     });
 }
 
-void GcsController::setMissionSpeed(double speed) { m_cmd->setMissionSpeed(speed); }
+void GcsController::setMissionSpeed(double speed) { m_plan->setMissionSpeed(speed); }
 void GcsController::arm(bool force) { if (!receiveOnly()) m_cmd->armVehicle(force); }
 void GcsController::disarm(bool force) { if (!receiveOnly()) m_cmd->disarmVehicle(force); }
 

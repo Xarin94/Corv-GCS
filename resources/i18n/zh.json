@@ -1,4 +1,8 @@
 {
+  "What the altitude is measured from; click for the next: sea level (MSL), WGS84 ellipsoid (HAE), home (REL), terrain (AGL).": "高度的基准;点击切换到下一个:海平面(MSL)、WGS84 椭球面(HAE)、起飞点(REL)、地形(AGL)。",
+  "What the altitude is measured from; click for the next: sea level (MSL), WGS84 ellipsoid (HAE), home (REL), terrain (AGL).\nHAE = MSL %1 %2 m here (%3)": "高度的基准;点击切换到下一个:海平面(MSL)、WGS84 椭球面(HAE)、起飞点(REL)、地形(AGL)。\n此处 HAE = MSL %1 %2 m(%3)",
+  "No absolute position: heights are from the start": "无绝对位置:高度从起点算起",
+  "ELLIPSOID HEIGHTS on the vehicle (GPS_DRV_OPTIONS): terrain, zones and AMSL missions expect MSL": "飞行器使用椭球高(GPS_DRV_OPTIONS):地形、空域和 AMSL 任务按 MSL 处理",
   "%1 is not a mode of this vehicle": "%1 不是该飞行器的模式",
   "%1 parameters written": "已写入 %1 个参数",
   "(numbers match the selectors)": "(编号与选择框一致)",
@@ -1194,7 +1198,6 @@
   "from the vehicle": "来自飞行器",
   "set here": "此处设定",
   "cell": "单体",
-  "Arming state (ARM / DISARM at the far right)": "解锁状态(解锁 / 上锁按钮在最右侧)",
   "CHECK": "检查",
   "READY": "就绪",
   "PRE-ARM": "解锁前检查",
@@ -1220,7 +1223,6 @@
   "Distance from the planned track to the active waypoint": "偏离到当前航点的计划航线的距离",
   "Straight-line distance to home; the arrow points home, relative to the nose": "到家的直线距离;箭头指向家,相对于机头",
   "Distance to the GCS target; the arrow points at it, relative to the nose": "到地面站目标的距离;箭头指向目标,相对于机头",
-  "Wind the vehicle estimates: the direction it blows from and its speed; the arrow shows where it blows, relative to the nose": "飞行器估计的风:来向和风速;箭头表示吹向,相对于机头",
   "Target cruise / ground speed (m/s)": "目标巡航 / 地速(m/s)",
   "Send DO_CHANGE_SPEED": "发送 DO_CHANGE_SPEED",
   "ARM the vehicle (currently DISARMED)": "解锁飞行器(当前未解锁)",
@@ -1433,5 +1435,7 @@
   "The coarsest the ground may be seen at to count as checked: a person lying down is about 17 pixels long at 10 cm/px, 34 at 5. Changing it repaints what was flown already": "地面算作已检查所允许的最粗分辨率:平躺的人在 10 cm/px 时约 17 像素长,5 cm/px 时约 34 像素。更改后会重绘已飞过的区域",
   "Of the picture you look at: the video on the controller, 1920 or 3840. While the FPV stream is on, the stream's own width is used": "您所看画面的宽度:遥控器上的视频为 1920 或 3840。FPV 视频开启时使用视频流自身的宽度",
   "Forget the ground checked so far and start the search again": "清除目前已检查的地面,重新开始搜索",
-  "Green bands on the 3D terrain mark the ground seen at this resolution or finer. It is worked out for every 2 m of ground from the height, the angle the ground is seen at, the lens and the zoom; what a ridge hides is not marked. The camera is the one of FRAME PREVIEW: the gimbal's, or the fixed one above. RESET MAP, on the flight screen, starts again.": "三维地形上的绿色条带标出以此分辨率或更高分辨率看到的地面。每 2 m 地面根据高度、观察角度、镜头和变焦计算;被山脊遮挡的部分不标出。相机与画面预览相同:云台相机或上方的固定相机。飞行界面上的“重置地图”可重新开始。"
+  "Green bands on the 3D terrain mark the ground seen at this resolution or finer. It is worked out for every 2 m of ground from the height, the angle the ground is seen at, the lens and the zoom; what a ridge hides is not marked. The camera is the one of FRAME PREVIEW: the gimbal's, or the fixed one above. RESET MAP, on the flight screen, starts again.": "三维地形上的绿色条带标出以此分辨率或更高分辨率看到的地面。每 2 m 地面根据高度、观察角度、镜头和变焦计算;被山脊遮挡的部分不标出。相机与画面预览相同:云台相机或上方的固定相机。飞行界面上的“重置地图”可重新开始。",
+  "TIME TO WP": "到航点时间",
+  "Time to the active waypoint at the present ground speed": "按当前地速到达当前航点的时间"
 }

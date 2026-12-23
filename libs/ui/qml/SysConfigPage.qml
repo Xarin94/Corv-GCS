@@ -25,7 +25,7 @@ Item {
             font.family: Theme.fontDisplay
             font.pixelSize: 11
             font.weight: Font.Bold
-            font.letterSpacing: 2.2
+            font.letterSpacing: 1.0
         }
     }
     component Val: Text {
@@ -694,7 +694,7 @@ Item {
                                     Val { width: implicitWidth; text: modelData.name + " · " + modelData.count + qsTr(" zones · ") + modelData.date }
                                     Text {
                                         text: "✕"
-                                        color: "#ff6b6b"
+                                        color: Theme.statusRed
                                         font.pixelSize: 11
                                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: GeoZones.removeImport(parent.parent.modelData.file) }
                                     }
@@ -1005,12 +1005,12 @@ Item {
         padding: 0
         background: Rectangle {
             radius: 3
-            color: Qt.rgba(1, 1, 1, 0.03)
+            color: Theme.veil(0.03)
         }
         contentItem: Rectangle {
             implicitWidth: 6
             radius: 3
-            color: bar.pressed ? Theme.accentBlue : bar.hovered ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.16)
+            color: bar.pressed ? Theme.accentBlue : bar.hovered ? Theme.veil(0.30) : Theme.veil(0.16)
         }
     }
 

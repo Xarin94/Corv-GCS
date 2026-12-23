@@ -78,7 +78,8 @@ Item {
         const field = swapAsToGs ? "gs" : raw.field
         const label = swapAsToGs ? (gsCell ? gsCell.label : "Ground Spd") : raw.label
         const m = (gsCell ? gsCell.multiplier : raw.multiplier) || 1
-        const unit = swapAsToGs ? (gsCell ? gsCell.unit : (raw.unit || "m/s")) : raw.unit
+        let unit = swapAsToGs ? (gsCell ? gsCell.unit : (raw.unit || "m/s")) : raw.unit
+        if (field === "alt" && unit) unit = unit.replace("MSL", AltRef.tag)   // the button on the bottom bar
         let v = "---", col = ""
         switch (field) {
         case "as": v = (Vehicle.airspeed * m).toFixed(1); break
@@ -90,7 +91,7 @@ Item {
             col = g >= -1 && g <= 4 ? Theme.hudTextSub : g >= -2 && g <= 6 ? Theme.accentOrange : Theme.statusRed
             break
         }
-        case "alt": v = String(Math.round((Vehicle.altMsl + Vehicle.altOffset) * m)); break
+        case "alt": v = String(Math.round(AltRef.value * m)); break
         case "agl":
             v = isNaN(Vehicle.terrainAgl) ? "---" : String(Math.round(Vehicle.terrainAgl * m))
             if (GeoZones.overHeight) col = view.zoneBlink ? Theme.statusRed : Theme.accentOrange
@@ -160,7 +161,7 @@ Item {
             anchors.bottom: parent.bottom
             width: parent.width
             height: 1
-            color: Qt.rgba(1, 1, 1, 0.08)
+            color: Theme.veil(0.08)
         }
     }
 
@@ -210,7 +211,7 @@ Item {
                     font.family: Theme.fontUi
                     font.pixelSize: 10
                     font.weight: Font.Bold
-                    font.letterSpacing: 1.2
+                    font.letterSpacing: 0.8
                 }
             }
             Loader {
@@ -300,6 +301,11 @@ Item {
         if (!isFinite(m)) return "--"
         return Math.abs(m) >= 1000 ? (m / 1000).toFixed(m >= 10000 ? 1 : 2) + " km" : Math.round(m) + " m"
     }
+    function fmtTime(s) {
+        if (!isFinite(s) || s > 359999) return "--"
+        const t = Math.round(s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60
+        return (h > 0 ? h + ":" + String(m).padStart(2, "0") : String(m)) + ":" + String(t % 60).padStart(2, "0")
+    }
     function relBearing(b) { return isFinite(b) ? b - Vehicle.headingDeg : NaN }
 
     // ── Full-width 3D / FPV view and HUD (extends behind the left drawers and the right cards) ──
@@ -323,7 +329,7 @@ Item {
             y: flight.height - Theme.gutter - height
             z: 5
             radius: Theme.radiusLg
-            color: "#07090D"
+            color: "#0B0D0F"
             Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
             Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
             Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
@@ -516,7 +522,7 @@ Item {
             z: 7
             radius: Theme.radiusLg
             color: "transparent"
-            border.color: flight.smallHovered ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.14)
+            border.color: flight.smallHovered ? Theme.veil(0.28) : Theme.veil(0.14)
             border.width: 1
         }
 
@@ -539,7 +545,7 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: qsTr("FLAPS")
                     color: Theme.hudTextLbl
-                    font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.2
+                    font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 0.8
                 }
                 FlapIndicatorItem {
                     width: 220
@@ -617,14 +623,28 @@ Item {
             }
         }
 
-        // High-visibility Basic-T HUD (inset-aware so side readouts & VSI clear CAS and the telemetry column)
+        // High-visibility Basic-T HUD (inset-aware so side readouts clear CAS and the telemetry column)
         HudItem {
             id: hud
             anchors.fill: parent
             z: 1
             visible: !scene.thirdPerson || Fpv.mode > 0
             leftInset: Math.max(38, view.leftDrawerW + Theme.gutter)
-            rightInset: rail.width + 20
+            // Low windows bring the view tools up to the height of the instruments: they stay clear of them
+            rightInset: rail.width + (view.height < 740 ? 72 : 20)
+            // The compass stands between what is at the bottom left and the view tools, over the strips
+            bottomLeft: camMarksPanel.visible ? camMarksPanel.x + camMarksPanel.width
+                      : rotorFloat.visible ? rotorFloat.x + rotorFloat.width
+                      : miniFrame.x + (view.swapped ? miniFrame.width + mapZoom.width + 10 : miniFrame.width)
+            bottomInset: flight.stripLift + (lidarStrip.visible ? 40 : 0) + (rosStrip.visible ? 40 : 0) + (sarStrip.visible ? 40 : 0)
+            maxAgl: GeoZones.maxAgl
+            maxFirm: GeoZones.maxFirm
+            missionSpeed: Plan.missionSpeed
+            altReference: AltRef.mode
+            onEllipsoid: AltRef.onEllipsoid
+            targetActive: Target.active
+            targetLat: Target.lat
+            targetLon: Target.lon
             messagesLeft: miniFrame.x
             messagesBottom: miniFrame.height + Theme.gutter + 20
             smoothing: SysConfig.smoothingTau
@@ -675,7 +695,7 @@ Item {
             z: 7
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Theme.gutter
-            width: Math.min(flight.width - x - rail.width - 28, 390)
+            width: Math.min(flight.width - x - rail.width - 80, 390)
             height: cmCol.implicitHeight + 18
             radius: Theme.radiusMd
             color: Theme.glassHudStrong
@@ -693,7 +713,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: Theme.tr("CAMERA MARKS") + "  " + CamGeo.count
                         color: Theme.textMuted
-                        font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.2
+                        font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 0.8
                     }
                     Text {
                         id: cmClear
@@ -721,7 +741,7 @@ Item {
                         width: cmList.width
                         height: camMarksPanel.rowH
                         radius: Theme.radiusXs
-                        color: sel ? Qt.rgba(76 / 255, 154 / 255, 1, 0.16) : mrHover.hovered ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
+                        color: sel ? Theme.accentA(0.16) : mrHover.hovered ? Theme.veil(0.05) : "transparent"
                         HoverHandler { id: mrHover }
                         TapHandler { onTapped: CamGeo.select(mr.sel ? 0 : mr.modelData.id) }
                         Row {
@@ -777,12 +797,13 @@ Item {
             }
         }
 
-        // Center-top transient notifications: placed cleanly below HudFma (y = 88..132) so they never
-        // collide with Heading Tape, FMA mode/waypoint readout, or each other.
-        readonly property real bannerBaseY: hud.visible ? 138 : 20
+        // Center-top transient notifications: under the HUD's mode line, one below
+        // the other.
+        readonly property real bannerBaseY: hud.visible ? hud.modeLineBottom + 12 : 20
 
         ModeBanner {
             id: modeBanner
+            muted: hud.visible   // the HUD frames a new mode by itself
             z: 8
             anchors.horizontalCenter: parent.horizontalCenter
             y: flight.bannerBaseY
@@ -800,7 +821,7 @@ Item {
             height: 32
             radius: Theme.radiusPill
             color: Theme.glassHudStrong
-            border.color: Fpv.statusError ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.55) : Theme.borderAccentMid
+            border.color: Fpv.statusError ? Theme.redA(0.55) : Theme.borderAccentMid
             border.width: 1
             Text {
                 id: fpvText
@@ -834,7 +855,7 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: Theme.tr(zoneArm.a.title || "")
                     color: Theme.textMain
-                    font.family: Theme.fontDisplay; font.pixelSize: Theme.fsMd; font.weight: Font.Bold; font.letterSpacing: 1.4
+                    font.family: Theme.fontDisplay; font.pixelSize: Theme.fsMd; font.weight: Font.Bold; font.letterSpacing: 0.8
                 }
                 Text {
                     id: zaDetail
@@ -887,6 +908,7 @@ Item {
         }
 
         SensorStrip {
+            id: sarStrip
             objectName: "sarStrip"
             z: 8
             visible: Sar.enabled
@@ -899,6 +921,49 @@ Item {
             count: Sar.stripCount
             buttons: [{ text: "RESET MAP", tip: "Forget the ground checked so far and start the search again" }]
             onClicked: Sar.resetMap()
+        }
+
+        // View tools: what the 3D view shows, one column beside the telemetry (the header keeps to status)
+        Rectangle {
+            objectName: "viewTools"
+            z: 8
+            x: rail.x - width - 12
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Theme.gutter
+            width: 42
+            height: toolCol.implicitHeight + 8
+            radius: Theme.radiusMd
+            color: Theme.glassHudStrong
+            border.color: Theme.borderGlass
+            border.width: 1
+            Column {
+                id: toolCol
+                x: 3
+                y: 4
+                spacing: 2
+                SquareButton {
+                    objectName: "btnFpv"
+                    icon: Icons.fpv
+                    active: Fpv.active || Fpv.connecting
+                    accent: Fpv.mode === 2 ? Theme.accentGreen : Theme.accentBlue
+                    opacity: Fpv.connecting ? 0.6 : 1
+                    tooltip: Fpv.tip
+                    onClicked: Fpv.click()
+                }
+                SquareButton { icon: Icons.satellite; active: !scene.schematic; tooltip: "Satellite imagery (M) — off: schematic isoline view"; onClicked: scene.schematic = !scene.schematic }
+                SquareButton { label: scene.thirdPerson ? "3P" : "1P"; active: scene.thirdPerson; tooltip: "Toggle 1st/3rd person camera (C)"; onClicked: scene.thirdPerson = !scene.thirdPerson }
+                SquareButton { icon: Icons.tilt; active: hud.pitchLocked; tooltip: "Horizon-lock view — pitch always level (T)"; onClicked: hud.pitchLocked = !hud.pitchLocked }
+                SquareButton { icon: Icons.trajectory; active: scene.trajectory; tooltip: "Predicted trajectory corridor (P)"; onClicked: scene.trajectory = !scene.trajectory }
+                Text {
+                    objectName: "fpsText"
+                    width: 36
+                    horizontalAlignment: Text.AlignHCenter
+                    text: (scene.fps > 0 ? scene.fps.toFixed(0) : "--") + " fps"
+                    color: Theme.textDim
+                    font.family: Theme.fontData
+                    font.pixelSize: 9
+                }
+            }
         }
 
         // RELOADING MAP indicator pill
@@ -923,13 +988,13 @@ Item {
                 anchors.centerIn: parent
                 text: qsTr("RELOADING MAP...")
                 color: Theme.textMain
-                font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; font.letterSpacing: 1.8
+                font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; font.letterSpacing: 0.8
             }
         }
     }
 
     // ── Right TELEMETRY column: functional smoked-glass subsystem cards (NASA OpenMCT / Airbus EIS):
-    //   1. FLIGHT      — Aviation 2-column Speed/Load (left) | Altitude/Clearance (right) matrix + Wind
+    //   1. FLIGHT      — Aviation 2-column Speed/Load (left) | Altitude/Clearance (right) matrix
     //   2. NAVIGATION  — Mission progress, active waypoint, cross-track, home, target, coordinates
     //   3. TRAFFIC     — Nearest ADS-B contacts
     //   4. CELLULAR    — Serving LTE cell & RF link telemetry
@@ -955,7 +1020,8 @@ Item {
             && ["AUTO", "GUIDED", "RTL", "SMART_RTL", "QRTL", "AUTO_RTL"].indexOf(Vehicle.flightMode) >= 0
 
         Flickable {
-            // No taller than the cards: under them a click or a drag is the view's
+            // From the bottom up, no taller than the cards: over them a click or a drag is the view's
+            anchors.bottom: parent.bottom
             width: parent.width
             height: Math.min(parent.height, contentHeight)
             contentWidth: width
@@ -965,7 +1031,7 @@ Item {
             ScrollBar.vertical: ScrollBar {
                 width: 3
                 policy: ScrollBar.AsNeeded
-                contentItem: Rectangle { radius: 1.5; color: Qt.rgba(1, 1, 1, 0.18) }
+                contentItem: Rectangle { radius: 1.5; color: Theme.veil(0.18) }
                 background: Item {}
             }
 
@@ -985,6 +1051,17 @@ Item {
                         && SysConfig.hudCells.length >= 2
                         && SysConfig.hudCells[0].field === "as"
                         && SysConfig.hudCells[1].field === "gs"
+                    /// The speed and the altitude are not repeated here while the HUD tapes show them: which of
+                    /// the left cells and of the right ones that is, -1 when either has none (the two go
+                    /// together, so the columns stay level). A cell in another unit stays.
+                    readonly property bool tapes: hud.visible && hud.tapesShown && !singleGsMode && leftTwin >= 0 && rightTwin >= 0
+                    readonly property int leftTwin: twin([0, 1, 2], Vehicle.vehicleTypeName === "Plane" ? "as" : "gs")
+                    readonly property int rightTwin: twin([3, 4, 5], "alt")
+                    function twin(cells, field) {
+                        const c = SysConfig.hudCells
+                        const i = cells.findIndex(k => c[k] && c[k].field === field && (c[k].multiplier || 1) === 1)
+                        return i < 0 ? -1 : cells[i]
+                    }
 
                     Row {
                         id: flightCols
@@ -997,17 +1074,19 @@ Item {
                             width: flightCols.cw
                             spacing: 6
                             DataCell {
+                                visible: !flightSec.tapes || flightSec.leftTwin !== 0
                                 readonly property var c: view.cell(0)
                                 width: parent.width
                                 height: flightSec.singleGsMode ? Math.max(implicitHeight, rightFlightCol.implicitHeight - cellLeftBottom.implicitHeight - 6) : implicitHeight
-                                primary: true
+                                primary: !flightSec.tapes
+                                compact: flightSec.tapes
                                 label: c.label
                                 value: c.value
                                 unit: c.unit
                                 valueColor: c.color ? c.color : Theme.hudText
                             }
                             DataCell {
-                                visible: !flightSec.singleGsMode
+                                visible: !flightSec.singleGsMode && (!flightSec.tapes || flightSec.leftTwin !== 1)
                                 readonly property var c: view.cell(1)
                                 width: parent.width
                                 compact: true
@@ -1018,6 +1097,7 @@ Item {
                             }
                             DataCell {
                                 id: cellLeftBottom
+                                visible: !flightSec.tapes || flightSec.leftTwin !== 2
                                 readonly property var c: view.cell(2)
                                 width: parent.width
                                 compact: true
@@ -1037,10 +1117,11 @@ Item {
                                 model: [3, 4, 5]
                                 delegate: DataCell {
                                     required property int modelData
+                                    visible: !flightSec.tapes || flightSec.rightTwin !== modelData
                                     readonly property var c: view.cell(modelData)
                                     width: rightFlightCol.width
-                                    primary: modelData === 3
-                                    compact: modelData !== 3
+                                    primary: modelData === 3 && !flightSec.tapes
+                                    compact: !primary
                                     label: c.label
                                     value: c.value
                                     unit: c.unit
@@ -1048,16 +1129,6 @@ Item {
                                 }
                             }
                         }
-                    }
-
-                    RailRow {
-                        objectName: "railWind"
-                        visible: Vehicle.hasWind
-                        label: "WIND"
-                        value: String(Math.round((Vehicle.windDir + 360) % 360)).padStart(3, "0") + "°  " + Vehicle.windSpeed.toFixed(1)
-                        unit: "m/s"
-                        arrow: view.relBearing(Vehicle.windDir + 180)
-                        tip: "Wind the vehicle estimates: the direction it blows from and its speed; the arrow shows where it blows, relative to the nose"
                     }
 
                     // Attitude strip: only when the HUD, which already shows it, is hidden (3rd person view)
@@ -1155,6 +1226,13 @@ Item {
                         label: "TO WP"
                         value: view.fmtDist(Vehicle.wpDist)
                         tip: "Distance to the active waypoint (NAV_CONTROLLER_OUTPUT)"
+                    }
+                    RailRow {
+                        objectName: "railEte"
+                        visible: rail.navActive && Vehicle.groundspeed > 0.5
+                        label: "TIME TO WP"
+                        value: view.fmtTime(Vehicle.wpDist / Vehicle.groundspeed)
+                        tip: "Time to the active waypoint at the present ground speed"
                     }
                     RailRow {
                         visible: rail.navActive

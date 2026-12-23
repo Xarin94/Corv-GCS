@@ -71,8 +71,8 @@ Rectangle {
                 width: parent.width
                 height: warnTxt.implicitHeight + 16
                 radius: Theme.radiusSm
-                color: Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.08)
-                border.color: Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.30)
+                color: Theme.orangeA(0.08)
+                border.color: Theme.orangeA(0.30)
                 border.width: 1
                 Text {
                     id: warnTxt
@@ -128,16 +128,16 @@ Rectangle {
                     id: okBtn
                     text: Theme.tr(dlg.disarm ? "DISARM" : "ARM")
                     fill: Theme.accentBlue
-                    fillHover: "#5CA5FF"
+                    fillHover: Qt.lighter(Theme.accentBlue, 1.12)
                     frameColor: Theme.accentBlue
                     ink: Theme.inkOnAccent
                     onClicked: dlg.close("confirm")
                 }
                 DlgButton {
                     text: Theme.tr(dlg.disarm ? "FORCE DISARM" : "FORCE ARM")
-                    fill: Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.16)
-                    fillHover: Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.28)
-                    frameColor: Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.55)
+                    fill: Theme.redA(0.16)
+                    fillHover: Theme.redA(0.28)
+                    frameColor: Theme.redA(0.55)
                     ink: Theme.statusRed
                     onClicked: dlg.close("force")
                 }

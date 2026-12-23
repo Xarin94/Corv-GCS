@@ -71,7 +71,7 @@ The flight controller behind the module speaks MAVLink; the GCS keeps the module
 | **CELLULAR MODULE → MODULE ID** | The module's ID (e.g. `CRV-4B58`), shown by the relay and in the status; the key, not the ID, selects the module. |
 | **AES-256 KEY** + **SHOW** | The module's 64-hex-character key; SHOW reveals it while typing. |
 | **REMEMBER KEY ON THIS COMPUTER** | Stores the key encrypted by the operating system's keychain (never in plain text). |
-| **CONNECT / DISCONNECT** | Starts / stops the link. Once up, it is the vehicle link: the command bar shows `LTE` and the signal in dBm. |
+| **CONNECT / DISCONNECT** | Starts / stops the link. Once up, it is the vehicle link: the header shows `LTE` and the signal in dBm. |
 | **RELAY → HOST / PORT** | The relay server: the CORV relay `94.177.202.247`, port 5765, by default. |
 | **CERT SHA-256** + **PIN** | Optional TLS certificate pinning: PIN takes the fingerprint of the certificate the relay presented on the last connection, after which a different certificate is refused. |
 | **LINK STATUS** | STATE, MODULE (online or not), MODULE SESSION, RELAY TLS, RECORDS IN / OUT, REJECTED (records failing authentication or replayed), TRAFFIC, LAST DATA (age), RECONNECTS, LAST ERROR. |

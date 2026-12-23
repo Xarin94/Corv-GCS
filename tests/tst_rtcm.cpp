@@ -72,15 +72,15 @@ private slots:
     void gga()
     {
         const QDateTime t(QDate(2026, 11, 13), QTime(9, 5, 7), QTimeZone::UTC);
-        const QByteArray g = buildGga(45.5, -9.25, 123.45, t);
-        QVERIFY(g.startsWith("$GPGGA,090507.00,4530.0000000,N,00915.0000000,W,1,10,1.0,123.5,M,0.0,M,,*"));
+        const QByteArray g = buildGga(45.5, -9.25, 123.45, 51.26, t);
+        QVERIFY(g.startsWith("$GPGGA,090507.00,4530.0000000,N,00915.0000000,W,1,10,1.0,123.5,M,51.3,M,,*"));
         QVERIFY(g.endsWith("\r\n"));
         // checksum: XOR of the bytes between $ and *
         const QByteArray body = g.mid(1, g.indexOf('*') - 1);
         uint8_t cs = 0;
         for (char c : body) cs ^= uint8_t(c);
         QCOMPARE(g.mid(g.indexOf('*') + 1, 2), QByteArray::number(cs, 16).rightJustified(2, '0').toUpper());
-        QVERIFY(buildGga(-33.9, 151.2, 0, t).contains(",S,15112.0000000,E,"));
+        QVERIFY(buildGga(-33.9, 151.2, 0, 0, t).contains(",S,15112.0000000,E,"));
     }
 
     void sourcetable()

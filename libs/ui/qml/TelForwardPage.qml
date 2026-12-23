@@ -86,7 +86,7 @@ Flickable {
                 width: parent.width
                 horizontalAlignment: Text.AlignLeft
                 text: Theme.tr(TelForward.addStatus)
-                color: TelForward.addError ? "#ff3333" : Theme.accentCyan
+                color: TelForward.addError ? Theme.statusRed : Theme.accentCyan
                 visible: text.length > 0
             }
         }
