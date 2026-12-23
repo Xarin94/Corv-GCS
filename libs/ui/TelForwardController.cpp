@@ -304,11 +304,7 @@ QVariantList TelForwardController::outputs() const
 
 QVariantMap TelForwardController::saved() const
 {
-    QJsonObject o = Settings::instance().json(kStorageKey).toObject();
-    if (o.isEmpty()) {
-        const QString raw = Settings::instance().value(kStorageKey).toString();
-        if (!raw.isEmpty()) o = QJsonDocument::fromJson(raw.toUtf8()).object();
-    }
+    const QJsonObject o = Settings::instance().jsonObject(kStorageKey);
     return o.toVariantMap();
 }
 

@@ -7,6 +7,7 @@
 // Writes are debounced and go through QSaveFile (temp file + rename).
 #pragma once
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QObject>
@@ -31,6 +32,9 @@ public:
     bool contains(const QString &key) const { return m_data.contains(key); }
 
     QJsonValue json(const QString &key) const { return m_data.value(key); }
+    /// Object or array, also when stored as a JSON string by the Electron version.
+    QJsonObject jsonObject(const QString &key) const;
+    QJsonArray jsonArray(const QString &key) const;
     void setJson(const QString &key, const QJsonValue &value);
 
     /// Write now (quit path).

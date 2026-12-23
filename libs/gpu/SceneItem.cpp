@@ -11,7 +11,11 @@
 #include "gpu/RosSurfaceRenderer.h"
 #include "gpu/TerrainRenderer.h"
 #include "gpu/VideoRenderer.h"
+#include "scene/CameraFootprint.h"
+#include "scene/CameraLook.h"
+#include "scene/CameraMarks.h"
 #include "scene/CellOverlay.h"
+#include "scene/GroundContacts.h"
 #include "scene/Mission3D.h"
 #include "scene/PointCloudData.h"
 #include "scene/RenderQuality.h"
@@ -55,6 +59,14 @@ namespace {
 constexpr double kTriGridFullAgl = 150;   // TERRAIN_GRID.fullAgl
 constexpr double kTriGridMaxAgl = 200;    // TERRAIN_GRID.maxAgl
 constexpr double kNear = 1.0, kFar = 300000.0;
+constexpr double kContactMidM = 0.8;   // the middle of a person or of a car above the ground
+constexpr double kPersonM = 2.0, kVehicleM = 5.0;
+constexpr double kContactNearM = 20.0, kContactFarM = 1500.0;
+constexpr double kContactMaxPx = 64.0;
+constexpr double kPersonNearPx = 22.0, kPersonFarPx = 7.0;
+constexpr double kVehicleNearPx = 28.0, kVehicleFarPx = 8.0;
+constexpr double kContactVelLookaheadS = 5.0, kContactArrowMinM = 4.0, kContactArrowMaxM = 80.0;
+constexpr std::size_t kMaxContacts = 60, kMaxContactLabels = 24;   // the nearest
 
 // Trail (Scene3D.js)
 constexpr std::size_t kMaxTrailPoints = 50000;
@@ -94,6 +106,12 @@ constexpr float kMissionLabelPx = 17, kTrafficLabelPx = 22, kHomeLabelPx = 26;
 
 // Target (Scene3D.setTargetMarker3D)
 constexpr double kTargetPoleM = 100, kTargetSphereM = 10, kTargetRingM = 15;
+
+// CAMERA GEOLOCATION marks: a pole on the ground, the circle of the error round its foot
+constexpr double kCamMarkPoleM = 40;
+constexpr int kCamMarkCircleSegments = 40;
+const QColor kCamMarkDark(0xffd400), kCamMarkLight(0xa87800), kCamMarkSelDark(0x00e5ff), kCamMarkSelLight(0x0a6fa8);
+const QColor kFootprintDark(0x00, 0xE5, 0xFF), kFootprintLight(0x00, 0x6B, 0x8F);   // FRAME PREVIEW
 
 // Traffic (Traffic3D.js): the nearest aircraft, circles sized by their distance
 constexpr std::size_t kMaxTraffic = 8;
@@ -193,13 +211,17 @@ QString fmtDeltaH3D(double dh)
 /// Text labels (makeLabel / fitLabel of SymbolLayer.js): each one is painted once,
 /// main text and a smaller second text with a dark halo, into an atlas the 3D
 /// view samples. Full: everything is painted again from an empty atlas.
+/// Painted labels, in two pages: when one is full the other is emptied and goes on. What is still
+/// shown from the full one stays as it is, so labels whose figures change (distances) do not have
+/// all the others painted again: with 24 contacts in flight that took 80 ms a frame.
 class LabelAtlas
 {
 public:
-    static constexpr int kW = 1024, kH = 512;
+    static constexpr int kW = 1024, kPageH = 512, kH = 2 * kPageH;
     struct Slot {
         float u0, v0, u1, v1;
         float w, h;   // px
+        int page;
     };
 
     LabelAtlas() : m_img(kW, kH, QImage::Format_RGBA8888_Premultiplied) { m_img.fill(Qt::transparent); }
@@ -227,15 +249,16 @@ public:
             m_y += m_rowH + 1;
             m_rowH = 0;
         }
-        if (m_y + h > kH) return std::nullopt;
+        if (m_y + h > kPageH) return std::nullopt;
+        const int top = m_page * kPageH + m_y;
 
         QPainter p(&m_img);
         p.setRenderHint(QPainter::Antialiasing);
         p.setCompositionMode(QPainter::CompositionMode_Source);
-        p.fillRect(QRect(m_x, m_y, w, h), Qt::transparent);
+        p.fillRect(QRect(m_x, top, w, h), Qt::transparent);
         p.setCompositionMode(QPainter::CompositionMode_SourceOver);
         // textBaseline 'middle': the em box centred on the label
-        const qreal mid = m_y + h / 2.0;
+        const qreal mid = top + h / 2.0;
         QPainterPath mainPath, subPath;
         mainPath.addText(m_x + pad, mid + (mm.ascent() - mm.descent()) / 2.0, fm, main);
         if (!sub.isEmpty()) subPath.addText(m_x + pad + wMain + gap, mid + dpr + (ms.ascent() - ms.descent()) / 2.0, fs, sub);
@@ -249,29 +272,30 @@ public:
         }
         p.end();
 
-        const Slot slot{float(m_x) / kW, float(m_y) / kH, float(m_x + w) / kW, float(m_y + h) / kH, float(w), float(h)};
+        const Slot slot{float(m_x) / kW, float(top) / kH, float(m_x + w) / kW, float(top + h) / kH, float(w), float(h), m_page};
+        m_dirty |= QRect(m_x, top, w, h);
         m_x += w + 1;
         m_rowH = std::max(m_rowH, h);
         m_slots.insert(key, slot);
-        m_dirty = true;
         return slot;
     }
 
-    void reset()
+    /// The page is full: on with the other one, emptied. The slots given before in this frame may be gone.
+    void turn()
     {
-        m_slots.clear();
-        m_img.fill(Qt::transparent);
+        m_page = 1 - m_page;
+        m_slots.removeIf([this](const auto &it) { return it.value().page == m_page; });
         m_x = m_y = m_rowH = 0;
-        m_dirty = true;
     }
-    bool takeDirty() { return std::exchange(m_dirty, false); }
+    /// What was painted since the last time, empty for nothing.
+    QRect takeDirty() { return std::exchange(m_dirty, {}); }
     const QImage &image() const { return m_img; }
 
 private:
     QImage m_img;
     QHash<QString, Slot> m_slots;
-    int m_x = 0, m_y = 0, m_rowH = 0;
-    bool m_dirty = false;
+    int m_x = 0, m_y = 0, m_rowH = 0, m_page = 0;
+    QRect m_dirty{0, 0, kW, kH};   // all of it the first time
 };
 
 /// A label to the right of its point, centred on it (fitLabel).
@@ -328,6 +352,52 @@ void SceneItem::setTarget(std::optional<LatLon> target)
 {
     QMutexLocker l(&g_missionLock);
     g_target = target;
+}
+
+QVariantMap SceneItem::pickGround(double x, double y) const
+{
+    if (m_lastRelative || width() <= 0 || height() <= 0) return {};
+    QMatrix4x4 proj;
+    proj.perspective(m_lastFov, float(width() / height()), float(kNear), float(kFar));
+    bool ok = false;
+    const QMatrix4x4 inv = (proj * m_lastView).inverted(&ok);
+    if (!ok) return {};
+    const float nx = float(2.0 * x / width() - 1.0);
+    const float ny = float(1.0 - 2.0 * y / height());
+    const QVector4D p0 = inv * QVector4D(nx, ny, -1.0f, 1.0f);
+    const QVector4D p1 = inv * QVector4D(nx, ny, 1.0f, 1.0f);
+    if (std::abs(p0.w()) < 1e-6f || std::abs(p1.w()) < 1e-6f) return {};
+    const QVector3D o = p0.toVector3DAffine();
+    const QVector3D dir = (p1.toVector3DAffine() - o).normalized();
+    auto groundAt = [&](double wx, double wz) {
+        const LatLon ll = metersToLatLon(wx, wz, m_lastOrigin);
+        return HgtStore::instance().elevation(ll.lat, ll.lon).value_or(0.0);
+    };
+    double prevT = 2.0;
+    if (double(o.y()) + double(dir.y()) * prevT <= groundAt(double(o.x()) + double(dir.x()) * prevT, double(o.z()) + double(dir.z()) * prevT))
+        return {};
+    double hitT = -1.0;
+    for (double t = 10.0; t <= 80000.0; ) {
+        const double wx = double(o.x()) + double(dir.x()) * t;
+        const double wz = double(o.z()) + double(dir.z()) * t;
+        if (double(o.y()) + double(dir.y()) * t <= groundAt(wx, wz)) {
+            double lo = prevT, hi = t;
+            for (int i = 0; i < 10; ++i) {
+                const double mid = 0.5 * (lo + hi);
+                const double md = double(o.y()) + double(dir.y()) * mid
+                    - groundAt(double(o.x()) + double(dir.x()) * mid, double(o.z()) + double(dir.z()) * mid);
+                if (md > 0) lo = mid;
+                else hi = mid;
+            }
+            hitT = 0.5 * (lo + hi);
+            break;
+        }
+        prevT = t;
+        t += std::max(8.0, t * 0.015);
+    }
+    if (hitT < 0) return {};
+    const LatLon hit = metersToLatLon(double(o.x()) + double(dir.x()) * hitT, double(o.z()) + double(dir.z()) * hitT, m_lastOrigin);
+    return {{u"ok"_s, true}, {u"lat"_s, hit.lat}, {u"lon"_s, hit.lon}};
 }
 
 namespace {
@@ -398,6 +468,7 @@ public:
             m_outline = std::make_unique<OutlineRenderer>(rhi());
             m_points = std::make_unique<PointCloudRenderer>(rhi());
             m_ros = std::make_unique<RosSurfaceRenderer>(rhi());
+            m_lidarMesh = std::make_unique<RosSurfaceRenderer>(rhi());
             m_video = std::make_unique<VideoRenderer>(rhi());
             m_api = QString::fromLatin1(rhi()->backendName());
             LOG_I("gpu") << "3D view on" << m_api << rhi()->driverInfo().deviceName;
@@ -435,6 +506,13 @@ public:
         const bool relative = s->relativeMode;
         m_relative = relative;
         const bool ar = m_videoMode == 2, schematic = it->m_schematic || ar || relative;
+        // The picture on screen and where the camera was when it was taken: the 3D over it is seen from there
+        quint64 videoSerial = 0;
+        VideoFramePtr videoFrame = m_videoMode ? VideoMailbox::instance().latest(&videoSerial) : nullptr;
+        if (!videoFrame) m_look.reset();
+        else if (videoSerial != m_lookSerial) m_look = cameraLook::of(*videoFrame);
+        m_lookSerial = videoFrame ? videoSerial : 0;
+        const bool chase = it->m_thirdPerson && !m_videoMode;
         const bool light = it->m_lightTheme && schematic && !ar;
         const Palette &pal = light ? kLight : kDark;
         const int clamp = relative ? 0 : it->m_clamp;
@@ -451,6 +529,7 @@ public:
         m_frame.pixelRatio = m_dpr;
         // The largest satellite image of a chunk: satImageMax when set (a phone's class), else by TERRAIN DETAIL
         it->m_terrain.imagery().setMaxImageSize(it->m_imageMax > 0 ? it->m_imageMax : it->m_lightTerrain ? 1024 : 4096);
+        m_frame.linesOnly = ar;
         m_frame.lightTheme = it->m_lightTheme && !ar;
         m_frame.fogDensity = ar ? 0.f : float(1.75 / it->m_terrain.radius());
         m_changes = &it->m_terrain.changes();
@@ -487,12 +566,24 @@ public:
         m_overlayFrame.model.setToIdentity();
         m_overlayFrame.model.translate(P);
         m_overlayFrame.model *= attitude;
-        m_overlayFrame.vehicle = it->m_thirdPerson;
+        m_overlayFrame.vehicle = chase;
 
         // ── Camera ──
         QVector3D cam = P;
         m_view.setToIdentity();
-        if (it->m_thirdPerson) {
+        if (m_look) {
+            const GroundMeters cm = latLonToMeters(m_look->lat, m_look->lon, origin);
+            double camAlt = m_look->alt;
+            const auto camWater = waterAt(m_look->lat, m_look->lon);
+            const auto camFloor = camWater ? camWater->bed : ground(m_look->lat, m_look->lon);
+            if (clamp >= 1 && camFloor) camAlt = std::max(camAlt, *camFloor + 0.5);
+            cam = QVector3D(float(cm.x), float(camAlt), float(cm.z));
+            QMatrix4x4 w;
+            w.translate(cam);
+            w *= m_look->orientation();
+            m_view = w.inverted();
+            m_frame.fovDeg = float(m_look->viewFovDeg(std::max(1.0, it->width()) / std::max(1.0, it->height())));
+        } else if (chase) {
             const auto &o = it->m_orbit;
             const double lift = o.height * std::min(1.0, o.distance / 50);
             cam = P + QVector3D(float(o.distance * std::cos(o.pitch) * std::sin(o.yaw)), float(o.distance * std::sin(o.pitch) + lift),
@@ -516,6 +607,10 @@ public:
         }
         m_frame.camPos = cam;
         m_overlayFrame.camPos = cam;
+        it->m_lastView = m_view;
+        it->m_lastFov = m_frame.fovDeg;
+        it->m_lastOrigin = origin;
+        it->m_lastRelative = relative;
 
         // ── LiDAR point cloud (LidarCloud.js): the map from its own origin, the
         // live scan riding on the vehicle (level, or turned with it in the body frame) ──
@@ -533,6 +628,7 @@ public:
             m_points->sync(pc, mapModel, liveModel, m_dpr);
         }
         // ── ROS surface (RosMesh3D.js, RosVolume3D.js): levels of detail for this camera ──
+        // and the mesh of the LiDAR cloud
         if (m_ros) {
             RosSurfaceRenderer::Camera rc;
             const double h = std::max(1.0, it->height() * m_dpr);
@@ -541,7 +637,9 @@ public:
             rc.viewProj = proj * m_view;
             rc.pos = cam;
             rc.focalPx = float(h / (2 * std::tan(m_frame.fovDeg * kDeg / 2)));
-            m_ros->sync(RosSurfaceData::instance(), origin, s->offsetAlt, QVector3D(float(gm.x), float(pose.alt + s->offsetAlt), float(gm.z)), rc);
+            const QVector3D vehicle(float(gm.x), float(pose.alt + s->offsetAlt), float(gm.z));
+            m_ros->sync(RosSurfaceData::instance(), origin, s->offsetAlt, vehicle, rc);
+            m_lidarMesh->sync(RosSurfaceData::lidar(), origin, s->offsetAlt, vehicle, rc);
         }
 
         // ── Satellite imagery at full resolution around the aircraft ──
@@ -565,7 +663,7 @@ public:
         m_overlayFrame.fill.clear();
 
         // Live bridge segment from the selected vehicle's stored trail tail to its smoothed 3D pose P
-        if (selectedFv && selectedFv->trail && !selectedFv->trail->empty() && s->hasPosition) {
+        if (!s->recordedTrail && selectedFv && selectedFv->trail && !selectedFv->trail->empty() && s->hasPosition) {
             const TrailPoint &tail = selectedFv->trail->back();
             double tailY = tail.alt + s->offsetAlt;
             if (clamp >= 2 && !relative) {
@@ -622,7 +720,8 @@ public:
                 if (m.seq == s->missionCurrentSeq) markSymbol(L, m, segmentColour(pal, m.segType), true);
         }
 
-        // Target (GCS OPTIONS -> TARGET): a pole, a sphere on it and a ring
+        // Target (GCS OPTIONS -> TARGET): a pole, a sphere on it, a ring, and a 3D label (distance & ΔH)
+        m_targetLabel.reset();
         std::optional<LatLon> target;
         {
             QMutexLocker lock(&g_missionLock);
@@ -648,6 +747,11 @@ public:
             circle(kTargetSphereM, ex, ez, red, 2.5f);
             circle(kTargetRingM, ex, ez, ringRed, 4);
             symbol(L, ball, circlePx(6), red, 6);   // what is left of it far away
+
+            const double dh = y - (s->rawAlt + s->offsetAlt);
+            const double dAbs = std::hypot(flatDistance(s->lat, s->lon, target->lat, target->lon), dh);
+            const QColor lblCol = light ? QColor(0xc81e1e) : QColor(0xff5555);
+            m_targetLabel = LabelSpec{ball, u"TARGET"_s, u"\u0394H %1 \u00B7 %2"_s.arg(fmtDeltaH3D(dh), fmtDist3D(dAbs)), lblCol, kTrafficLabelPx};
         }
 
         // Other controlled MAVLink vehicles: marked as the ADS-B traffic is (larger the closer it is, a dot
@@ -660,6 +764,118 @@ public:
             const double r = kTrafficNearPx + (kTrafficFarPx - kTrafficNearPx) * k;
             symbol(L, fm.at, squarePx(r), fm.color, 3, 0.5f);
             symbol(L, fm.at, circlePx(2, 8), fm.color, 4, 0.5f);
+        }
+
+        // PEOPLE AND VEHICLES: distance-adaptive square around each contact, horizontal velocity
+        // vector with arrowhead when moving, and side label with ΔH, distance and speed (m/s)
+        m_contactLabels.clear();
+        if (!relative) {
+            const GroundContactsPtr contacts = groundContacts::get();
+            if (m_contactTexts.size() > 300) m_contactTexts.removeIf([now](const auto &it) { return now - it.value().usedMs > 5000; });
+            const double ownAlt = s->rawAlt + s->offsetAlt;
+            const double focal = std::max(1.0, it->height()) / (2 * std::tan(m_frame.fovDeg * kDeg / 2));
+            std::vector<std::pair<double, const GroundContact *>> near;
+            for (const GroundContact &c : *contacts) near.push_back({std::hypot(flatDistance(s->lat, s->lon, c.lat, c.lon), c.alt - ownAlt), &c});
+            std::sort(near.begin(), near.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+            if (near.size() > kMaxContacts) near.resize(kMaxContacts);
+            for (const auto &[range, cp] : near) {
+                const GroundContact &c = *cp;
+                const double age = std::max(0.0, double(now - c.seenMs) / 1000);
+                // Where it is now; over the picture, where it was when that was taken
+                const double ahead = !c.live ? 0 : ar && m_look ? std::clamp(double(m_look->takenMs - c.seenMs) / 1000, -2.0, 2.0) : std::min(age, 2.0);
+                const double lat = c.lat + c.vn * ahead / kMetersPerDegLat, lon = c.lon + c.ve * ahead / (kMetersPerDegLat * std::cos(c.lat * kDeg));
+                const double size = c.person ? kPersonM : kVehicleM;
+                const QVector3D foot = world(lat, lon, ground(lat, lon).value_or(c.alt), origin), at = foot + QVector3D(0, float(kContactMidM), 0);
+                QColor col = c.person ? (light ? QColor(0x8A6A00) : QColor(0xFFE14A)) : (light ? QColor(0x0A5FA8) : QColor(0x4AD8FF));
+                if (!c.live) col = light ? col.lighter(150) : col.darker(170);
+                const double camDist = std::max(1.0, double((at - cam).length()));
+                const double nearPx = c.person ? kPersonNearPx : kVehicleNearPx;
+                const double farPx = c.person ? kPersonFarPx : kVehicleFarPx;
+                const double dLog = std::clamp(camDist, kContactNearM, kContactFarM);
+                const double k = std::log(dLog / kContactNearM) / std::log(kContactFarM / kContactNearM);
+                const double logHalf = nearPx + (farPx - nearPx) * k;
+                const double perspHalf = 0.6 * size * focal / camDist;
+                const double half = std::clamp(std::max(perspHalf, logHalf), farPx, kContactMaxPx);
+                const float stroke = c.live ? (half > 18.0 ? 3.f : 2.2f) : 1.6f;
+                symbol(L, at, squarePx(half), col, stroke, 0.6f);
+                symbol(L, at, circlePx(2.0, 8), col, c.live ? 3.5f : 2.5f, 0.6f);
+                const double speed = std::hypot(c.vn, c.ve);
+                if (c.live && speed > 0.05) {
+                    const float ux = float(c.ve / speed), uz = float(-c.vn / speed);
+                    const float len = float(std::clamp(speed * kContactVelLookaheadS, kContactArrowMinM, kContactArrowMaxM));
+                    const float headLen = std::clamp(len * 0.28f, 1.5f, 10.0f);
+                    const float headHalfW = headLen * 0.45f;
+                    const QVector3D base = foot + QVector3D(0, 0.5f, 0);
+                    const QVector3D dir(ux, 0.f, uz);
+                    const QVector3D perp(-uz, 0.f, ux);
+                    const QVector3D tip = base + dir * len;
+                    const QVector3D leftWing = tip - dir * headLen + perp * headHalfW;
+                    const QVector3D rightWing = tip - dir * headLen - perp * headHalfW;
+                    L.push_back(LineSeg::make(base, tip, col, 2.5f, 0.5f, 1.5f));
+                    L.push_back(LineSeg::make(tip, leftWing, col, 2.5f, 0.5f, 1.5f));
+                    L.push_back(LineSeg::make(tip, rightWing, col, 2.5f, 0.5f, 1.5f));
+                    L.push_back(LineSeg::make(leftWing, rightWing, col, 2.0f, 0.45f, 1.2f));
+                }
+                if (m_contactLabels.size() >= kMaxContactLabels) continue;
+                // The figures once a second, each contact at a moment of its own: painting a label takes a
+                // millisecond or two, and in flight every distance changes all the time
+                ContactText &text = m_contactTexts[c.person ? c.id : -c.id];
+                text.usedMs = now;
+                const bool due = now >= text.nextMs || text.live != c.live;
+                if (!due) {
+                    m_contactLabels.push_back({at, (c.person ? u"PERSON %1"_s : u"VEHICLE %1"_s).arg(c.id), text.sub, col, float(half) + 8});
+                    continue;
+                }
+                text.nextMs = now + 1000 + (c.id * 137) % 300;
+                text.live = c.live;
+                QString &sub = text.sub;
+                sub = u"\u0394H %1 \u00B7 %2"_s.arg(fmtDeltaH3D(c.alt - ownAlt), fmtDist3D(range < 100 ? range : std::round(range / 5) * 5));
+                if (c.live && speed > 0.05) sub += u" \u00B7 %1 m/s"_s.arg(speed, 0, 'f', 1);
+                if (!c.live) sub += u" \u00B7 %1 s"_s.arg(int(age));
+                m_contactLabels.push_back({at, (c.person ? u"PERSON %1"_s : u"VEHICLE %1"_s).arg(c.id), sub, col, float(half) + 8});
+            }
+        }
+
+        // CAMERA GEOLOCATION: the points located on the picture, with their labels. Not in
+        // AR: the picture marks them itself
+        m_camMarkLabels.clear();
+        if (!relative && !ar) {
+            const CameraMarksPtr marks = cameraMarks::get();
+            for (const CameraMark &m : *marks) {
+                const QColor c = m.selected ? (light ? kCamMarkSelLight : kCamMarkSelDark) : (light ? kCamMarkLight : kCamMarkDark);
+                const QVector3D base = world(m.lat, m.lon, m.alt, origin);
+                const QVector3D top = base + QVector3D(0, float(kCamMarkPoleM), 0);
+                L.push_back(LineSeg::make(base, top, c, m.selected ? 4.f : 3.f, 0.5f, 2.f));
+                symbol(L, base, circlePx(m.selected ? 7 : 5), c, 3);
+                if (std::isfinite(m.errorM) && m.errorM >= 1 && m.errorM < 5000) {
+                    // On the terrain, a metre above it: the ring of the estimated error
+                    const double mpl = kMetersPerDegLat * std::cos(m.lat * kDeg);
+                    QVector3D prev;
+                    for (int i = 0; i <= kCamMarkCircleSegments; ++i) {
+                        const double a = 2 * kPi * i / kCamMarkCircleSegments;
+                        const double la = m.lat + m.errorM * std::cos(a) / kMetersPerDegLat, lo = m.lon + m.errorM * std::sin(a) / mpl;
+                        const QVector3D p = world(la, lo, ground(la, lo).value_or(m.alt) + 1, origin);
+                        if (i > 0) L.push_back(LineSeg::make(prev, p, c, 2, 0.35f, 1.5f));
+                        prev = p;
+                    }
+                }
+                m_camMarkLabels.push_back({top, m.label, {}, c, kMissionLabelPx});
+            }
+        }
+
+        // FRAME PREVIEW: the edge of the camera's picture on the terrain, a metre above it, and
+        // a mark where the camera looks; faint where a ridge hides it
+        if (!relative && !ar) {
+            if (const CameraFootprintPtr f = groundPicture::get()) {
+                const QColor c = light ? QColor(0x00, 0x6B, 0x8F) : QColor(0x00, 0xE5, 0xFF);
+                QVector3D prev;
+                for (const CameraFootprint::Point &pt : f->border) {
+                    const QVector3D q = world(pt.lat, pt.lon, pt.alt + 1, origin);
+                    if (pt.joined) L.push_back(LineSeg::make(prev, q, c, 3, 0.35f, 2.f));
+                    prev = q;
+                }
+                if (f->hasCentre) symbol(L, world(f->centre.lat, f->centre.lon, f->centre.alt + 1, origin), circlePx(4), c, 2.5f);
+            }
         }
 
         // ADS-B traffic: a circle on each aircraft, larger the closer it is, dead-reckoned
@@ -685,7 +901,7 @@ public:
                 const QVector3D base = world(site.lat, site.lon, *ground + s->offsetAlt, origin);
                 const QVector3D top = base + QVector3D(0, float(kCellPoleM), 0);
                 L.push_back(LineSeg::make(base, top, QColor(0xff2020), 2));
-                if (int(i) == cells->serving && it->m_thirdPerson) {
+                if (int(i) == cells->serving && chase) {
                     LineSeg link = LineSeg::make(P, top, cells->linkColor, 2, 0.35f, 1.5f);
                     link.style[3] = 10;   // dashes of 10 px, gaps of 7
                     L.push_back(link);
@@ -694,14 +910,14 @@ public:
         }
 
         // Chase view: a ring marks the aircraft, the true-scale model shrinks to a few pixels
-        if (it->m_thirdPerson && it->m_orbit.distance > 120) symbol(L, P, circlePx(15), pal.ownship, 2.5f, 0.5f);
+        if (chase && it->m_orbit.distance > 120) symbol(L, P, circlePx(15), pal.ownship, 2.5f, 0.5f);
 
         // ── Labels: HOME, the mission items, other controlled vehicles, the traffic ──
         buildLabels(it, *s, origin, cam, s->rawAlt, light, pal);
 
         // ── Water ──
         m_overlayFrame.water = false;
-        if (water && schematic) {
+        if (water && schematic && !ar) {   // AR: the real water is in the picture
             const double strength = lowAltGridStrength(alt - water->level);
             const LatLon cll = metersToLatLon(cam.x(), cam.z(), origin);
             const auto camW = waterAt(cll.lat, cll.lon);
@@ -750,9 +966,7 @@ public:
 
         // FPV camera image
         if (m_video) {
-            quint64 serial = 0;
-            VideoFramePtr f = m_videoMode ? VideoMailbox::instance().latest(&serial) : nullptr;
-            m_video->sync(std::move(f), serial);
+            m_video->sync(std::move(videoFrame), videoSerial);
         }
 
         // UAS zones on the terrain: the raster's window in today's world metres
@@ -769,6 +983,10 @@ public:
             m_frame.zoneMap = QVector4D(float(nw.x), float(nw.z), float(1.0 / ((zr->lon1 - zr->lon0) * mPerLon)),
                                         float(1.0 / ((zr->lat1 - zr->lat0) * kMetersPerDegLat)));
         }
+
+        // SAR SURVEY: the ground checked, around the vehicle
+        m_frame.sarOn = false;
+        if (m_terrain && !relative) m_terrain->syncSar(pose.lat, pose.lon, origin, m_frame);
 
         // Stats back to the item once a second
         if (m_statClock.isValid() && m_statClock.elapsed() >= 1000) {
@@ -805,12 +1023,13 @@ public:
             m_pendingZones.reset();
             m_zonesPending = false;
         }
+        m_terrain->applySar(u);
         if (m_modelPending) {
             m_overlay->setModel(m_pendingModel, u);
             m_pendingModel.reset();
             m_modelPending = false;
         }
-        if (m_atlas.takeDirty()) m_overlay->setLabelAtlas(m_atlas.image(), u);
+        if (const QRect r = m_atlas.takeDirty(); !r.isEmpty()) m_overlay->setLabelAtlas(m_atlas.image(), r, u);
         if (m_trailResetPending) {
             m_overlay->trailReset(m_trailSegs, u);
             m_trailResetPending = false;
@@ -827,9 +1046,10 @@ public:
         m_frame.viewportHeight = float(out.height());
         // The schematic view outlines its ridges and skyline (OutlineRenderer): the
         // terrain goes into a target of its own first
-        m_video->prepare(out, m_videoMode == 2, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
-        // The camera alone: drawing the 3D under it would be thrown away
-        if (m_videoMode == 1) {
+        m_video->prepare(out, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
+        // The camera alone. AR too while it is not known where the camera looks: lines in the
+        // wrong place would be worse than none
+        if (m_videoMode == 1 || (m_videoMode == 2 && !m_look)) {
             cb->beginPass(renderTarget(), QColor(0, 0, 0), {1.0f, 0}, u);
             m_video->draw(cb, out);
             cb->endPass();
@@ -849,12 +1069,13 @@ public:
             op.brightness = m_frame.brightness;
             op.light = m_frame.lightTheme;
             op.dpr = m_dpr;
+            op.linesOnly = m_frame.linesOnly;
             m_outline->prepare(op, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
         } else {
             m_terrain->prepare(m_frame, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
         }
         m_overlay->prepare(m_overlayFrame, m_frame.viewProj, out, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
-        m_ros->prepare(m_frame.viewProj, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
+        for (const auto *r : {&m_ros, &m_lidarMesh}) (*r)->prepare(m_frame.viewProj, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
         m_points->prepare(m_frame.viewProj, out, renderTarget()->renderPassDescriptor(), renderTarget()->sampleCount(), u);
 
         if (outlines) {
@@ -862,19 +1083,24 @@ public:
             if (!m_relative) m_terrain->draw(cb, out);
             cb->endPass();
             cb->beginPass(renderTarget(), m_sky, {1.0f, 0});
+            // AR: the picture first, as it is; over it only the lines of the terrain, which leaves its depth
+            if (m_videoMode == 2) m_video->draw(cb, out);
             m_outline->draw(cb, out);
         } else {
             cb->beginPass(renderTarget(), m_sky, {1.0f, 0}, u);
-            if (!m_relative) m_terrain->draw(cb, out);
+            // Without the outline pass the terrain has no way to let the picture through
+            if (m_videoMode == 2) m_video->draw(cb, out);
+            else if (!m_relative) m_terrain->draw(cb, out);
         }
         if (!m_relative) m_triSum += m_terrain->triangles();
-        // The solid ROS surface before the vehicle, so the vehicle stays in front of the bed it floats over
+        // The solid surfaces before the vehicle, so the vehicle stays in front of the bed it floats over
         m_ros->drawOpaque(cb, out);
+        m_lidarMesh->drawOpaque(cb, out);
         m_overlay->drawOpaque(cb, out);
         m_ros->drawTranslucent(cb, out);
+        m_lidarMesh->drawTranslucent(cb, out);
         m_points->draw(cb, out);
         m_overlay->drawTranslucent(cb, out);
-        if (m_videoMode == 2) m_video->draw(cb, out);   // AR: the camera shows through the black
         cb->endPass();
         endFrame(renderStart);
     }
@@ -907,8 +1133,11 @@ private:
         std::vector<LabelSpec> specs;
         if (m_homeBase)
             specs.push_back({*m_homeBase + QVector3D(0, float(kHomePoleM), 0), u"HOME"_s, {}, pal.label.isValid() ? pal.label : pal.home, kHomeLabelPx});
+        if (m_targetLabel) specs.push_back(*m_targetLabel);
         // Mission items: built with the route
         specs.insert(specs.end(), m_missionLabels.begin(), m_missionLabels.end());
+        specs.insert(specs.end(), m_camMarkLabels.begin(), m_camMarkLabels.end());
+        specs.insert(specs.end(), m_contactLabels.begin(), m_contactLabels.end());
         // Other controlled MAVLink vehicles: ID, ΔH and 3D absolute distance beside each colored square
         for (const FleetMark &fm : m_fleetMarks) {
             const QColor col = light ? fm.color.darker(145) : fm.color;
@@ -943,9 +1172,13 @@ private:
             return true;
         };
         if (!resolve()) {
-            // The atlas is full: start it again with what is on screen now
-            m_atlas.reset();
-            if (!resolve()) m_overlayFrame.labels.clear();
+            // The page is full: the labels of this frame again, from the other one. A second time when
+            // some were on the page that went
+            m_atlas.turn();
+            if (!resolve()) {
+                m_atlas.turn();
+                resolve();   // more than a page holds: the first ones
+            }
         }
     }
 
@@ -965,10 +1198,17 @@ private:
     void syncTrail(SceneItem *it, const VehicleState &s, const FleetVehicle *selectedFv, const Pose &pose, double alt,
                    LatLon origin, int epoch, int clamp, bool relative, const Palette &pal)
     {
-        if (selectedFv && selectedFv->trail) {
-            const auto &fvTr = *selectedFv->trail;
+        // LOG REPLAY: the whole recorded flight, there with or without a vehicle
+        const bool recorded = bool(s.recordedTrail);
+        const auto line = recorded ? s.recordedTrail : selectedFv ? selectedFv->trail : nullptr;
+        const bool recordedChanged = s.recordedTrail != m_recordedTrail
+            || (recorded && clamp >= 2 && it->m_groundVersion != m_trailGround);   // laid on terrain that came after it
+        m_recordedTrail = s.recordedTrail;
+        if (line) {
+            const auto &fvTr = *line;
+            const int trailId = recorded ? kRecordedTrailId : selectedFv->systemId;
             const TrailPoint firstPt = fvTr.empty() ? TrailPoint{} : fvTr.front();
-            const bool needReset = (selectedFv->systemId != m_primaryTrailSysId)
+            const bool needReset = recordedChanged || (trailId != m_primaryTrailSysId)
                 || (it->m_trailVersion != m_trailVersion)
                 || (epoch != m_trailEpoch)
                 || (pal.trail != m_trailColour)
@@ -986,7 +1226,8 @@ private:
             };
 
             if (needReset) {
-                m_primaryTrailSysId = selectedFv->systemId;
+                m_primaryTrailSysId = trailId;
+                m_trailGround = it->m_groundVersion;
                 m_primaryFirstPt = firstPt;
                 m_trailVersion = it->m_trailVersion;
                 m_trailEpoch = epoch;
@@ -1055,6 +1296,7 @@ private:
     {
         m_fleetMarks.clear();
         if (!fleet || fleet->size() <= 1 || s.isDemo()) {
+            m_fleetTrails.clear();
             m_fleetTrailLines.clear();
             m_fleetCount = fleet ? fleet->size() : 0;
             return;
@@ -1073,41 +1315,74 @@ private:
             m_fleetMarks.push_back({at, fv.color, fv.systemId, dh, dAbs, selHasPos});
         }
 
-        const bool trailDue = (now - m_fleetTrailAt >= kTrailRefreshMs)
-            || (s.systemId != m_fleetSysId)
+        const bool invalidate = (s.systemId != m_fleetSysId)
             || (epoch != m_fleetEpoch)
             || (clamp != m_fleetClamp)
             || (std::abs(s.offsetAlt - m_fleetOffset) > 1e-4)
             || (it->m_trailVersion != m_fleetTrailVer)
             || (fleet->size() != m_fleetCount);
 
-        if (!trailDue) return;
+        if (invalidate) {
+            m_fleetTrails.clear();
+            m_fleetSysId = s.systemId;
+            m_fleetEpoch = epoch;
+            m_fleetClamp = clamp;
+            m_fleetOffset = s.offsetAlt;
+            m_fleetTrailVer = it->m_trailVersion;
+            m_fleetCount = fleet->size();
+        }
+        if (!invalidate && now - m_fleetTrailAt < kTrailRefreshMs) return;
         m_fleetTrailAt = now;
-        m_fleetSysId = s.systemId;
-        m_fleetEpoch = epoch;
-        m_fleetClamp = clamp;
-        m_fleetOffset = s.offsetAlt;
-        m_fleetTrailVer = it->m_trailVersion;
-        m_fleetCount = fleet->size();
-        m_fleetTrailLines.clear();
 
+        // Update only vehicles whose trail grew or reset, reusing cached segments for the rest
+        bool anyChanged = invalidate;
         for (const FleetVehicle &fv : *fleet) {
             if (fv.selected || !fv.trail || fv.trail->empty()) continue;
             const auto &tr = *fv.trail;
-            QVector3D prev = world(tr.front().lat, tr.front().lon,
-                                   trailPointY(tr.front().lat, tr.front().lon, tr.front().alt, s.offsetAlt, 2, clamp, relative), origin);
-            for (std::size_t i = 1; i < tr.size(); ++i) {
-                const QVector3D cur = world(tr[i].lat, tr[i].lon,
-                                            trailPointY(tr[i].lat, tr[i].lon, tr[i].alt, s.offsetAlt, 2, clamp, relative), origin);
-                m_fleetTrailLines.push_back(LineSeg::make(prev, cur, fv.color, 3.0f, 0.35f, 1.8f));
-                prev = cur;
+            auto &cache = m_fleetTrails[fv.systemId];
+            const bool reset = cache.segs.empty() && tr.size() > 1
+                || cache.count > tr.size()
+                || (cache.count > 0 && (tr.front().lat != cache.firstLat || tr.front().lon != cache.firstLon));
+            if (reset) {
+                cache.segs.clear();
+                cache.count = 0;
             }
-            if (fv.hasPosition) {
-                const QVector3D head = world(fv.lat, fv.lon,
-                                             trailPointY(fv.lat, fv.lon, fv.rawAlt, s.offsetAlt, 1, clamp, relative), origin);
-                if ((head - prev).lengthSquared() > 0.04f)
-                    m_fleetTrailLines.push_back(LineSeg::make(prev, head, fv.color, 3.0f, 0.35f, 1.8f));
+            if (cache.count < tr.size()) {
+                anyChanged = true;
+                if (cache.count == 0) {
+                    cache.firstLat = tr.front().lat;
+                    cache.firstLon = tr.front().lon;
+                    cache.lastPt = world(tr.front().lat, tr.front().lon,
+                                         trailPointY(tr.front().lat, tr.front().lon, tr.front().alt, s.offsetAlt, 2, clamp, relative), origin);
+                    cache.count = 1;
+                }
+                for (std::size_t i = cache.count; i < tr.size(); ++i) {
+                    const QVector3D cur = world(tr[i].lat, tr[i].lon,
+                                                trailPointY(tr[i].lat, tr[i].lon, tr[i].alt, s.offsetAlt, 2, clamp, relative), origin);
+                    cache.segs.push_back(LineSeg::make(cache.lastPt, cur, fv.color, 3.0f, 0.35f, 1.8f));
+                    cache.lastPt = cur;
+                }
+                cache.count = tr.size();
             }
+            const QVector3D head = fv.hasPosition
+                ? world(fv.lat, fv.lon, trailPointY(fv.lat, fv.lon, fv.rawAlt, s.offsetAlt, 1, clamp, relative), origin)
+                : cache.lastPt;
+            const bool hasHead = fv.hasPosition && (head - cache.lastPt).lengthSquared() > 0.04f;
+            if (hasHead != cache.hasHead || (hasHead && (head - cache.headPt).lengthSquared() > 0.04f)) {
+                anyChanged = true;
+                cache.hasHead = hasHead;
+                cache.headPt = head;
+            }
+        }
+        if (!anyChanged) return;
+        m_fleetTrailLines.clear();
+        for (const FleetVehicle &fv : *fleet) {
+            if (fv.selected) continue;
+            const auto itc = m_fleetTrails.find(fv.systemId);
+            if (itc == m_fleetTrails.end()) continue;
+            const auto &c = itc->second;
+            m_fleetTrailLines.insert(m_fleetTrailLines.end(), c.segs.begin(), c.segs.end());
+            if (c.hasHead) m_fleetTrailLines.push_back(LineSeg::make(c.lastPt, c.headPt, fv.color, 3.0f, 0.35f, 1.8f));
         }
     }
 
@@ -1147,7 +1422,7 @@ private:
             const float wH = float(hw * std::cos(bank)), wV = float(hw * std::sin(bank));
             left[i] = QVector3D(cx + px * wH, y - wV, cz + pz * wH);
             right[i] = QVector3D(cx - px * wH, y + wV, cz - pz * wH);
-            const double fadeOut = 1 - (1 - kEndAlpha) * along;
+            const double fadeOut = m_videoMode == 2 ? 1 : 1 - (1 - kEndAlpha) * along;   // in full over the picture
             const double fadeIn = std::min(i / 4.0, 1.0);
             fade[i] = float(fadeOut * fadeIn);
             if (path[std::size_t(i)].t >= nextTick - 1e-6) {
@@ -1317,9 +1592,11 @@ private:
     std::unique_ptr<OverlayRenderer> m_overlay;
     std::unique_ptr<OutlineRenderer> m_outline;
     std::unique_ptr<PointCloudRenderer> m_points;
-    std::unique_ptr<RosSurfaceRenderer> m_ros;
+    std::unique_ptr<RosSurfaceRenderer> m_ros, m_lidarMesh;
     std::unique_ptr<VideoRenderer> m_video;
     int m_videoMode = 0;
+    std::optional<CameraLook> m_look;   // of the picture on screen
+    quint64 m_lookSerial = 0;
     bool m_relative = false;
     float m_dpr = 1;
     TerrainChanges *m_changes = nullptr;
@@ -1346,7 +1623,10 @@ private:
     std::shared_ptr<const ModelData> m_pendingModel;
     // Trail
     int m_trailVersion = -1, m_trailEpoch = -1, m_trailClamp = -1;
+    static constexpr int kRecordedTrailId = -2;   // in m_primaryTrailSysId
     int m_primaryTrailSysId = -1;
+    std::shared_ptr<const std::vector<TrailPoint>> m_recordedTrail;
+    int m_trailGround = 0;
     TrailPoint m_primaryFirstPt{};
     double m_trailOffset = 0;
     std::size_t m_trailSent = 0;
@@ -1361,7 +1641,15 @@ private:
         double deltaH = 0, absDist = 0;
         bool hasRefPos = false;
     };
+    struct FleetTrailCache {
+        std::size_t count = 0;
+        double firstLat = 0, firstLon = 0;
+        QVector3D lastPt, headPt;
+        bool hasHead = false;
+        std::vector<LineSeg> segs;
+    };
     std::vector<FleetMark> m_fleetMarks;
+    std::unordered_map<int, FleetTrailCache> m_fleetTrails;
     std::vector<LineSeg> m_fleetTrailLines;
     std::int64_t m_fleetTrailAt = 0;
     int m_fleetSysId = -1, m_fleetEpoch = -1, m_fleetClamp = -1, m_fleetTrailVer = -1;
@@ -1381,9 +1669,18 @@ private:
     Mission3DInput m_mission;
     mission3d::Drawing m_missionDraw;
     std::optional<MissionPoint3D> m_missionHome;   // its take-off point
-    std::optional<QVector3D> m_homeBase;           // foot of the home marker, this frame
+    std::optional<QVector3D> m_homeBase;
+    std::optional<LabelSpec> m_targetLabel;           // foot of the home marker, this frame
     std::vector<LineSeg> m_missionLines;
     std::vector<LabelSpec> m_missionLabels;
+    std::vector<LabelSpec> m_contactLabels;        // PEOPLE AND VEHICLES, this frame
+    struct ContactText {
+        QString sub;
+        std::int64_t nextMs = 0, usedMs = 0;
+        bool live = false;
+    };
+    QHash<int, ContactText> m_contactTexts;        // by number, vehicles below zero
+    std::vector<LabelSpec> m_camMarkLabels;        // CAMERA GEOLOCATION, this frame
     // Traffic
     struct TrafficMark {
         QVector3D at;
@@ -1414,6 +1711,9 @@ SceneItem::SceneItem(QQuickItem *parent) : QQuickRhiItem(parent)
     connect(&m_terrainTimer, &QTimer::timeout, this, &SceneItem::tick);
     m_terrainTimer.start();
     m_clock.start();
+    // A recorded trail is there before the terrain under it: laid on it again when that comes
+    connect(&HgtStore::instance(), &HgtStore::tileLoaded, this, [this] { ++m_groundVersion; });
+    connect(&HgtStore::instance(), &HgtStore::tileReplaced, this, [this] { ++m_groundVersion; });
     // The look-around sweep runs on its own 60 Hz while a key is held or the view is still turning
     g_items.insert(this);
     m_lookTimer.setInterval(16);
@@ -1550,8 +1850,8 @@ void SceneItem::setUiScale(double s)
 void SceneItem::updateResolution()
 {
     const double dpr = window() ? window()->effectiveDevicePixelRatio() : 1.0;
-    // The camera image has no reason to lose detail: at the display's resolution when it is alone
-    m_pixelRatio = (m_videoMode == 1 ? dpr : renderQuality::pixelRatio(m_quality, dpr)) * m_uiScale;
+    // The camera image has no reason to lose detail: at the display's resolution
+    m_pixelRatio = (m_videoMode ? dpr : renderQuality::pixelRatio(m_quality, dpr)) * m_uiScale;
     const bool fixed = std::abs(m_pixelRatio - dpr) > 1e-6;
     setFixedColorBufferWidth(fixed ? std::max(1, qRound(width() * m_pixelRatio)) : 0);
     setFixedColorBufferHeight(fixed ? std::max(1, qRound(height() * m_pixelRatio)) : 0);
@@ -1659,7 +1959,7 @@ void SceneItem::mouseMoveEvent(QMouseEvent *e)
 
 void SceneItem::dragBy(QPointF pos)
 {
-    if (m_thirdPerson || m_videoMode == 1 || !m_lookKeys) {
+    if (m_thirdPerson || m_videoMode || !m_lookKeys) {
         orbitBy(pos);
         return;
     }
@@ -1688,7 +1988,7 @@ void SceneItem::orbitBy(QPointF pos)
 {
     const QPointF step = pos - m_last;
     m_last = pos;
-    if (!m_thirdPerson || m_videoMode == 1) return;
+    if (!m_thirdPerson || m_videoMode) return;
     m_orbit.yaw -= step.x() * kOrbitRotateSpeed;
     m_orbit.pitch = std::clamp(m_orbit.pitch - step.y() * kOrbitRotateSpeed, kOrbitMinPitch, kOrbitMaxPitch);
     update();
@@ -1696,7 +1996,7 @@ void SceneItem::orbitBy(QPointF pos)
 
 void SceneItem::orbitZoom(double factor)
 {
-    if (!m_thirdPerson || m_videoMode == 1) return;
+    if (!m_thirdPerson || m_videoMode) return;
     m_orbit.distance = std::clamp(m_orbit.distance * factor, kOrbitMinDistance, kOrbitMaxDistance);
     update();
 }
@@ -1718,9 +2018,9 @@ bool SceneItem::event(QEvent *e)
     return QQuickRhiItem::event(e);
 }
 
-void SceneItem::mouseReleaseEvent(QMouseEvent *)
+void SceneItem::mouseReleaseEvent(QMouseEvent *e)
 {
-    if (m_pressed && !m_dragging) emit clicked();
+    if (m_pressed && !m_dragging) emit clicked(e->position().x(), e->position().y());
     m_pressed = m_dragging = false;
     endDrag();
 }

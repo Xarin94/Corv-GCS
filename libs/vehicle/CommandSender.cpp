@@ -20,6 +20,15 @@ namespace corv {
 
 namespace {
 constexpr int kPreflightCalTimeoutMs = 30000;
+
+/// A parameter's name as the messages carry it: 16 characters, not terminated when it fills them.
+std::array<char, 16> paramId(const QString &name)
+{
+    std::array<char, 16> id{};
+    const QByteArray n = name.toLatin1();
+    std::memcpy(id.data(), n.constData(), std::min<qsizetype>(16, n.size()));
+    return id;
+}
 } // namespace
 
 CommandSender::CommandSender(LinkManager *link, MessageBus *bus, VehicleHub *hub, QObject *parent)
@@ -27,8 +36,41 @@ CommandSender::CommandSender(LinkManager *link, MessageBus *bus, VehicleHub *hub
 {
 }
 
-int CommandSender::targetSystem() const { return m_hub ? m_hub->snapshot()->systemId : 1; }
-int CommandSender::targetComponent() const { return m_hub ? m_hub->snapshot()->componentId : 1; }
+/// One question to a vehicle: what it listens to and its timer, given up together when it
+/// ends. The timer's slots hold the state, so deleting the timer is what frees it.
+struct CommandSender::Exchange {
+    explicit Exchange(CommandSender *o) : owner(o), timer(new QTimer(o)) {}
+
+    void listen(uint32_t msgId, int sys, std::function<void(const mavlink_message_t &)> h)
+    {
+        tokens << owner->m_bus->subscribe(msgId, owner, [sys, h = std::move(h)](const MavMessage &mm) {
+            if (mm.msg.sysid == sys) h(mm.msg);
+        });
+    }
+    /// True the first time only.
+    bool finish()
+    {
+        if (finished) return false;
+        finished = true;
+        if (!owner) return true;   // the timer went with it
+        timer->stop();
+        timer->deleteLater();
+        for (int t : std::as_const(tokens)) owner->m_bus->unsubscribe(t);
+        return true;
+    }
+
+    QPointer<CommandSender> owner;
+    QTimer *timer;
+    QList<int> tokens;
+    bool finished = false;
+};
+
+CommandSender::Target CommandSender::target() const
+{
+    if (!m_hub) return {1, 1};
+    const auto s = m_hub->snapshot();
+    return {s->systemId, s->componentId};
+}
 
 void CommandSender::sendMsg(const mavlink_message_t &m)
 {
@@ -37,11 +79,18 @@ void CommandSender::sendMsg(const mavlink_message_t &m)
 
 void CommandSender::commandLong(uint16_t command, float p1, float p2, float p3, float p4, float p5, float p6, float p7)
 {
+    commandLongTo(target(), command, p1, p2, p3, p4, p5, p6, p7);
+}
+
+void CommandSender::commandLongTo(Target to, uint16_t command, float p1, float p2, float p3, float p4, float p5, float p6, float p7)
+{
     mavlink_message_t m;
-    mavlink_msg_command_long_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, uint8_t(targetSystem()),
-                                  uint8_t(targetComponent()), command, 0, p1, p2, p3, p4, p5, p6, p7);
+    mavlink_msg_command_long_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, uint8_t(to.sys), uint8_t(to.comp), command, 0,
+                                  p1, p2, p3, p4, p5, p6, p7);
     sendMsg(m);
 }
+
+void CommandSender::requestMessageFor(Target to, uint32_t msgId) { commandLongTo(to, MAV_CMD_REQUEST_MESSAGE, float(msgId)); }
 
 void CommandSender::commandInt(uint16_t command, uint8_t frame, float p1, float p2, float p3, float p4, int32_t x,
                                int32_t y, float z)
@@ -52,40 +101,30 @@ void CommandSender::commandInt(uint16_t command, uint8_t frame, float p1, float 
     sendMsg(m);
 }
 
-void CommandSender::commandWithAck(uint16_t command, float p1, float p2, float p3, float p4, float p5, float p6,
-                                   float p7, int timeoutMs, AckDone done)
+void CommandSender::awaitAck(int sys, uint16_t command, int timeoutMs, AckDone done)
 {
-    struct Wait {
-        int token = 0;
-        bool finished = false;
-        QTimer timer;
-    };
-    auto w = std::make_shared<Wait>();
-    QPointer<CommandSender> self(this);
-    const uint8_t sys = uint8_t(targetSystem()), comp = uint8_t(targetComponent());
-    auto finish = [w, self, done](bool got, const Ack &a) {
-        if (w->finished) return;
-        w->finished = true;
-        w->timer.stop();
-        if (self && self->m_bus) self->m_bus->unsubscribe(w->token);
-        if (done) done(got, a);
-    };
-    w->token = m_bus->subscribe(MAVLINK_MSG_ID_COMMAND_ACK, this, [command, sys, finish](const MavMessage &mm) {
-        if (mm.msg.sysid != sys) return;
+    auto x = std::make_shared<Exchange>(this);
+    x->listen(MAVLINK_MSG_ID_COMMAND_ACK, sys, [x, command, done](const mavlink_message_t &m) {
         mavlink_command_ack_t a;
-        mavlink_msg_command_ack_decode(&mm.msg, &a);
-        if (a.command != command || a.result == MAV_RESULT_IN_PROGRESS) return;
-        finish(true, Ack{a.result, mav::resultName(a.result)});
+        mavlink_msg_command_ack_decode(&m, &a);
+        if (a.command != command || a.result == MAV_RESULT_IN_PROGRESS || !x->finish()) return;
+        if (done) done(true, Ack{a.result, mav::resultName(a.result)});
     });
-    w->timer.setSingleShot(true);
-    connect(&w->timer, &QTimer::timeout, this, [finish, command] {
+    x->timer->setSingleShot(true);
+    connect(x->timer, &QTimer::timeout, this, [x, command, done] {
+        if (!x->finish()) return;
         LOG_W("cmd") << "no COMMAND_ACK for command" << command << "(timeout)";
-        finish(false, Ack{});
+        if (done) done(false, Ack{});
     });
-    w->timer.start(timeoutMs);
-    mavlink_message_t m;
-    mavlink_msg_command_long_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, sys, comp, command, 0, p1, p2, p3, p4, p5, p6, p7);
-    sendMsg(m);
+    x->timer->start(timeoutMs);
+}
+
+void CommandSender::commandWithAck(uint16_t command, float p1, float p2, float p3, float p4, float p5, float p6,
+                                   float p7, int timeoutMs, AckDone done, std::optional<Target> to)
+{
+    const Target t = to.value_or(target());
+    awaitAck(t.sys, command, timeoutMs, std::move(done));
+    commandLongTo(t, command, p1, p2, p3, p4, p5, p6, p7);
 }
 
 void CommandSender::armVehicle(bool force) { commandLong(MAV_CMD_COMPONENT_ARM_DISARM, 1, force ? 21196 : 0); }
@@ -132,31 +171,23 @@ void CommandSender::takeoff(double altitude, Done done)
     // guided point from the ground. Each step waits for the one before: on a slow link the
     // command came before the mode or the arming it needs.
     const auto s = m_hub->snapshot();
-    const int sys = s->systemId, comp = s->componentId;
+    const Target to{s->systemId, s->componentId};
     const bool fixedWing = modes::tableFor(s->vehicleType, s->connectionType) == modes::Table::Plane && !modes::isVtolType(s->vehicleType);
     const QString mode = fixedWing ? u"TAKEOFF"_s : u"GUIDED"_s;
     auto end = [done](bool ok, const QString &why) { if (done) done(ok, why); };
     if (!setFlightMode(mode)) return end(false, u"%1 is not a mode of this vehicle"_s.arg(mode));
-    if (fixedWing) setParameter(u"TKOFF_ALT"_s, float(altitude), MAV_PARAM_TYPE_REAL32, [](bool, float) {});
-    waitFor([sys, mode](const VehicleState &v) { return v.systemId == sys && v.flightMode == mode; }, 4000,
-            [this, sys, comp, mode, altitude, fixedWing, end](bool ok) {
+    if (fixedWing) setParameter(u"TKOFF_ALT"_s, float(altitude), MAV_PARAM_TYPE_REAL32, {}, to);
+    waitFor([to, mode](const VehicleState &v) { return v.systemId == to.sys && v.flightMode == mode; }, 4000,
+            [this, to, mode, altitude, fixedWing, end](bool ok) {
         if (!ok) return end(false, u"the vehicle did not go to %1"_s.arg(mode));
-        auto go = [this, sys, comp, altitude, fixedWing, end] {
-            if (!fixedWing) {
-                mavlink_message_t m;
-                mavlink_msg_command_long_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, uint8_t(sys), uint8_t(comp),
-                                              MAV_CMD_NAV_TAKEOFF, 0, 0, 0, 0, 0, 0, 0, float(altitude));
-                sendMsg(m);
-            }
+        auto go = [this, to, altitude, fixedWing, end] {
+            if (!fixedWing) commandLongTo(to, MAV_CMD_NAV_TAKEOFF, 0, 0, 0, 0, 0, 0, float(altitude));
             end(true, QString());
         };
         const auto cur = m_hub->snapshot();
-        if (cur->systemId == sys && cur->armed) return go();
-        mavlink_message_t armMsg;
-        mavlink_msg_command_long_pack(mav::kGcsSystemId, mav::kGcsComponentId, &armMsg, uint8_t(sys), uint8_t(comp),
-                                      MAV_CMD_COMPONENT_ARM_DISARM, 0, 1, 0, 0, 0, 0, 0, 0);
-        sendMsg(armMsg);
-        waitFor([sys](const VehicleState &v) { return v.systemId == sys && v.armed; }, 6000, [go, end](bool armed) {
+        if (cur->systemId == to.sys && cur->armed) return go();
+        commandLongTo(to, MAV_CMD_COMPONENT_ARM_DISARM, 1);
+        waitFor([to](const VehicleState &v) { return v.systemId == to.sys && v.armed; }, 6000, [go, end](bool armed) {
             if (armed) go();
             else end(false, u"the vehicle did not arm"_s);
         });
@@ -167,6 +198,11 @@ void CommandSender::land() { commandLong(MAV_CMD_NAV_LAND); }
 void CommandSender::landSequence() { commandLong(MAV_CMD_DO_LAND_START); }
 void CommandSender::returnToLaunch() { setFlightMode(u"RTL"_s); }
 void CommandSender::setMissionSpeed(double speed, int speedType) { commandLong(MAV_CMD_DO_CHANGE_SPEED, float(speedType), float(speed), -1); }
+
+void CommandSender::setMissionSpeed(double speed, int speedType, AckDone done)
+{
+    commandWithAck(MAV_CMD_DO_CHANGE_SPEED, float(speedType), float(speed), -1, 0, 0, 0, 0, 3000, std::move(done));
+}
 
 void CommandSender::setMissionCurrent(int seq, bool reset, AckDone done)
 {
@@ -184,58 +220,28 @@ void CommandSender::sendMissionSetCurrent(int seq)
 void CommandSender::setHome(std::optional<double> lat, std::optional<double> lon, std::optional<double> alt, AckDone done)
 {
     const bool current = !lat || !lon;
-    // COMMAND_INT: int32 degE7 positions, no float32 precision loss
+    const Target to = target();
     QPointer<CommandSender> self(this);
-    const uint8_t sys = uint8_t(targetSystem()), comp = uint8_t(targetComponent());
-    struct Holder { int token = 0; bool done = false; QTimer timer; };
-    auto h = std::make_shared<Holder>();
-    auto finish = [h, self, sys, comp, done](bool got, const Ack &a) {
-        if (h->done) return;
-        h->done = true;
-        h->timer.stop();
-        if (self) self->m_bus->unsubscribe(h->token);
+    awaitAck(to.sys, MAV_CMD_DO_SET_HOME, 3000, [self, to, done](bool got, const Ack &a) {
         if (got && a.result == MAV_RESULT_ACCEPTED && self) {
             // Drop the stale home, then pull the new one
-            if (self->targetSystem() == sys)
+            if (self->targetSystem() == to.sys)
                 self->m_hub->mutate([](VehicleState &s) { s.homeLat.reset(); s.homeLon.reset(); s.homeAlt.reset(); });
-            QTimer::singleShot(300, self, [self, sys, comp] { if (self) self->requestHomePositionFor(sys, comp); });
+            QTimer::singleShot(300, self, [self, to] { if (self) self->requestHomePositionFor(to.sys, to.comp); });
         }
         if (done) done(got, a);
-    };
-    h->token = m_bus->subscribe(MAVLINK_MSG_ID_COMMAND_ACK, this, [sys, finish](const MavMessage &mm) {
-        if (mm.msg.sysid != sys) return;
-        mavlink_command_ack_t a;
-        mavlink_msg_command_ack_decode(&mm.msg, &a);
-        if (a.command != MAV_CMD_DO_SET_HOME || a.result == MAV_RESULT_IN_PROGRESS) return;
-        finish(true, Ack{a.result, mav::resultName(a.result)});
     });
-    h->timer.setSingleShot(true);
-    connect(&h->timer, &QTimer::timeout, this, [finish] { finish(false, Ack{}); });
-    h->timer.start(3000);
+    // COMMAND_INT: int32 degE7 positions, no float32 precision loss
     commandInt(MAV_CMD_DO_SET_HOME, MAV_FRAME_GLOBAL, current ? 1.f : 0.f, 0, 0, 0,
                current ? 0 : int32_t(std::llround(*lat * 1e7)), current ? 0 : int32_t(std::llround(*lon * 1e7)),
                current ? 0.f : float(alt.value_or(0)));
 }
 
 void CommandSender::requestHomePosition() { requestHomePositionFor(targetSystem(), targetComponent()); }
-void CommandSender::requestHomePositionFor(int sysId, int compId)
-{
-    mavlink_message_t m;
-    mavlink_msg_command_long_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, uint8_t(sysId), uint8_t(compId),
-                                  MAV_CMD_REQUEST_MESSAGE, 0, MAVLINK_MSG_ID_HOME_POSITION, 0, 0, 0, 0, 0, 0);
-    sendMsg(m);
-}
-void CommandSender::requestAutopilotVersion() { requestAutopilotVersionFor(targetSystem(), targetComponent()); }
-void CommandSender::requestAutopilotVersionFor(int sysId, int compId)
-{
-    mavlink_message_t m;
-    mavlink_msg_command_long_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, uint8_t(sysId), uint8_t(compId),
-                                  MAV_CMD_REQUEST_MESSAGE, 0, MAVLINK_MSG_ID_AUTOPILOT_VERSION, 0, 0, 0, 0, 0, 0);
-    sendMsg(m);
-}
+void CommandSender::requestHomePositionFor(int sysId, int compId) { requestMessageFor({sysId, compId}, MAVLINK_MSG_ID_HOME_POSITION); }
+void CommandSender::requestGimbalLimitsFor(int sysId, int compId) { requestMessageFor({sysId, compId}, MAVLINK_MSG_ID_GIMBAL_MANAGER_INFORMATION); }
+void CommandSender::requestAutopilotVersionFor(int sysId, int compId) { requestMessageFor({sysId, compId}, MAVLINK_MSG_ID_AUTOPILOT_VERSION); }
 void CommandSender::rebootAutopilot() { commandLong(MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN, 1); }
-
-
 
 void CommandSender::sendRcChannelsOverride(const std::array<uint16_t, 18> &in)
 {
@@ -271,7 +277,7 @@ void CommandSender::startMagCal(int mask, bool retry, bool autosave, float delay
                    autoreboot ? 1.f : 0.f, 0, 0, 3000, std::move(d));
 }
 void CommandSender::acceptMagCal(int mask, AckDone d) { commandWithAck(MAV_CMD_DO_ACCEPT_MAG_CAL, float(mask), 0, 0, 0, 0, 0, 0, 3000, std::move(d)); }
-void CommandSender::cancelMagCal(int mask, AckDone d) { commandWithAck(MAV_CMD_DO_CANCEL_MAG_CAL, float(mask), 0, 0, 0, 0, 0, 0, 3000, std::move(d)); }
+void CommandSender::cancelMagCal(int mask, AckDone d, std::optional<Target> to) { commandWithAck(MAV_CMD_DO_CANCEL_MAG_CAL, float(mask), 0, 0, 0, 0, 0, 0, 3000, std::move(d), to); }
 void CommandSender::magCalFixedYaw(float yawDeg, int mask, float lat, float lon, AckDone d)
 {
     commandWithAck(MAV_CMD_FIXED_MAG_CAL_YAW, yawDeg, float(mask), lat, lon, 0, 0, 0, 3000, std::move(d));
@@ -290,31 +296,14 @@ void CommandSender::requestDataStreamFor(int sysId, int compId, int streamId, in
     sendMsg(m);
 }
 
-void CommandSender::setMessageInterval(uint32_t msgId, double rateHz)
-{
-    setMessageIntervalFor(targetSystem(), targetComponent(), msgId, rateHz);
-}
-
 void CommandSender::setMessageIntervalFor(int sysId, int compId, uint32_t msgId, double rateHz)
 {
-    const float intervalUs = rateHz > 0 ? float(std::lround(1e6 / rateHz)) : -1.f;
-    mavlink_message_t m;
-    mavlink_msg_command_long_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, uint8_t(sysId), uint8_t(compId),
-                                  MAV_CMD_SET_MESSAGE_INTERVAL, 0, float(msgId), intervalUs, 0, 0, 0, 0, 0);
-    sendMsg(m);
-}
-
-void CommandSender::resetMessageInterval(uint32_t msgId)
-{
-    resetMessageIntervalFor(targetSystem(), targetComponent(), msgId);
+    commandLongTo({sysId, compId}, MAV_CMD_SET_MESSAGE_INTERVAL, float(msgId), rateHz > 0 ? float(std::lround(1e6 / rateHz)) : -1.f);
 }
 
 void CommandSender::resetMessageIntervalFor(int sysId, int compId, uint32_t msgId)
 {
-    mavlink_message_t m;
-    mavlink_msg_command_long_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, uint8_t(sysId), uint8_t(compId),
-                                  MAV_CMD_SET_MESSAGE_INTERVAL, 0, float(msgId), 0, 0, 0, 0, 0, 0);
-    sendMsg(m);
+    commandLongTo({sysId, compId}, MAV_CMD_SET_MESSAGE_INTERVAL, float(msgId), 0);
 }
 
 void CommandSender::requestAllDataStreams()
@@ -333,52 +322,49 @@ void CommandSender::requestAllDataStreamsFor(int sysId, int compId)
     for (const auto &m : msgs) setMessageIntervalFor(sysId, compId, uint32_t(m[0]), m[1]);
 }
 
-void CommandSender::setParameter(const QString &id, float value, int type, std::function<void(bool, float)> done)
+/// What PARAM_VALUE answers: `send(attempt)` from 1 up to `tries` times, `done(null)` when nothing came.
+void CommandSender::awaitParam(const QString &name, int sys, int intervalMs, int tries, std::function<void(int attempt)> send,
+                               std::function<void(const mavlink_param_value_t *)> done)
 {
-    struct State {
-        int attempt = 0;
-        int token = 0;
-        bool finished = false;
-        QTimer timer;
+    struct State : Exchange {
+        using Exchange::Exchange;
+        int sent = 1;
     };
-    auto st = std::make_shared<State>();
-    QPointer<CommandSender> self(this);
-    const uint8_t sys = uint8_t(targetSystem()), comp = uint8_t(targetComponent());
-    const QByteArray name = id.trimmed().toLatin1();
-    auto sendOnce = [self, sys, comp, name, value, type] {
-        if (!self) return;
-        char pid[16] = {};
-        std::memcpy(pid, name.constData(), std::min<qsizetype>(16, name.size()));
-        mavlink_message_t m;
-        mavlink_msg_param_set_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, sys,
-                                   comp, pid, value, uint8_t(type));
-        self->sendMsg(m);
-    };
-    auto finish = [st, self, done](bool ok, float v) {
-        if (st->finished) return;
-        st->finished = true;
-        st->timer.stop();
-        if (self) self->m_bus->unsubscribe(st->token);
-        if (done) done(ok, v);
-    };
-    st->token = m_bus->subscribe(MAVLINK_MSG_ID_PARAM_VALUE, this, [sys, name, finish](const MavMessage &mm) {
-        if (mm.msg.sysid != sys) return;
+    auto x = std::make_shared<State>(this);
+    const QString key = name.toUpper();   // ArduPilot takes a name in either case and answers with its own
+    x->listen(MAVLINK_MSG_ID_PARAM_VALUE, sys, [x, key, done](const mavlink_message_t &m) {
         mavlink_param_value_t pv;
-        mavlink_msg_param_value_decode(&mm.msg, &pv);
-        if (mav::fieldString(pv.param_id, 16).trimmed().toLatin1() == name) finish(true, pv.param_value);
+        mavlink_msg_param_value_decode(&m, &pv);
+        if (mav::fieldString(pv.param_id, 16).trimmed().toUpper() == key && x->finish()) done(&pv);
     });
-    st->timer.setInterval(2000);
-    connect(&st->timer, &QTimer::timeout, this, [st, sendOnce, finish, id] {
-        if (++st->attempt >= 3) {
-            LOG_W("param") << "parameter" << id << "not acknowledged after 3 attempts";
-            finish(false, 0);
-            return;
-        }
-        LOG_W("param") << u"no ACK for %1 (attempt %2/3)"_s.arg(id).arg(st->attempt);
-        sendOnce();
+    x->timer->setInterval(intervalMs);
+    connect(x->timer, &QTimer::timeout, this, [x, tries, send, done] {
+        if (x->finished) return;
+        if (x->sent < tries) return send(++x->sent);
+        x->finish();
+        done(nullptr);
     });
-    st->timer.start();
-    sendOnce();
+    x->timer->start();
+    send(1);
+}
+
+void CommandSender::setParameter(const QString &id, float value, int type, std::function<void(bool, float)> done, std::optional<Target> to)
+{
+    static constexpr int kTries = 3;
+    const Target t = to.value_or(target());
+    const QString name = id.trimmed();
+    awaitParam(name, t.sys, 2000, kTries,
+               [this, t, name, value, type](int attempt) {
+                   if (attempt > 1) LOG_W("param") << u"no ACK for %1 (attempt %2/%3)"_s.arg(name).arg(attempt - 1).arg(kTries);
+                   mavlink_message_t m;
+                   mavlink_msg_param_set_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, uint8_t(t.sys), uint8_t(t.comp),
+                                              paramId(name).data(), value, uint8_t(type));
+                   sendMsg(m);
+               },
+               [name, done](const mavlink_param_value_t *pv) {
+                   if (!pv) LOG_W("param") << "parameter" << name << "not acknowledged after" << kTries << "attempts";
+                   if (done) done(pv != nullptr, pv ? pv->param_value : 0);
+               });
 }
 
 void CommandSender::requestAllParameters()
@@ -388,69 +374,30 @@ void CommandSender::requestAllParameters()
     sendMsg(m);
 }
 
-void CommandSender::requestParameter(const QString &id)
+void CommandSender::requestParameter(const QString &id) { readParameter(target(), id.trimmed().toUpper(), -1); }
+void CommandSender::requestParameterIndex(int index) { readParameter(target(), {}, index); }
+
+void CommandSender::readParameter(Target to, const QString &name, int index)
 {
-    char pid[16] = {};
-    const QByteArray n = id.trimmed().toUpper().toLatin1();
-    std::memcpy(pid, n.constData(), std::min<qsizetype>(16, n.size()));
     mavlink_message_t m;
-    mavlink_msg_param_request_read_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, uint8_t(targetSystem()),
-                                        uint8_t(targetComponent()), pid, -1);
+    mavlink_msg_param_request_read_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, uint8_t(to.sys), uint8_t(to.comp),
+                                        paramId(name).data(), int16_t(index));
     sendMsg(m);
 }
 
-void CommandSender::requestParameterIndex(int index)
+void CommandSender::fetchParameter(const QString &id, int timeoutMs, int retries, std::function<void(bool, float, int)> done,
+                                   std::optional<Target> to)
 {
-    char pid[16] = {};
-    mavlink_message_t m;
-    mavlink_msg_param_request_read_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, uint8_t(targetSystem()),
-                                        uint8_t(targetComponent()), pid, int16_t(index));
-    sendMsg(m);
-}
-
-void CommandSender::fetchParameter(const QString &id, int timeoutMs, int retries, std::function<void(bool, float, int)> done)
-{
-    const QString target = id.trimmed().toUpper();
-    if (target.isEmpty() || target.size() > 16) {
+    const QString name = id.trimmed().toUpper();
+    if (name.isEmpty() || name.size() > 16) {
         if (done) done(false, 0, 0);
         return;
     }
-    struct State { int attempt = 0; int token = 0; bool finished = false; QTimer timer; };
-    auto st = std::make_shared<State>();
-    QPointer<CommandSender> self(this);
-    const uint8_t sys = uint8_t(targetSystem()), comp = uint8_t(targetComponent());
-    auto askParam = [self, sys, comp, target] {
-        if (!self) return;
-        char pid[16] = {};
-        const QByteArray n = target.toLatin1();
-        std::memcpy(pid, n.constData(), std::min<qsizetype>(16, n.size()));
-        mavlink_message_t m;
-        mavlink_msg_param_request_read_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, sys, comp, pid, -1);
-        self->sendMsg(m);
-    };
-    auto finish = [st, self, done](bool ok, float v, int t) {
-        if (st->finished) return;
-        st->finished = true;
-        st->timer.stop();
-        if (self) self->m_bus->unsubscribe(st->token);
-        if (done) done(ok, v, t);
-    };
-    st->token = m_bus->subscribe(MAVLINK_MSG_ID_PARAM_VALUE, this, [sys, target, finish](const MavMessage &mm) {
-        if (mm.msg.sysid != sys) return;
-        mavlink_param_value_t pv;
-        mavlink_msg_param_value_decode(&mm.msg, &pv);
-        if (mav::fieldString(pv.param_id, 16).trimmed().toUpper() == target) finish(true, pv.param_value, pv.param_type);
-    });
-    st->timer.setInterval(timeoutMs);
-    connect(&st->timer, &QTimer::timeout, this, [st, askParam, retries, finish] {
-        if (++st->attempt > retries) {
-            finish(false, 0, 0);
-            return;
-        }
-        askParam();
-    });
-    st->timer.start();
-    askParam();
+    const Target t = to.value_or(target());
+    awaitParam(name, t.sys, timeoutMs, retries + 1, [this, t, name](int) { readParameter(t, name, -1); },
+               [done](const mavlink_param_value_t *pv) {
+                   if (done) done(pv != nullptr, pv ? pv->param_value : 0, pv ? pv->param_type : 0);
+               });
 }
 
 void CommandSender::uploadMission(const QList<MissionItem> &items, Done done)
@@ -459,31 +406,25 @@ void CommandSender::uploadMission(const QList<MissionItem> &items, Done done)
         if (done) done(false, u"No mission items to upload"_s);
         return;
     }
-    LOG_I("mission") << "upload of" << items.size() << "items to" << targetSystem() << "/" << targetComponent();
+    const Target to = target();
+    const uint8_t sys = uint8_t(to.sys), comp = uint8_t(to.comp);
+    LOG_I("mission") << "upload of" << items.size() << "items to" << to.sys << "/" << to.comp;
     // The vehicle asks for the items one by one and asks again for the ones it did not get. What
     // it cannot mend is done here: a MISSION_COUNT that was lost is sent again, and a lost last
     // MISSION_ACK is replaced by asking how many items it holds. There is no limit on the whole
     // transfer, only on the silence: a long mission on a slow link takes its time.
-    struct State {
-        QList<int> tokens;
-        bool finished = false;
+    struct State : Exchange {
+        using Exchange::Exchange;
         int lastSeq = -1, highest = -1;
         int counts = 0, verifies = 0;
         qint64 t0 = 0, heardAt = 0;
-        QTimer timer;
     };
-    auto st = std::make_shared<State>();
+    auto st = std::make_shared<State>(this);
     st->t0 = st->heardAt = QDateTime::currentMSecsSinceEpoch();
     QPointer<CommandSender> self(this);
-    const uint8_t sys = uint8_t(targetSystem()), comp = uint8_t(targetComponent());
     const int n = int(items.size());
-    auto finish = [st, self, done](bool ok, const QString &text) {
-        if (st->finished) return;
-        st->finished = true;
-        st->timer.stop();
-        if (self)
-            for (int t : st->tokens) self->m_bus->unsubscribe(t);
-        if (done) done(ok, text);
+    auto finish = [st, done](bool ok, const QString &text) {
+        if (st->finish() && done) done(ok, text);
     };
     auto sendCount = [st, self, sys, comp, n] {
         if (!self) return;
@@ -511,22 +452,19 @@ void CommandSender::uploadMission(const QList<MissionItem> &items, Done done)
                                           it.alt, MAV_MISSION_TYPE_MISSION);
         self->sendMsg(m);
     };
-    st->tokens << m_bus->subscribe(MAVLINK_MSG_ID_MISSION_REQUEST_INT, this, [sys, onRequest](const MavMessage &mm) {
-        if (mm.msg.sysid != sys) return;
+    st->listen(MAVLINK_MSG_ID_MISSION_REQUEST_INT, sys, [onRequest](const mavlink_message_t &m) {
         mavlink_mission_request_int_t r;
-        mavlink_msg_mission_request_int_decode(&mm.msg, &r);
+        mavlink_msg_mission_request_int_decode(&m, &r);
         if (r.mission_type == MAV_MISSION_TYPE_MISSION) onRequest(r.seq);
     });
-    st->tokens << m_bus->subscribe(MAVLINK_MSG_ID_MISSION_REQUEST, this, [sys, onRequest](const MavMessage &mm) {
-        if (mm.msg.sysid != sys) return;
+    st->listen(MAVLINK_MSG_ID_MISSION_REQUEST, sys, [onRequest](const mavlink_message_t &m) {
         mavlink_mission_request_t r;
-        mavlink_msg_mission_request_decode(&mm.msg, &r);
+        mavlink_msg_mission_request_decode(&m, &r);
         if (r.mission_type == MAV_MISSION_TYPE_MISSION) onRequest(r.seq);
     });
-    st->tokens << m_bus->subscribe(MAVLINK_MSG_ID_MISSION_ACK, this, [sys, st, finish, n](const MavMessage &mm) {
-        if (mm.msg.sysid != sys) return;
+    st->listen(MAVLINK_MSG_ID_MISSION_ACK, sys, [st, finish, n](const mavlink_message_t &m) {
         mavlink_mission_ack_t a;
-        mavlink_msg_mission_ack_decode(&mm.msg, &a);
+        mavlink_msg_mission_ack_decode(&m, &a);
         if (a.mission_type != MAV_MISSION_TYPE_MISSION) return;
         if (a.type == MAV_MISSION_ACCEPTED) {
             LOG_I("mission") << u"upload accepted: %1 items in %2 ms"_s.arg(n).arg(QDateTime::currentMSecsSinceEpoch() - st->t0);
@@ -541,17 +479,16 @@ void CommandSender::uploadMission(const QList<MissionItem> &items, Done done)
             finish(false, u"Mission ACK error: type=%1"_s.arg(a.type));
         }
     });
-    st->tokens << m_bus->subscribe(MAVLINK_MSG_ID_MISSION_COUNT, this, [sys, st, finish, n](const MavMessage &mm) {
-        if (mm.msg.sysid != sys) return;
+    st->listen(MAVLINK_MSG_ID_MISSION_COUNT, sys, [st, finish, n](const mavlink_message_t &m) {
         mavlink_mission_count_t c;
-        mavlink_msg_mission_count_decode(&mm.msg, &c);
+        mavlink_msg_mission_count_decode(&m, &c);
         if (!st->verifies || c.mission_type != MAV_MISSION_TYPE_MISSION) return;
         LOG_I("mission") << "no MISSION_ACK; the vehicle holds" << c.count << "items of" << n;
         if (c.count == n) finish(true, u"%1 items"_s.arg(n));
         else finish(false, u"the vehicle holds %1 items of %2"_s.arg(c.count).arg(n));
     });
-    st->timer.setInterval(500);
-    connect(&st->timer, &QTimer::timeout, this, [st, self, sys, comp, finish, sendCount, n] {
+    st->timer->setInterval(500);
+    connect(st->timer, &QTimer::timeout, this, [st, self, sys, comp, finish, sendCount, n] {
         if (!self) return;
         const qint64 quiet = QDateTime::currentMSecsSinceEpoch() - st->heardAt;
         if (quiet > 15000) {
@@ -567,47 +504,39 @@ void CommandSender::uploadMission(const QList<MissionItem> &items, Done done)
             self->sendMsg(m);
         }
     });
-    st->timer.start();
+    st->timer->start();
     sendCount();
 }
 
 void CommandSender::downloadMission(std::function<void(int, int)> progress,
                                     std::function<void(bool, const QString &, const QList<MissionItem> &)> finished)
 {
-    struct State {
-        QList<int> tokens;
+    struct State : Exchange {
+        using Exchange::Exchange;
         QList<MissionItem> items;
         int total = -1;
-        bool finished = false;
         int tries = 0;              // of the request out now
         qint64 askedAt = 0;
         int patience = 2500;        // ms for an answer: grows with the link's own delay
-        QTimer timer;
     };
     constexpr int kTries = 6;
-    auto st = std::make_shared<State>();
+    auto st = std::make_shared<State>(this);
     QPointer<CommandSender> self(this);
-    const uint8_t sys = uint8_t(targetSystem()), comp = uint8_t(targetComponent());
-    LOG_I("mission") << "download from" << sys << "/" << comp;
+    const Target to = target();
+    const uint8_t sys = uint8_t(to.sys), comp = uint8_t(to.comp);
+    LOG_I("mission") << "download from" << to.sys << "/" << to.comp;
 
-    auto cleanup = [st, self] {
-        st->finished = true;
-        st->timer.stop();
-        if (self)
-            for (int t : st->tokens) self->m_bus->unsubscribe(t);
-    };
-    auto fail = [st, cleanup, finished](const QString &msg) {
-        if (st->finished) return;
+    auto fail = [st, finished](const QString &msg) {
+        if (!st->finish()) return;
         LOG_E("mission") << u"download failed: %1 (%2/%3 items)"_s.arg(msg).arg(st->items.size())
                                 .arg(st->total < 0 ? u"?"_s : QString::number(st->total));
-        cleanup();
         if (finished) finished(false, msg, {});
     };
     // A request that is not answered goes out again: on a radio either of the two gets lost
     auto ask = [st, self, sys, comp] {
         if (!self || st->finished) return;
         st->askedAt = QDateTime::currentMSecsSinceEpoch();
-        st->timer.start(st->patience);
+        st->timer->start(st->patience);
         mavlink_message_t m;
         if (st->total < 0)
             mavlink_msg_mission_request_list_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, sys, comp, MAV_MISSION_TYPE_MISSION);
@@ -622,10 +551,9 @@ void CommandSender::downloadMission(std::function<void(int, int)> progress,
         st->tries = 0;
         ask();
     };
-    auto finish = [st, self, cleanup, finished, sys, comp] {
-        if (st->finished) return;
+    auto finish = [st, self, finished, sys, comp] {
+        if (!st->finish()) return;
         LOG_I("mission") << "download complete:" << st->items.size() << "items";
-        cleanup();
         if (self) {
             mavlink_message_t m;
             mavlink_msg_mission_ack_pack(mav::kGcsSystemId, mav::kGcsComponentId, &m, sys, comp, MAV_MISSION_ACCEPTED, MAV_MISSION_TYPE_MISSION);
@@ -641,11 +569,10 @@ void CommandSender::downloadMission(std::function<void(int, int)> progress,
         else request();
     };
 
-    st->tokens << m_bus->subscribe(MAVLINK_MSG_ID_MISSION_COUNT, this, [sys, st, request, finish, progress](const MavMessage &mm) {
-        if (mm.msg.sysid != sys) return;
+    st->listen(MAVLINK_MSG_ID_MISSION_COUNT, sys, [st, request, finish, progress](const mavlink_message_t &m) {
         if (st->total >= 0 || st->finished) return;
         mavlink_mission_count_t c;
-        mavlink_msg_mission_count_decode(&mm.msg, &c);
+        mavlink_msg_mission_count_decode(&m, &c);
         if (c.mission_type != MAV_MISSION_TYPE_MISSION) return;
         st->total = c.count;
         LOG_I("mission") << "download: vehicle has" << st->total << "items";
@@ -653,10 +580,9 @@ void CommandSender::downloadMission(std::function<void(int, int)> progress,
         if (st->total == 0) finish();
         else request();
     });
-    st->tokens << m_bus->subscribe(MAVLINK_MSG_ID_MISSION_ITEM_INT, this, [sys, onItem](const MavMessage &mm) {
-        if (mm.msg.sysid != sys) return;
+    st->listen(MAVLINK_MSG_ID_MISSION_ITEM_INT, sys, [onItem](const mavlink_message_t &m) {
         mavlink_mission_item_int_t r;
-        mavlink_msg_mission_item_int_decode(&mm.msg, &r);
+        mavlink_msg_mission_item_int_decode(&m, &r);
         if (r.mission_type != MAV_MISSION_TYPE_MISSION) return;
         MissionItem it;
         it.command = r.command;
@@ -667,11 +593,10 @@ void CommandSender::downloadMission(std::function<void(int, int)> progress,
         it.alt = r.z;
         onItem(r.seq, it);
     });
-    st->tokens << m_bus->subscribe(MAVLINK_MSG_ID_MISSION_ITEM, this, [sys, onItem](const MavMessage &mm) {
-        if (mm.msg.sysid != sys) return;
+    st->listen(MAVLINK_MSG_ID_MISSION_ITEM, sys, [onItem](const mavlink_message_t &m) {
         // Legacy autopilots answer with float coordinates
         mavlink_mission_item_t r;
-        mavlink_msg_mission_item_decode(&mm.msg, &r);
+        mavlink_msg_mission_item_decode(&m, &r);
         if (r.mission_type != MAV_MISSION_TYPE_MISSION) return;
         MissionItem it;
         it.command = r.command;
@@ -682,8 +607,8 @@ void CommandSender::downloadMission(std::function<void(int, int)> progress,
         it.alt = r.z;
         onItem(r.seq, it);
     });
-    st->timer.setSingleShot(true);
-    connect(&st->timer, &QTimer::timeout, this, [st, ask, fail] {
+    st->timer->setSingleShot(true);
+    connect(st->timer, &QTimer::timeout, this, [st, ask, fail] {
         if (++st->tries >= kTries) fail(u"Vehicle did not answer"_s);
         else ask();
     });

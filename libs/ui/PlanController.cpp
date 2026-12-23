@@ -6,6 +6,7 @@
 #include "core/Settings.h"
 #include "gpu/SceneItem.h"
 #include "link/LinkManager.h"
+#include "ui/DialogHub.h"
 #include "ui/GcsController.h"
 #include "ui/MapItem.h"
 #include "mission/MissionStore.h"
@@ -15,6 +16,9 @@
 #include "terrain/Hgt.h"
 #include "terrain/HgtDownloader.h"
 #include "vehicle/CommandSender.h"
+#include "vehicle/Ecosystem.h"
+#include "vehicle/FlightModes.h"
+#include "vehicle/ParamStore.h"
 #include "vehicle/VehicleHub.h"
 
 #include <QDateTime>
@@ -117,10 +121,14 @@ std::optional<QJsonValue> parseField(const QJsonObject &f, const QVariant &value
 
 QString connectionLabel(const QString &type)
 {
-    static const QHash<QString, QString> labels{
-        {u"mavlink-serial"_s, u"MAVLink Serial"_s}, {u"mavlink-udp"_s, u"MAVLink UDP"_s}, {u"mavlink-tcp"_s, u"MAVLink TCP"_s},
-        {u"msp-serial"_s, u"MSP Serial (INAV / Betaflight)"_s}, {u"msp-tcp"_s, u"MSP TCP (INAV SITL)"_s}};
-    return labels.value(type, type);
+    const linktype::LinkType *t = linktype::find(type);
+    return t ? QString::fromLatin1(t->label) : type;
+}
+
+/// Why no mission goes to or comes from this vehicle, empty when it can.
+QString receiveOnlyReason(const VehicleState &s)
+{
+    return ecosystemOf(s).receiveOnly ? u"The DJI link is receive-only: missions are planned in DJI Fly"_s : QString();
 }
 
 /// A mission file's route; files written before the route editor only carry compiled items.
@@ -234,6 +242,7 @@ void PlanController::poll()
             || std::abs(m_compiled.home->lng - t->lng) > 1e-7)
         && !m_compileTimer.isActive() && !m_terrainRetry.isActive())
         scheduleCompile();
+    updateMissionSpeed();
     if (!m_visible) return;
     // An empty plan goes where the vehicle is
     const bool live = t && (kind == "home"_L1 || kind == "vehicle"_L1);
@@ -505,6 +514,7 @@ QList<Issue> PlanController::platformIssues() const
     if (!s || !s->connected) return {};
     const Platform &plat = platform(activePlatformId());
     const bool msp = s->connectionType.contains(u"MSP"_s, Qt::CaseInsensitive);
+    if (const QString why = receiveOnlyReason(*s); !why.isEmpty()) return {{u"warn"_s, why, {}}};
     if (plat.transport == "msp"_L1 && !msp)
         return {{u"warn"_s, u"%1 missions travel over MSP — the connected link speaks MAVLink"_s.arg(plat.label), {}}};
     if (plat.transport == "mavlink"_L1 && msp)
@@ -1484,7 +1494,7 @@ void PlanController::flashButton(QString &which, const QString &text, int ms)
     const QString rest = &which == &m_uploadText ? u"UPLOAD"_s : &which == &m_readText ? u"READ"_s : u"SAVE"_s;
     QTimer::singleShot(ms, this, [this, &which, rest] {
         which = rest;
-        m_transferBusy = false;
+        if (&which != &m_saveText) m_transferBusy = false;   // SAVE is pressed during a transfer too
         emit buttonsChanged();
     });
 }
@@ -1497,7 +1507,61 @@ void PlanController::readFailed(const QString &why, int ms)
 
 QStringList PlanController::vehicleMissionLabels(int total) const
 {
-    return m_onVehicle.size() == total + 1 ? m_onVehicle : QStringList();
+    const QStringList labels = m_onVehicle.value(m_cmd->targetSystem());
+    return labels.size() == total + 1 ? labels : QStringList();
+}
+
+void PlanController::setMissionSpeed(double speed)
+{
+    const int sys = m_cmd->targetSystem();
+    m_cmd->setMissionSpeed(speed, 1, [self = QPointer<PlanController>(this), sys, speed](bool gotAck, const CommandSender::Ack &ack) {
+        const auto s = self ? self->snapshot() : nullptr;
+        if (!s || !gotAck || ack.result != MAV_RESULT_ACCEPTED || s->systemId != sys || s->flightMode != "AUTO"_L1) return;
+        self->m_speedSet[sys] = {speed, s->missionCurrentSeq};
+        self->updateMissionSpeed();
+    });
+}
+
+void PlanController::updateMissionSpeed()
+{
+    const auto s = snapshot();
+    double v = -1;
+    // The vehicle forgets a speed it was given when it leaves AUTO
+    if (s && s->flightMode != "AUTO"_L1) m_speedSet.remove(s->systemId);
+    const modes::Table t = s ? modes::tableFor(s->vehicleType, s->connectionType) : modes::Table::Copter;
+    if (s && s->connected && !s->isDemo() && s->missionCount > 0 && t != modes::Table::Inav) {
+        const bool plane = t == modes::Table::Plane;
+        const QList<RawItem> items = m_itemsOnVehicle.value(s->systemId);
+        const bool known = items.size() == s->missionCount + 1;
+        const auto set = m_speedSet.constFind(s->systemId);
+        std::optional<double> speed;
+        if (!plane && set != m_speedSet.constEnd()) speed = set->speed;
+        if (known)
+            if (const auto m = missionSpeedAt(items, s->missionCurrentSeq, plane, speed ? set->seq : 0)) speed = m;
+        // No speed in the mission as far as it has come: the vehicle's own. Not when the mission is not
+        // known, it may well hold one
+        if (!speed && known) {
+            struct Source { QString name; double scale; };
+            const QList<Source> sources = plane ? QList<Source>{{u"AIRSPEED_CRUISE"_s, 1}, {u"TRIM_ARSPD_CM"_s, 0.01}}
+                                        : t == modes::Table::Rover ? QList<Source>{{u"WP_SPEED"_s, 1}, {u"CRUISE_SPEED"_s, 1}}
+                                                                   : QList<Source>{{u"WP_SPD"_s, 1}, {u"WPNAV_SPEED"_s, 0.01}};
+            for (const Source &src : sources) {
+                const ParamValue *p = ParamStore::s_instance ? ParamStore::s_instance->find(src.name) : nullptr;
+                if (p && p->value > 0) { speed = p->value * src.scale; break; }
+            }
+            // One of the two names answers, the other firmware's stays silent
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            if (!speed && receiveOnlyReason(*s).isEmpty() && m_speedParamAsks.value(s->systemId) < 3 && now - m_speedParamAskedAt > 4000) {
+                m_speedParamAskedAt = now;
+                ++m_speedParamAsks[s->systemId];
+                for (const Source &src : sources) m_cmd->requestParameter(src.name);
+            }
+        }
+        v = speed.value_or(-1);
+    }
+    if (v == m_missionSpeed) return;
+    m_missionSpeed = v;
+    emit missionSpeedChanged();
 }
 
 void PlanController::readDone(const QJsonObject &route, int count)
@@ -1508,6 +1572,7 @@ void PlanController::readDone(const QJsonObject &route, int count)
 
 void PlanController::upload()
 {
+    if (receiveOnlyLink()) return;
     const bool msp = usesMspMissions();
     if (const QString problem = msp ? inavLinkProblem() : vehicleConnected() ? QString() : u"Not connected"_s; !problem.isEmpty()) {
         emit toast(problem);
@@ -1525,6 +1590,7 @@ void PlanController::upload()
 void PlanController::read()
 {
     if (!vehicleConnected()) { emit toast(u"Not connected"_s); return; }
+    if (receiveOnlyLink()) return;
     const bool msp = usesMspMissions();
     if (const QString problem = msp ? inavLinkProblem() : QString(); !problem.isEmpty()) { emit toast(problem); return; }
     confirmReplace(u"Replace the current route with the mission stored on the vehicle?"_s, [this, msp] { msp ? doReadInav() : doRead(); });
@@ -1534,7 +1600,8 @@ void PlanController::doUpload()
 {
     if (!beginTransfer(m_uploadText, u"UPLOADING…"_s)) return;
     QList<MissionItem> items;
-    for (const RawItem &r : uploadItems(m_compiled.items)) items.append(missionItemOf(r));
+    const QList<RawItem> raw = uploadItems(m_compiled.items);
+    for (const RawItem &r : raw) items.append(missionItemOf(r));
     const int n = int(items.size());
     // What each item is, for RESTART on the bottom bar: the command and the segment it flies,
     // numbered as its card in the list
@@ -1550,9 +1617,12 @@ void PlanController::doUpload()
         labels << l;
     }
     QPointer<PlanController> self(this);
-    m_cmd->uploadMission(items, [self, n, labels](bool ok, const QString &text) {
+    m_cmd->uploadMission(items, [self, sys = m_cmd->targetSystem(), n, labels, raw](bool ok, const QString &text) {
         if (!self) return;
-        if (ok) self->m_onVehicle = labels;
+        if (ok) {
+            self->m_onVehicle[sys] = labels;
+            self->m_itemsOnVehicle[sys] = raw;
+        }
         if (!ok) emit self->toast(u"Upload failed: %1"_s.arg(text));
         self->flashButton(self->m_uploadText, ok ? u"DONE (%1)"_s.arg(n) : u"UPLOAD"_s, 2000);
     });
@@ -1568,7 +1638,7 @@ void PlanController::doRead()
             self->m_readText = u"READING %1/%2"_s.arg(done).arg(total);
             emit self->buttonsChanged();
         },
-        [self](bool ok, const QString &error, const QList<MissionItem> &items) {
+        [self, sys = m_cmd->targetSystem()](bool ok, const QString &error, const QList<MissionItem> &items) {
             if (!self) return;
             if (!ok) { self->readFailed(u"Read failed: %1"_s.arg(error), 2000); return; }
             QList<RawItem> raw;
@@ -1577,7 +1647,8 @@ void PlanController::doRead()
                 raw.append(rawOf(int(i), items[i]));
                 labels << (i == 0 ? u"HOME"_s : missionCommandLabel(items[i].command));
             }
-            self->m_onVehicle = labels;
+            self->m_onVehicle[sys] = labels;
+            self->m_itemsOnVehicle[sys] = raw;
             const QJsonObject route = itemsToRoute(raw, u"From vehicle"_s, true);
             // ArduPilot always keeps its home at seq 0: with nothing after it there is no mission
             if (route.value(u"segments"_s).toArray().isEmpty()) self->readFailed(u"The vehicle has no mission stored (only its home position)."_s, 10);
@@ -1589,11 +1660,19 @@ void PlanController::doRead()
 // The waypoint records come from the compiler (RouteCompiler -> INAV); the MSP
 // session on the link thread owns the transfer, one record in flight at a time.
 
+bool PlanController::receiveOnlyLink()
+{
+    const auto s = snapshot();
+    const QString why = s ? receiveOnlyReason(*s) : QString();
+    if (!why.isEmpty()) emit toast(why);
+    return !why.isEmpty();
+}
+
 QString PlanController::inavLinkProblem() const
 {
     const auto s = snapshot();
     if (!s || !s->connected) return u"Not connected"_s;
-    if (!s->connectionType.startsWith("msp"_L1))
+    if (linktype::protocolOf(s->connectionType) != linktype::Protocol::Msp)
         return u"%1 missions travel over MSP — connect the aircraft as MSP Serial or MSP TCP (SETUP → CONNECTION)"_s.arg(platform(activePlatformId()).label);
     return {};
 }
@@ -1772,9 +1851,7 @@ void PlanController::revealDataFolder()
 
 void PlanController::confirm(const QString &message, std::function<void()> yes)
 {
-    const int t = m_nextToken++;
-    m_pending.insert(t, [yes](bool ok, const QString &) { if (ok) yes(); });
-    emit confirmRequested(t, message);
+    DialogHub::confirm(message, [yes = std::move(yes)](bool ok) { if (ok) yes(); });
 }
 
 void PlanController::confirmReplace(const QString &message, std::function<void()> go)
@@ -1785,19 +1862,10 @@ void PlanController::confirmReplace(const QString &message, std::function<void()
 
 void PlanController::prompt(const QString &message, const QString &value, std::function<void(const QString &)> done)
 {
-    const int t = m_nextToken++;
-    m_pending.insert(t, [done](bool ok, const QString &text) {
+    DialogHub::prompt(message, value, [done = std::move(done)](bool ok, const QString &text) {
         const QString v = text.trimmed();
         if (ok && !v.isEmpty()) done(v);
     });
-    emit promptRequested(t, message, value);
-}
-
-void PlanController::answer(int token, bool ok, const QString &text)
-{
-    auto fn = m_pending.take(token);
-    LOG_I("ui") << "dialog" << token << "->" << (ok ? "OK" : "Cancel");
-    if (fn) fn(ok, text);
 }
 
 void PlanController::pageShown(bool shown)
@@ -1830,6 +1898,7 @@ QString PlanController::platformHint() const { return platform(activePlatformId(
 QString PlanController::platformLink() const
 {
     const Platform &p = platform(activePlatformId());
+    if (!p.connBaud) return connectionLabel(p.connType);   // a virtual port has no rate
     return u"%1 · %2 baud"_s.arg(connectionLabel(p.connType)).arg(p.connBaud);
 }
 

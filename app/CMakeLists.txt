@@ -14,7 +14,7 @@ if(APPLE)
         MACOSX_BUNDLE_ICON_FILE corv-gcs.icns)
 endif()
 
-# UI font families (Space Grotesk, IBM Plex Sans, IBM Plex Mono, fallbacks) and app icons
+# UI font families (IBM Plex Sans, IBM Plex Mono, B612, fallbacks) and app icons
 file(GLOB CORV_FONTS ${CMAKE_SOURCE_DIR}/resources/fonts/*)
 file(GLOB CORV_ICONS ${CMAKE_SOURCE_DIR}/resources/icons/*.png)
 # SITL default parameters and frame models (sitl-defaults of the Electron version)
@@ -34,6 +34,11 @@ if(WIN32)
     target_sources(corv-gcs PRIVATE ${CMAKE_SOURCE_DIR}/packaging/windows/corv-gcs.rc)
 endif()
 
+# ncnn.dll next to the executable (people and vehicles), when the build has it
+if(WIN32 AND NCNN_ROOT AND EXISTS "${NCNN_ROOT}/bin/ncnn.dll")
+    add_custom_command(TARGET corv-gcs POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${NCNN_ROOT}/bin/ncnn.dll" $<TARGET_FILE_DIR:corv-gcs>)
+endif()
 # SDL3.dll next to the executable (joystick input), when the build has it
 if(TARGET SDL3::SDL3)
     add_custom_command(TARGET corv-gcs POST_BUILD

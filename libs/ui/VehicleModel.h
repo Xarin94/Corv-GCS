@@ -31,6 +31,9 @@ class VehicleModel : public QObject
     Q_PROPERTY(bool connected READ connected NOTIFY updated)
     Q_PROPERTY(QString connectionType READ connectionType NOTIFY updated)
     Q_PROPERTY(QString linkType READ linkType NOTIFY updated)
+    /// A link that only listens (DJI): no command reaches the vehicle
+    Q_PROPERTY(bool receiveOnly READ receiveOnly NOTIFY updated)
+    Q_PROPERTY(QString refusal READ refusal NOTIFY updated)
     Q_PROPERTY(double linkKbps READ linkKbps NOTIFY updated)
     Q_PROPERTY(bool heartbeatAlive READ heartbeatAlive NOTIFY updated)
     Q_PROPERTY(bool demo READ demo NOTIFY updated)
@@ -79,6 +82,7 @@ class VehicleModel : public QObject
     Q_PROPERTY(double rssiDbm READ rssiDbm NOTIFY updated)
     /// Signal bars lit, 0 to 5; -1 without a reading.
     Q_PROPERTY(int signalBars READ signalBars NOTIFY updated)
+    Q_PROPERTY(bool signalInPercent READ signalInPercent NOTIFY updated)
     Q_PROPERTY(bool sensorsOk READ sensorsOk NOTIFY updated)
     /// Pre-arm checks: 0 unknown, 1 pass (or armed), 2 fail; what the vehicle last said about them.
     Q_PROPERTY(int preArm READ preArm NOTIFY updated)
@@ -87,6 +91,7 @@ class VehicleModel : public QObject
     Q_PROPERTY(double gLoad READ gLoad NOTIFY updated)
     Q_PROPERTY(double terrainAgl READ terrainAgl NOTIFY updated)
     Q_PROPERTY(double rangefinder READ rangefinder NOTIFY updated)
+    Q_PROPERTY(bool rangefinderNoContact READ rangefinderNoContact NOTIFY updated)
     Q_PROPERTY(int missionSeq READ missionSeq NOTIFY updated)
     Q_PROPERTY(int missionCount READ missionCount NOTIFY updated)
     Q_PROPERTY(int systemId READ systemId NOTIFY updated)
@@ -123,6 +128,8 @@ class VehicleModel : public QObject
     Q_PROPERTY(double homeBearing READ homeBearing NOTIFY updated)
     /// Largest EKF variance (velocity, position, height, compass, terrain); NaN when older than 5 s
     Q_PROPERTY(double ekfVariance READ ekfVariance NOTIFY updated)
+    /// A vehicle that sends no variances (DJI): its filter less the GNSS, m; NaN not known
+    Q_PROPERTY(double ekfDistance READ ekfDistance NOTIFY updated)
 
 public:
     explicit VehicleModel(VehicleHub *hub, QObject *parent = nullptr);
@@ -133,6 +140,12 @@ public:
     bool connected() const { return m_s->connected; }
     QString connectionType() const { return m_s->connectionType; }
     QString linkType() const { return m_s->linkType; }
+    /// The batteries with their cells, for the BATT menu: [{id, voltage, current, consumed, capacity, cycles,
+    /// temperature, remaining, seconds, cells: [V], cellCount}]; NaN or -1 for what is not known
+    Q_INVOKABLE QVariantList batteryPacks() const;
+    bool receiveOnly() const;
+    /// What to answer to a command for a vehicle that takes none (Ecosystem)
+    QString refusal() const;
     double linkKbps() const { return m_s->linkKbps; }
     bool heartbeatAlive() const;
     bool demo() const { return m_s->isDemo(); }
@@ -174,6 +187,7 @@ public:
     int remRssi() const { return m_s->remRssi ? *m_s->remRssi : -1; }
     double rssiDbm() const { return m_s->rssi ? *m_s->rssi / 1.9 - 127 : std::numeric_limits<double>::quiet_NaN(); }
     int signalBars() const;
+    bool signalInPercent() const;
     int preArm() const { return heartbeatAlive() || m_s->armed ? int(m_s->preArm()) : 0; }
     QString preArmText() const { return m_s->preArmText; }
     QString firmwareVersion() const { return m_s->firmwareVersion; }
@@ -181,6 +195,7 @@ public:
     bool sensorsOk() const { return (m_s->sensorsPresent & m_s->sensorsEnabled & ~m_s->sensorsHealth) == 0; }
     double gLoad() const { return m_s->gLoad(); }
     double terrainAgl() const;
+    bool rangefinderNoContact() const { return m_s->rangefinderNoContact; }
     double rangefinder() const { return m_s->rangefinderDist ? *m_s->rangefinderDist : std::numeric_limits<double>::quiet_NaN(); }
     int missionSeq() const { return m_s->missionCurrentSeq; }
     int missionCount() const { return m_s->missionCount; }
@@ -210,6 +225,7 @@ public:
     double xtrackError() const { return m_s->xtrackError; }
     double homeBearing() const;
     double ekfVariance() const;
+    double ekfDistance() const;
 
     std::shared_ptr<const VehicleState> state() const { return m_s; }
 

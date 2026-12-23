@@ -17,8 +17,9 @@ namespace {
 constexpr std::size_t kMaxFleetTrailPoints = 12000;
 constexpr double kTrailMinStepM = 2.0;
 constexpr double kTrailMaxJumpM = 2000.0;
+constexpr std::size_t kMaxRecordedTrailPoints = 50000;
+constexpr double kRecordedShiftM = 1.0;
 constexpr std::int64_t kHeartbeatAliveMs = 3500;
-constexpr std::int64_t kAdsbMaxAgeMs = 60000;
 
 const QColor kFleetColors[] = {
     QColor(0x00, 0xE5, 0xFF),   // Cyan
@@ -94,18 +95,6 @@ VehicleHub::VehicleHub(LinkManager *link, QObject *parent) : QObject(parent), m_
             }
         }, Qt::DirectConnection);
 
-        // Fallback when tests or replay only emit connected(type) without linkOpened
-        connect(link, &LinkManager::connected, this, [this](const QString &type) {
-            if (!m_openLinks.isEmpty()) return;
-            resetBaseVehicle();
-            m_baseState.connected = true;
-            m_mode = u"LIVE"_s;
-            m_baseState.mode = m_mode;
-            m_baseState.connectionType = type;
-            publish();
-            emit connectionChanged(true, type);
-        }, Qt::DirectConnection);
-
         connect(link, &LinkManager::linkClosed, this, [this](int linkId) {
             m_openLinks.remove(linkId);
             bool removedVehicle = false;
@@ -118,17 +107,7 @@ VehicleHub::VehicleHub(LinkManager *link, QObject *parent) : QObject(parent), m_
                 }
             }
             if (m_openLinks.isEmpty()) {
-                const bool was = m_baseState.connected || !m_vehicles.empty();
-                m_vehicles.clear();
-                m_selectedSysId = 0;
-                m_selectedAtomic.store(1);
-                m_baseState.connected = false;
-                m_baseState.connectionType = u"none"_s;
-                m_baseState.linkType.clear();
-                m_baseState.linkKbps = 0;
-                publish();
-                emit vehiclesChanged();
-                if (was) emit connectionChanged(false, QString());
+                allLinksGone();
                 return;
             }
             ensurePrimarySelection();
@@ -138,18 +117,8 @@ VehicleHub::VehicleHub(LinkManager *link, QObject *parent) : QObject(parent), m_
 
         connect(link, &LinkManager::connectionState, this, [this](const QString &st) {
             if (st != "DISCONNECTED"_L1) return;
-            const bool was = m_baseState.connected || !m_vehicles.empty();
             m_openLinks.clear();
-            m_vehicles.clear();
-            m_selectedSysId = 0;
-            m_selectedAtomic.store(1);
-            m_baseState.connected = false;
-            m_baseState.connectionType = u"none"_s;
-            m_baseState.linkType.clear();
-            m_baseState.linkKbps = 0;
-            publish();
-            emit vehiclesChanged();
-            if (was) emit connectionChanged(false, QString());
+            allLinksGone();
         }, Qt::DirectConnection);
 
         connect(link, &LinkManager::linkStatsFor, this, [this](int linkId, const QString &type, const QString &kind, double kbps, qint64) {
@@ -174,23 +143,68 @@ VehicleHub::VehicleHub(LinkManager *link, QObject *parent) : QObject(parent), m_
     }
 }
 
+void VehicleHub::clearVehicles()
+{
+    m_vehicles.clear();
+    m_selectedSysId = 0;
+    m_selectedAtomic.store(1);
+}
+
+void VehicleHub::allLinksGone()
+{
+    if (!m_baseState.connected && m_vehicles.empty()) return;   // said already
+    clearVehicles();
+    m_baseState.connected = false;
+    m_baseState.connectionType = u"none"_s;
+    m_baseState.linkType.clear();
+    m_baseState.linkKbps = 0;
+    publish();
+    emit vehiclesChanged();
+    emit connectionChanged(false, QString());
+}
+
+/// What the mapper of one vehicle reports: of the one on screen as it is, of the others by their SYS ID.
+StateMapper::Hooks VehicleHub::hooksFor(int sysId)
+{
+    const auto onScreen = [this, sysId] { return sysId == m_selectedSysId || m_vehicles.size() <= 1; };
+    StateMapper::Hooks h;
+    h.surface = m_surfaceFn;
+    h.rememberLastHome = [this, onScreen](double lat, double lon) { if (onScreen()) emit lastHomeChanged(lat, lon); };
+    h.commandAck = [this, onScreen](int c, int r) { if (onScreen()) emit commandAck(c, r); };
+    h.statusText = [this, sysId, onScreen](int sev, const QString &t) {
+        emit statusText(sev, onScreen() ? t : u"[SYS %1] %2"_s.arg(sysId).arg(t));
+    };
+    return h;
+}
+
 void VehicleHub::resetBaseVehicle()
 {
     const VehicleState fresh;
     m_baseState.rangefinderDist.reset();
+    m_baseState.rangefinderNoContact = false;
     m_baseState.windDataTime = 0;
     m_baseState.as = m_baseState.gs = m_baseState.vs = 0;
     m_baseState.vn = m_baseState.ve = m_baseState.vd = 0;
     m_baseState.firmwareVersion.clear();
+    m_baseState.modelName.clear();
     m_baseState.preArmReport = VehicleState::PreArm::Unknown;
     m_baseState.preArmText.clear();
     m_baseState.sensorsPresent = m_baseState.sensorsEnabled = m_baseState.sensorsHealth = 0;
+    m_baseState.batteries.clear();
+    m_baseState.gimbal = {};
+    m_baseState.gimbalLimits.reset();
+    m_baseState.cameraFovTime = 0;
+    m_baseState.cameraId = 0;
+    m_baseState.cameraZoom = 0;
+    m_baseState.ekfDiff = {};
     m_baseState.sysStatusTime = m_baseState.ekfDataTime = m_baseState.gnssIntegrityTime = m_baseState.gpsDataTime = 0;
     m_baseState.magCalTime = m_baseState.navDataTime = m_baseState.appWindTime = 0;
     m_baseState.gpsFix = fresh.gpsFix;
     m_baseState.gpsNumSat = fresh.gpsNumSat;
     m_baseState.gpsHdop = fresh.gpsHdop;
+    m_baseState.gpsVdop = fresh.gpsVdop;
     m_baseState.gpsReceiver = fresh.gpsReceiver;
+    m_baseState.gpsSeparation.reset();
     m_baseState.batteryVoltage = m_baseState.batteryCurrent = 0;
     m_baseState.batteryRemaining = fresh.batteryRemaining;
     m_baseState.batteryCells = fresh.batteryCells;
@@ -255,17 +269,7 @@ VehicleHub::VehicleSlot *VehicleHub::ensureVehicle(int sysId, int compId, int li
 {
     if (created) *created = false;
     auto it = m_vehicles.find(sysId);
-    if (it != m_vehicles.end()) {
-        if (linkId > 0 && it->second.state.linkId != linkId) {
-            it->second.state.linkId = linkId;
-            if (const auto lit = m_openLinks.constFind(linkId); lit != m_openLinks.cend()) {
-                it->second.state.connectionType = lit->type;
-                it->second.state.linkType = lit->kind;
-                it->second.state.linkKbps = lit->kbps;
-            }
-        }
-        return &it->second;
-    }
+    if (it != m_vehicles.end()) return &it->second;
 
     VehicleSlot slot;
     slot.sysId = sysId;
@@ -275,19 +279,7 @@ VehicleHub::VehicleSlot *VehicleHub::ensureVehicle(int sysId, int compId, int li
     slot.mapper->setBatteryGauge(m_cellEmpty, m_cellFull, m_fixedCells);
     slot.mapper->relativeNav().setSettings(m_relNavSettings);
 
-    StateMapper::Hooks hooks;
-    hooks.surface = m_surfaceFn;
-    hooks.rememberLastHome = [this, sysId](double lat, double lon) {
-        if (sysId == m_selectedSysId || m_vehicles.size() <= 1) emit lastHomeChanged(lat, lon);
-    };
-    hooks.commandAck = [this, sysId](int c, int r) {
-        if (sysId == m_selectedSysId || m_vehicles.size() <= 1) emit commandAck(c, r);
-    };
-    hooks.statusText = [this, sysId](int sev, const QString &t) {
-        if (sysId == m_selectedSysId || m_vehicles.size() <= 1) emit statusText(sev, t);
-        else emit statusText(sev, u"[SYS %1] %2"_s.arg(sysId).arg(t));
-    };
-    slot.mapper->setHooks(std::move(hooks));
+    slot.mapper->setHooks(hooksFor(sysId));
 
     slot.state.mode = m_mode;
     slot.state.connected = m_mode != "REPLAY"_L1 && (!m_openLinks.isEmpty() || m_baseState.connected || linkId > 0);
@@ -361,8 +353,57 @@ void VehicleHub::clearTrails()
             slot.trail = std::make_shared<std::vector<TrailPoint>>();
             ++slot.trailVersion;
         }
+        m_recorded.clear();
         publish();
     });
+}
+
+void VehicleHub::setRecordedTrails(std::map<int, std::vector<TrailPoint>> trails)
+{
+    // Thinned as the live trail is, with a longer step when the flight needs it
+    for (auto &[_, pts] : trails) {
+        for (double step = kTrailMinStepM; pts.size() > 1; step *= 2) {
+            std::vector<TrailPoint> out{pts.front()};
+            for (std::size_t i = 1; i < pts.size(); ++i) {
+                const TrailPoint &a = out.back(), &b = pts[i];
+                if (i + 1 == pts.size() || std::hypot(flatDistance(a.lat, a.lon, b.lat, b.lon), double(b.alt - a.alt)) >= step)
+                    out.push_back(b);
+            }
+            pts = std::move(out);
+            if (pts.size() <= kMaxRecordedTrailPoints) break;
+        }
+    }
+    post([this, trails = std::move(trails)] {
+        m_recorded.clear();
+        for (const auto &[sysId, pts] : trails)
+            if (pts.size() > 1) m_recorded[sysId].points = std::make_shared<const std::vector<TrailPoint>>(pts);
+        publish();
+    });
+}
+
+/// Null when the live trail is the one to draw: no log, no position in it, the relative frame.
+std::shared_ptr<const std::vector<TrailPoint>> VehicleHub::recordedTrail(int sysId, const VehicleState &s) const
+{
+    if (m_mode != "REPLAY"_L1 || s.relativeMode || m_recorded.empty()) return nullptr;
+    // No vehicle yet (just loaded, or amid a seek): the first of the log
+    const auto it = sysId > 0 ? m_recorded.find(sysId) : m_recorded.begin();
+    return it != m_recorded.end() ? it->second.points : nullptr;
+}
+
+/// StateMapper puts a DJI on the elevation data and a sub under its water: not at the altitude logged.
+/// The offset is the same for the whole flight, so the recorded trail moves with the vehicle.
+void VehicleHub::alignRecordedTrail(const MavMessage &m, const VehicleState &s)
+{
+    if (!m.replay || m.msg.msgid != MAVLINK_MSG_ID_GLOBAL_POSITION_INT || s.relativeMode || !s.hasPosition) return;
+    const auto it = m_recorded.find(m.msg.sysid);
+    if (it == m_recorded.end()) return;
+    RecordedTrail &r = it->second;
+    const double shift = s.rawAlt - mavlink_msg_global_position_int_get_alt(&m.msg) / 1000.0;
+    if (std::abs(shift - r.shift) < kRecordedShiftM) return;
+    auto pts = std::make_shared<std::vector<TrailPoint>>(*r.points);
+    for (TrailPoint &p : *pts) p.alt += float(shift - r.shift);
+    r.points = std::move(pts);
+    r.shift = shift;
 }
 
 VehicleState &VehicleHub::activeState()
@@ -421,7 +462,8 @@ void VehicleHub::publish()
 {
     const qint64 now = wallMs();
     const VehicleState &primary = activeState();
-    auto snap = std::make_shared<const VehicleState>(primary);
+    auto snap = std::make_shared<VehicleState>(primary);
+    snap->recordedTrail = recordedTrail(m_vehicles.empty() ? 0 : primary.systemId, primary);
 
     auto fleet = std::make_shared<FleetSnapshot>();
     fleet->reserve(m_vehicles.size());
@@ -454,6 +496,7 @@ void VehicleHub::publish()
         fv.posTime = vs.posTime;
         fv.trailVersion = slot.trailVersion;
         fv.trail = slot.trail;
+        if (auto recorded = recordedTrail(id, vs)) fv.trail = std::move(recorded);
         fleet->push_back(std::move(fv));
     }
 
@@ -482,9 +525,7 @@ void VehicleHub::onMessage(const MavMessage &m)
         tmp.traffic = m_sharedTraffic;
         m_baseMapper.apply(m, tmp);
         m_sharedTraffic = std::move(tmp.traffic);
-        m_sharedTraffic.erase(std::remove_if(m_sharedTraffic.begin(), m_sharedTraffic.end(),
-                                             [&](const TrafficEntry &t) { return now - t.ts >= kAdsbMaxAgeMs; }),
-                              m_sharedTraffic.end());
+        purgeTraffic(m_sharedTraffic, now);
         m_baseState.traffic = m_sharedTraffic;
         for (auto &[_, slot] : m_vehicles) slot.state.traffic = m_sharedTraffic;
         publish();
@@ -506,6 +547,14 @@ void VehicleHub::onMessage(const MavMessage &m)
         } else {
             return;
         }
+    } else if (m.linkId > 0 && slot->state.linkId != m.linkId) {
+        // Heard on another link from now on
+        slot->state.linkId = m.linkId;
+        if (const auto lit = m_openLinks.constFind(m.linkId); lit != m_openLinks.cend()) {
+            slot->state.connectionType = lit->type;
+            slot->state.linkType = lit->kind;
+            slot->state.linkKbps = lit->kbps;
+        }
     }
 
     const int prevType = slot->state.vehicleType;
@@ -513,12 +562,17 @@ void VehicleHub::onMessage(const MavMessage &m)
 
     slot->state.mode = m_mode;
     if (m_mode != "REPLAY"_L1) slot->state.connected = true;
+    if (std::abs(now - m_lastTrafficPurge) > 1000) {   // the list all vehicles share: no more reports, no more aircraft
+        m_lastTrafficPurge = now;
+        purgeTraffic(m_sharedTraffic, now);
+    }
     slot->state.traffic = m_sharedTraffic;
 
     slot->mapper->apply(m, slot->state);
     slot->mapper->finish(slot->state, now);
     updateFlightTimer(slot->state, now);
     sampleTrail(*slot);
+    alignRecordedTrail(m, slot->state);
 
     publish();
 
@@ -548,10 +602,17 @@ void VehicleHub::mutate(std::function<void(VehicleState &)> fn)
 void VehicleHub::setMode(const QString &mode)
 {
     post([this, mode] {
+        // The vehicles of a log are not those of the link: one with the same SYS ID starts afresh
+        const bool logClosed = m_mode == "REPLAY"_L1 && mode != m_mode;
+        if (logClosed) {
+            clearVehicles();
+            m_recorded.clear();
+        }
         m_mode = mode;
         m_baseState.mode = mode;
         for (auto &[_, slot] : m_vehicles) slot.state.mode = mode;
         publish();
+        if (logClosed) emit vehiclesChanged();
     });
 }
 
@@ -598,21 +659,7 @@ void VehicleHub::setSurface(std::function<std::optional<double>(double, double)>
         StateMapper::Hooks bh;
         bh.surface = m_surfaceFn;
         m_baseMapper.setHooks(bh);
-        for (auto &[sysId, slot] : m_vehicles) {
-            StateMapper::Hooks h;
-            h.surface = m_surfaceFn;
-            h.rememberLastHome = [this, sysId](double lat, double lon) {
-                if (sysId == m_selectedSysId || m_vehicles.size() <= 1) emit lastHomeChanged(lat, lon);
-            };
-            h.commandAck = [this, sysId](int c, int r) {
-                if (sysId == m_selectedSysId || m_vehicles.size() <= 1) emit commandAck(c, r);
-            };
-            h.statusText = [this, sysId](int sev, const QString &t) {
-                if (sysId == m_selectedSysId || m_vehicles.size() <= 1) emit statusText(sev, t);
-                else emit statusText(sev, u"[SYS %1] %2"_s.arg(sysId).arg(t));
-            };
-            slot.mapper->setHooks(std::move(h));
-        }
+        for (auto &[sysId, slot] : m_vehicles) slot.mapper->setHooks(hooksFor(sysId));
     });
 }
 
@@ -653,20 +700,10 @@ void VehicleHub::resetRelativeNav()
 void VehicleHub::resetTelemetry()
 {
     post([this] {
-        if (m_mode == "REPLAY"_L1 || m_openLinks.isEmpty()) {
-            m_vehicles.clear();
-            m_selectedSysId = 0;
-            m_selectedAtomic.store(1);
-            emit vehiclesChanged();
-        } else {
-            for (auto &[_, slot] : m_vehicles) {
-                slot.mapper->resetTelemetry(slot.state);
-                slot.state.assignedColor = slot.color;
-                slot.trail = std::make_shared<std::vector<TrailPoint>>();
-                ++slot.trailVersion;
-            }
-        }
+        clearVehicles();
+        emit vehiclesChanged();
         m_baseMapper.resetTelemetry(m_baseState);
+        m_baseState.offsetAlt = m_offsetAlt;
         publish();
     });
 }

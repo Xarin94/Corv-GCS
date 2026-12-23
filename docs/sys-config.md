@@ -1,7 +1,7 @@
 ---
 title: GCS settings (SYS CONFIG)
 nav_order: 10
-description: Every SYS CONFIG panel field by field — flight stack, navigation, rotor load, stream rates, 3D view, HUD fields, camera stream, airspace (ADS-B, geo zones), battery gauge, offline download, FFT from logs, application (language, debug log)
+description: Every SYS CONFIG panel field by field — flight stack, navigation, rotor load, stream rates, 3D view, HUD fields, camera stream, camera geolocation, airspace (ADS-B, geo zones), battery gauge, offline download, FFT from logs, application (language, debug log)
 ---
 
 # GCS settings (SYS CONFIG)
@@ -19,9 +19,9 @@ The page is three columns, one theme each, read top to bottom:
 |----------------|---------|--------------|
 | [FLIGHT STACK](#flight-stack) — ArduPilot, INAV or Betaflight | [3D VIEW](#3d-view) — model, terrain, light, quality and range | [AIRSPACE](#airspace) — ADS-B traffic, UAS geo zones |
 | [NAVIGATION](#navigation) — absolute (GPS) or relative position | [HUD DATA FIELDS](#hud-data-fields) — the six data cells of the FLIGHT card | [BATTERY GAUGE](#battery-gauge) — cells and voltage per cell for the percentage |
-| [ROTOR LOAD](#rotor-load) — the motor output schematic | [SIYI CAMERA STREAM](#siyi-camera-stream) — the FPV video address | [OFFLINE DATA DOWNLOAD](#offline-data-download) — imagery and elevation ahead of time |
-| [MAVLINK STREAM RATES](#mavlink-stream-rates) — how often the vehicle sends each group | | [FFT FROM LOGS](#fft-from-logs) — resolution of the spectra computed from a `.bin` |
-| | | [APPLICATION](#application) — language, debug log |
+| [ROTOR LOAD](#rotor-load) — the motor output schematic | [FPV CAMERA STREAM](#fpv-camera-stream) — the FPV video address | [OFFLINE DATA DOWNLOAD](#offline-data-download) — imagery and elevation ahead of time |
+| [MAVLINK STREAM RATES](#mavlink-stream-rates) — how often the vehicle sends each group | [CAMERA GEOLOCATION](#camera-geolocation) — the fixed camera, for points located on the picture | [FFT FROM LOGS](#fft-from-logs) — resolution of the spectra computed from a `.bin` |
+| | [SAR SURVEY](#sar-survey) — the ground already searched, marked on the terrain | [APPLICATION](#application) — language, debug log |
 | | | [UPDATES](#updates) — the check for a new version |
 
 Every row is a label on the left and its control on the right; a note under the rows says what is
@@ -33,11 +33,12 @@ not obvious from the name.
 
 | Field | |
 |-------|---|
-| **ENVIRONMENT** | *ArduPilot · Copter / Plane / Rover*, *INAV · waypoint missions over MSP*, *Betaflight · acro, no navigation*. Decides the link protocol suggested, which SETUP pages are available and which mission features can be planned. |
+| **ENVIRONMENT** | *ArduPilot · Copter / Plane / Rover*, *INAV · waypoint missions over MSP*, *Betaflight · acro, no navigation*, *DJI · telemetry only*. Decides the link protocol suggested, which SETUP pages are available and which mission features can be planned. |
 | **SUGGESTED LINK** | The connection type and baud rate that go with it (MAVLink serial 57 600, MSP serial 115 200). Choosing a stack pre-sets them on SETUP → CONNECTION; a live link is never touched. |
 
 The note underneath says what changes: the SETUP pages the stack cannot use are greyed out, with the
-reason in their tooltip, and on Betaflight, which has no navigation, the FLIGHT PLAN tab too. Details in
+reason in their tooltip, and on Betaflight, which has no navigation, and DJI, which is only listened
+to, the FLIGHT PLAN tab too. Details in
 [Getting started → choose the flight stack](getting-started.md#choose-the-flight-stack).
 
 ## NAVIGATION
@@ -158,12 +159,13 @@ multiplier and the unit label:
 
 **RESET DEFAULTS** goes back to Airspeed, Ground Spd, G-Load / Altitude, Terr Alt, LiDAR.
 
-## SIYI CAMERA STREAM
+## FPV CAMERA STREAM
 
-The RTSP video for the [FPV button](flight-screen.md#fpv-video):
+The video for the [FPV button](flight-screen.md#fpv-video):
 
 | Field | Default (SIYI) |
 |-------|----------------|
+| **SOURCE** | *Auto*: the [live view of the DJI controller](dji.md#live-view) while its telemetry comes over the USB cable, the RTSP camera otherwise. Or always one of the two. |
 | **IP ADDRESS** | 192.168.144.25 |
 | **RTSP PORT** | 8554 |
 | **STREAM PATH** | /main.264 |
@@ -174,6 +176,88 @@ The RTSP video for the [FPV button](flight-screen.md#fpv-video):
 The PC's network adapter needs a static IP in the camera's subnet (for SIYI 192.168.144.x, e.g.
 192.168.144.100). Nothing else has to be installed: the program decodes H.264 and H.265 itself. Any
 RTSP camera without a password works with its own address and path.
+
+---
+
+## CAMERA GEOLOCATION
+
+How the camera sits on the vehicle, so that a click on the [FPV picture](flight-screen.md#locating-points-on-the-picture)
+becomes a point on the ground. The camera is taken as **fixed to the airframe**; for a
+vehicle that sends its gimbal's attitude (a [DJI link](dji.md), a MAVLink gimbal) the direction and the
+angle of view are the gimbal's and the camera's own, as in [FRAME PREVIEW](side-panel.md), and the
+mount and lens below are not used.
+
+| Field | Default | What it is |
+|-------|---------|------------|
+| **CLICK TO LOCATE** | on | A click on the picture places a mark. Off, the picture ignores clicks. |
+| **TILT (°)** | 0 | The optical axis against the nose: up +, down −. 0 looks straight ahead, −90 straight down. |
+| **PAN (°)** | 0 | The optical axis to the right of the nose +, to the left −. |
+| **ROLL (°)** | 0 | The picture turned clockwise +, seen from behind the camera. |
+| **HORIZONTAL FOV (°)** | 81 | The angle of view across the picture at the zoom in use (SIYI A8 mini: 81°). |
+| **DISTORTION K1** | 0 | Radial lens distortion, OpenCV's k1 (negative for a barrel lens). With a value here, the FOV is the one of the focal length: 2·atan(width / 2·fx). |
+| **VIDEO DELAY (ms)** | 150 | How much later the picture arrives than the telemetry. Each frame is matched with the attitude and position of the moment it was taken. |
+| **GROUND** | Elevation data (GLO-30) | Where the ray from the camera stops: the elevation tiles, or a flat ground at the home altitude (sea, flat country, no tiles). |
+| **MAX RANGE (m)** | 5000 | Past this distance a click finds no ground. |
+| **ATTITUDE (±°)** | 1 | How far off the camera's pointing may be, for the error radius of each point. |
+| **TERRAIN (±m)** | 10 | Height error of the elevation data, for the error radius (GLO-30: about 4 m in the open, more under trees and on steep slopes; SRTM: about 10 m). |
+| **TELEMETRY** | | Attitude and position messages a second the locator receives. |
+| **LAST POINT** | | The last point placed, or why a click placed none. |
+| **MARKS** | | How many points there are; **DELETE ALL** asks first. |
+
+**Setting it up.** Measure the tilt, pan and roll of the mount on the vehicle, and take the
+angle of view from the camera's data sheet. Then fly over something easy to recognise, click it
+on the picture and watch its mark: the marks are drawn back on the picture with the pose of every
+frame, so one that stays on its object while the vehicle turns and climbs says the settings are
+right. A mark that slides ahead of the motion or trails behind it means the **VIDEO DELAY** is off;
+one that drifts as the vehicle pitches or rolls points at the tilt or the roll. If a tile is not
+yet on disk the click waits up to 3 s for it, then falls back to the flat ground at home (the mark
+says so with ▱).
+
+The error radius combines the attitude and terrain errors above; the vehicle's own GPS error is not
+in it. Close to the horizon a small error in the tilt moves the point a long way, and the radius
+grows accordingly.
+
+---
+
+## SAR SURVEY
+
+For a search: the ground the camera has already shown well enough is marked on the 3D terrain with
+**green bands**, so that no strip is left out and none is flown twice.
+
+![The strip searched along a straight flight, on the satellite imagery](images/sar-survey.jpg)
+
+*A copter in simulation over Innsbruck, 100 m above the ground, the gimbal tilted down.*
+
+| Field | Default | What it is |
+|-------|---------|------------|
+| **SEARCH MAP** | off | Marks the ground as it is seen. Off, the bands are hidden and nothing is added; what was checked is kept. |
+| **GROUND RESOLUTION (cm/px)** | 10 | The coarsest the ground may be seen at to count as checked: centimetres of ground for each pixel of the picture. Changing it repaints what was flown already. |
+| **PICTURE WIDTH (px)** | 1920 | Of the picture you look at: 1920 for Full HD, 3840 for 4K. While the FPV stream is on, the stream's own width is used. |
+| **CAMERA** | | The camera in use, the width counted and the angle of view. |
+| **CHECKED** | | The ground checked since the last reset. |
+
+![The SAR SURVEY panel](images/sar-survey-settings.jpg)
+
+**Choosing the resolution.** A person lying down is about 17 pixels long at 10 cm/px, 34 at 5 cm/px and
+85 at 2 cm/px. Seen from straight above, someone standing is only some 5 pixels across at 10 cm/px. 10 is
+enough to notice that something is there; to tell that it is a person, go lower, 2 to 5.
+
+**How it is worked out.** Five times a second, for every 2 m of ground in the picture: the distance, the
+angle the ground is seen at on its own slope, the lens with its zoom and the width of the picture give the
+centimetres one pixel covers in its worst direction. Ground far ahead or seen at a low angle is coarser
+than the ground below, and counts only if it is fine enough all the same. What a ridge hides is not
+marked. The camera is the one of [FRAME PREVIEW](side-panel.md): the gimbal's, or the fixed one above.
+
+**On the flight screen** the **SAR** strip says what the middle of the picture resolves now: *SEARCHING*;
+*NEAR PART ONLY* when only the lower part of the picture is fine enough; *TOO COARSE*, go lower or zoom in;
+or why nothing is marked. Beside it the ground checked, and **RESET MAP**, which asks first.
+
+![The same strip on the synthetic view](images/sar-survey-synthetic.jpg)
+
+{: .warning }
+> The bands say that the camera showed that ground, not that someone looked, nor that nobody is there: trees,
+> shade, snow and motion blur are not known to it. Positions are as good as the GPS, the gimbal's attitude and
+> the elevation data, some metres in the open: overlap the strips. The map is lost when the program closes.
 
 ---
 

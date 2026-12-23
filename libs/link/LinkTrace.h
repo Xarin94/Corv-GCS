@@ -33,7 +33,7 @@ private:
         qint64 lastHb = 0;
         bool hbLost = false;
     };
-    bool m_connected = false;
+    int m_open = 0;                          // links
     QString m_what;
     qint64 m_bytes = 0, m_bytesAtSnap = 0, m_msgs = 0, m_msgsAtSnap = 0;
     qint64 m_lastSnap = 0;
@@ -41,12 +41,12 @@ private:
     QHash<quint16, Comp> m_comps;            // sysid << 8 | compid
     QHash<uint32_t, qint64> m_counts;        // per msgid since the last top line
     QHash<uint32_t, qint64> m_txCounts;
-    // Vehicle (component 1) state for change lines
-    int m_baseMode = -1;
-    long long m_customMode = -1;
-    int m_sysStatus = -1;
-    int m_fix = -1;
-    int m_ekfFlags = -1;
+    /// What the change lines compare with, by SYS ID.
+    struct Vehicle {
+        int baseMode = -1, sysStatus = -1, fix = -1, ekfFlags = -1;
+        long long customMode = -1;
+    };
+    QHash<uint8_t, Vehicle> m_vehicles;
 };
 
 } // namespace corv

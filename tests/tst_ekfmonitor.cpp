@@ -2,10 +2,12 @@
 // ArduPilot sends (real MAVLink frames here): units, the EKF − DCM comparison
 // at the same instant and the 20 s window.
 #include "vehicle/EkfMonitor.h"
+#include "link/dji/DjiSession.h"
 
 #include <QTest>
 #include <QtEndian>
 #include <cmath>
+#include <cstring>
 
 using namespace corv;
 
@@ -44,6 +46,35 @@ class TstEkfMonitor : public QObject
 {
     Q_OBJECT
 private slots:
+    // A DJI aircraft: how far its filter is from the sensors, and its gyroscope biases
+    void djiFilter()
+    {
+        EkfMonitor m;
+        const auto vect = [](const char *name, float x, float y, float z) {
+            char buf[10] = {};
+            std::memcpy(buf, name, std::min<std::size_t>(std::strlen(name), 10));
+            mavlink_message_t v;
+            mavlink_msg_debug_vect_pack(1, 1, &v, buf, 0, x, y, z);
+            return v;
+        };
+        m.ingestMavlink(vect("OTHER", 1, 2, 3), 500);
+        QVERIFY(m.source(500).isEmpty());
+        m.ingestMavlink(vect(dji::kEkfDiff, NAN, NAN, 1.5f), 1000);
+        QCOMPARE(m.source(1000), QStringLiteral("dji"));
+        QVERIFY(m.live(1000) && !m.live(5000));
+        QCOMPARE(m.get(QStringLiteral("djiVel")).size(), 0);   // not known: not drawn
+        QVERIFY(near(m.get(QStringLiteral("djiHeight")).last(), 1.5, 1e-6));
+        m.ingestMavlink(vect(dji::kEkfGyroBias, float(RAD), 0, 0), 1100);
+        QVERIFY(near(m.get(QStringLiteral("djiBiasX")).last(), 1, 1e-5));
+        QVERIFY(!m.dji().ground);
+        mavlink_message_t g;
+        mavlink_msg_named_value_float_pack(1, 1, &g, 0, dji::kEkfGround, 1);
+        m.ingestMavlink(g, 1200);
+        QCOMPARE(m.dji().ground, std::optional<bool>(true));
+        m.ingestMavlink(ekf(0x37f, 0.1f, 0.1f, 0.1f, 0.1f), 1300);
+        QCOMPARE(m.source(1300), QStringLiteral("ardupilot"));
+    }
+
     void ardupilot()
     {
         EkfMonitor m;

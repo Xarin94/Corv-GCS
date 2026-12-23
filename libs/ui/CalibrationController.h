@@ -25,6 +25,7 @@
 #pragma once
 
 #include "link/MavMessage.h"
+#include "vehicle/CommandSender.h"
 #include "vehicle/MagSamples.h"
 
 #include <QHash>
@@ -38,7 +39,6 @@
 
 namespace corv {
 
-class CommandSender;
 class MessageBus;
 class ParamStore;
 class VehicleHub;
@@ -179,6 +179,7 @@ private:
         int oldOrientation = -1, newOrientation = -1;
     };
     struct Mag {
+        CommandSender::Target on;   // the vehicle it runs on
         bool running = false;
         bool starting = false;
         int calMask = 0;
@@ -222,6 +223,7 @@ private:
     void updateStats();
     void setMagButtons(bool start, bool accept, bool cancel);
     void setMagText(const QString &text, const QString &kind);
+    void endMag(const QString &text);
     void rebuildCompassRows();
     void rebuildFitOptions();
 

@@ -1,4 +1,5 @@
 #include "gpu/VideoRenderer.h"
+#include "gpu/RhiUtil.h"
 
 #include "core/DebugLog.h"
 
@@ -11,22 +12,8 @@ using namespace Qt::StringLiterals;
 namespace corv {
 
 namespace {
-QShader loadShader(const QString &name)
-{
-    QFile f(name);
-    if (!f.open(QIODevice::ReadOnly)) {
-        LOG_E("gpu") << "shader missing:" << name;
-        return {};
-    }
-    return QShader::fromSerialized(f.readAll());
-}
-
-/// A resource the frame's commands may still use: destroyed at the end of the frame.
-template <class T>
-void retire(std::unique_ptr<T> &p)
-{
-    if (p) p.release()->deleteLater();
-}
+using rhi::loadShader;
+using rhi::retire;
 
 struct Ubuf {
     float clipCorr[16];
@@ -61,7 +48,7 @@ void VideoRenderer::sync(VideoFramePtr frame, quint64 serial)
     m_serial = serial;
 }
 
-void VideoRenderer::prepare(const QSize &out, bool screenBlend, QRhiRenderPassDescriptor *rp, int sampleCount, QRhiResourceUpdateBatch *u)
+void VideoRenderer::prepare(const QSize &out, QRhiRenderPassDescriptor *rp, int sampleCount, QRhiResourceUpdateBatch *u)
 {
     if (!m_supported) return;
     if (!m_frame) {
@@ -120,7 +107,7 @@ void VideoRenderer::prepare(const QSize &out, bool screenBlend, QRhiRenderPassDe
         u->uploadStaticBuffer(m_tri.get(), tri);
         m_triReady = true;
     }
-    if (!m_pipeline || rp != m_rp || sampleCount != m_sampleCount || screenBlend != m_screen) {
+    if (!m_pipeline || rp != m_rp || sampleCount != m_sampleCount) {
         retire(m_pipeline);
         m_pipeline.reset(m_rhi->newGraphicsPipeline());
         m_pipeline->setShaderStages({{QRhiShaderStage::Vertex, m_vs}, {QRhiShaderStage::Fragment, m_fs}});
@@ -132,20 +119,9 @@ void VideoRenderer::prepare(const QSize &out, bool screenBlend, QRhiRenderPassDe
         m_pipeline->setRenderPassDescriptor(rp);
         m_pipeline->setSampleCount(sampleCount);
         m_pipeline->setCullMode(QRhiGraphicsPipeline::None);
-        if (screenBlend) {
-            // 1 - (1 - scene)(1 - video)
-            QRhiGraphicsPipeline::TargetBlend b;
-            b.enable = true;
-            b.srcColor = QRhiGraphicsPipeline::OneMinusDstColor;
-            b.dstColor = QRhiGraphicsPipeline::One;
-            b.srcAlpha = QRhiGraphicsPipeline::One;
-            b.dstAlpha = QRhiGraphicsPipeline::One;
-            m_pipeline->setTargetBlends({b});
-        }
         m_pipeline->create();
         m_rp = rp;
         m_sampleCount = sampleCount;
-        m_screen = screenBlend;
     }
 
     Ubuf ub{};

@@ -6,7 +6,7 @@ import QtQuick.Controls.Basic
 ComboBox {
     id: cb
     property color textColor: Theme.textMain
-    property real itemHeight: 26
+    property real itemHeight: Math.max(Theme.px(26), Theme.touchMin)
     property int itemPixelSize: font.pixelSize > 0 ? font.pixelSize : Theme.px(12)
     property string itemFamily: font.family
     property real popupMinWidth: 120
@@ -66,7 +66,8 @@ ComboBox {
     popup: Popup {
         y: cb.height + 2
         width: Math.max(cb.width, cb.popupMinWidth)
-        implicitHeight: Math.min(contentItem.implicitHeight + 6, cb.popupMaxHeight)
+        implicitHeight: Math.min(contentItem.implicitHeight + 6, cb.popupMaxHeight, Theme.winH - 16)
+        margins: 4   // inside the window, flipped above the select when it does not fit below
         padding: 3
         contentItem: ListView {
             clip: true

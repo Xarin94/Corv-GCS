@@ -11,18 +11,18 @@ Rectangle {
     property string tip: ""
     signal clicked()
 
-    readonly property color tone: armed ? Theme.accentOrange : primary ? "#4ADE80" : Theme.textMain
+    readonly property color tone: armed ? Theme.accentOrange : primary ? Theme.accentGreen : Theme.textMain
     implicitWidth: label.implicitWidth + 22
     implicitHeight: Math.max(Theme.px(30), Theme.touchMin)
     radius: Theme.radiusSm
     opacity: enabled ? 1 : 0.4
-    color: armed && enabled ? Qt.rgba(245 / 255, 158 / 255, 11 / 255, hover.hovered ? 0.22 : 0.12)
-         : primary && enabled ? Qt.rgba(34 / 255, 197 / 255, 94 / 255, hover.hovered ? 0.24 : 0.14)
+    color: armed && enabled ? Theme.orangeA(hover.hovered ? 0.22 : 0.12)
+         : primary && enabled ? Theme.greenA(hover.hovered ? 0.24 : 0.14)
          : hover.hovered && enabled ? Theme.gcsButtonHover : Theme.gcsButton
     border.width: Theme.hairline
     border.color: !enabled ? Theme.borderInput
                 : armed ? Theme.accentOrange
-                : primary ? (hover.hovered ? Theme.accentGreen : Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.55))
+                : primary ? (hover.hovered ? Theme.accentGreen : Theme.greenA(0.55))
                 : hover.hovered ? Theme.borderHover : Theme.borderInput
     Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -32,7 +32,7 @@ Rectangle {
         radius: Theme.radiusSm + 3
         color: "transparent"
         border.width: 2
-        border.color: Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.28)
+        border.color: Theme.orangeA(0.28)
         visible: b.armed && b.enabled
         SequentialAnimation on opacity {
             running: b.armed && b.enabled

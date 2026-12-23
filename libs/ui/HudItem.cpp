@@ -4,11 +4,14 @@
 #include "core/DebugLog.h"
 #include "core/Geo.h"
 #include "gpu/SceneItem.h"
+#include "terrain/Hgt.h"
 #include "ui/HudInstruments.h"
+#include "vehicle/AltRef.h"
 #include "vehicle/VehicleHub.h"
 
 #include <QQuickWindow>
 #include <cmath>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -17,8 +20,10 @@ namespace corv {
 VehicleHub *HudItem::s_hub = nullptr;
 
 namespace {
-const QColor kHudGreen(0, 255, 115);    // High-visibility avionics phosphor green HUD symbology
-const QColor kHudBlue(0, 145, 64);      // Deep high-contrast avionics green over light-theme schematic view
+// Over the dark scene (3D, satellite, video) and over the light-theme schematic view
+const QColor kArmed(72, 240, 150), kArmedLight(0, 112, 56);
+const QColor kDisarmed(206, 213, 220), kDisarmedLight(62, 72, 84);
+const QColor kTarget(64, 208, 255), kTargetLight(0, 98, 168);
 constexpr int kLogEverySeconds = 30;
 } // namespace
 
@@ -28,7 +33,7 @@ HudItem::HudItem(QQuickItem *parent) : QQuickItem(parent)
     m_statClock.start();
 
     // Roll frame first: the ladder is the bottom layer, clipped cleanly below
-    // the heading tape & FMA strip so pitch lines never bleed into top readouts
+    // the mode line so pitch lines never bleed into top readouts
     m_ladderClip = new QQuickItem(this);
     m_ladderClip->setClip(true);
     m_rollFrame = new QQuickItem(m_ladderClip);
@@ -39,17 +44,19 @@ HudItem::HudItem(QQuickItem *parent) : QQuickItem(parent)
     m_instruments.push_back(new HudFpm(this, this));
     m_instruments.push_back(new HudTrackMarker(this, this));
     m_instruments.push_back(new HudBoresight(this, this));
-    m_instruments.push_back(new HudHeadingTape(this, this));
-    // The heading scale slides inside a clip as wide as the 61 degrees it shows
-    m_headingClip = new QQuickItem(this);
-    m_headingClip->setClip(true);
-    m_instruments.push_back(new HudHeadingStrip(this, m_headingClip));
-    m_instruments.push_back(new HudTapeDiamond(this, m_headingClip));
-    m_instruments.push_back(new HudNavBug(this, this));
-    m_instruments.push_back(new HudSpeedBox(this, this));
-    m_instruments.push_back(new HudAltBox(this, this));
-    m_instruments.push_back(new HudVario(this, this));
+    m_instruments.push_back(new HudHeading(this, this));
+    // The scales of the tapes slide inside a clip each, under their value windows
+    m_speedClip = new QQuickItem(this);
+    m_speedClip->setClip(true);
+    m_altClip = new QQuickItem(this);
+    m_altClip->setClip(true);
+    m_instruments.push_back(new HudTapeStrip(this, m_speedClip, HudTape::Speed));
+    m_instruments.push_back(new HudTapeStrip(this, m_altClip, HudTape::Altitude));
+    m_instruments.push_back(new HudSpeedTape(this, this));
+    m_instruments.push_back(new HudAltTape(this, this));
     m_instruments.push_back(new HudFma(this, this));
+    m_instruments.push_back(new HudCompassRose(this, this));
+    m_instruments.push_back(new HudCompass(this, this));
     m_messages = new HudMessages(this, this);
     m_instruments.push_back(m_messages);
 
@@ -108,6 +115,20 @@ void HudItem::setMessagesBottom(double v)
     if (v == m_messagesBottom) return;
     m_messagesBottom = v;
     emit messagesBottomChanged();
+}
+
+void HudItem::setBottomLeft(double v)
+{
+    if (v == m_bottomLeft) return;
+    m_bottomLeft = v;
+    emit bottomLeftChanged();
+}
+
+void HudItem::setBottomInset(double v)
+{
+    if (v == m_bottomInset) return;
+    m_bottomInset = v;
+    emit bottomInsetChanged();
 }
 
 void HudItem::setLightScene(bool v)
@@ -187,13 +208,26 @@ void HudItem::frame(double nowMs)
     f.H = height();
     f.leftInset = m_leftInset;
     f.rightInset = m_rightInset;
+    f.bottomLeft = m_bottomLeft;
+    f.bottomInset = m_bottomInset;
+    f.maxAgl = m_maxAgl;
+    f.maxFirm = m_maxFirm;
+    f.missionSpeed = m_missionSpeed;
+    f.onEllipsoid = m_onEllipsoid;
+    if (!s.relativeMode) f.ground = HgtStore::instance().elevation(s.lat, s.lon);
+    if (const auto d = altref::shift(s, altref::Mode(m_altReference), m_onEllipsoid, f.ground)) {
+        f.altReference = m_altReference;
+        f.altShift = *d;
+    }
+    if (m_targetActive) f.gcsTarget = LatLon{m_targetLat, m_targetLon};
+    f.nowMs = nowMs;
     f.pxPerDeg = 12;   // HUDRenderer.js settings.pixelPerDeg, whatever the window size
     f.pxPerRad = f.pxPerDeg * kRad;
     f.pitchLocked = m_pitchLocked;
     // Locked, the camera stays level: the ladder holds still and the boresight moves
     f.pitchShift = m_pitchLocked ? 0 : f.pose.pitch;
     f.cageX = f.W * 0.35;
-    f.cageY = f.H * 0.35;
+    f.cageY = std::min(f.H * 0.35, f.H / 2 - 130);   // under the mode line
     f.navFresh = s.navDataTime > 0 && wallMs() - s.navDataTime < 3000;
 
     if (s.armed != m_prevArmed) {
@@ -201,24 +235,32 @@ void HudItem::frame(double nowMs)
         m_prevArmed = s.armed;
     }
 
-    // Crisp ice-white when armed or in demo; calm breathing aerospace amber when disarmed
-    if (s.armed || s.isDemo()) {
-        f.color = m_lightScene ? kHudBlue : kHudGreen;
-    } else {
-        m_flash += 0.025;
-        const double t = std::round((std::sin(m_flash * 2.0) + 1) / 2 * 16) / 16;
-        f.color = QColor(248, int(std::lround(158 + t * 44)), int(std::lround(24 + t * 40)));
-    }
+    // A steady colour for each state: a blinking amber HUD would claim an alert there is not
+    f.armed = s.armed || s.isDemo();
+    f.color = f.armed ? (m_lightScene ? kArmedLight : kArmed) : (m_lightScene ? kDisarmedLight : kDisarmed);
+    f.target = m_lightScene ? kTargetLight : kTarget;
 
-    // Bank right = the horizon turns left; clip ladder vertically below heading & FMA
-    constexpr double kLadderTop = 94;
-    m_ladderClip->setPosition(QPointF(0, kLadderTop));
-    m_ladderClip->setSize(QSizeF(f.W, std::max(1.0, f.H - kLadderTop - 10)));
-    m_rollFrame->setPosition(QPointF(std::round(f.W / 2), std::round(f.H / 2 - kLadderTop)));
+    // Bank right = the horizon turns left; clip the ladder between the FMA and the compass
+    const double ladderTop = HudFma::top(f) + HudFma::kHeight + 6;
+    if (const double b = HudFma::top(f) + HudFma::kHeight; b != m_modeLineBottom) {
+        m_modeLineBottom = b;
+        emit modeLineBottomChanged();
+    }
+    m_ladderClip->setPosition(QPointF(0, ladderTop));
+    m_ladderClip->setSize(QSizeF(f.W, std::max(1.0, HudCompass::top(f) - ladderTop - 6)));
+    m_rollFrame->setPosition(QPointF(std::round(f.W / 2), std::round(f.H / 2 - ladderTop)));
     m_rollFrame->setRotation(-f.pose.roll * kRad);
-    const QSizeF scale = HudHeadingTape::scaleSize();
-    m_headingClip->setPosition(QPointF(std::round(f.W / 2 - scale.width() / 2), std::round(HudHeadingTape::scaleTop())));
-    m_headingClip->setSize(scale);
+    for (auto [clip, kind] : {std::pair{m_speedClip, HudTape::Speed}, std::pair{m_altClip, HudTape::Altitude}}) {
+        const QRectF r = HudTape::rect(f, kind);
+        clip->setVisible(!r.isEmpty());
+        clip->setPosition(r.topLeft());
+        clip->setSize(r.size());
+    }
+    const bool tapes = !HudTape::rect(f, HudTape::Speed).isEmpty() && !HudTape::rect(f, HudTape::Altitude).isEmpty();
+    if (tapes != m_tapesShown) {
+        m_tapesShown = tapes;
+        emit tapesShownChanged();
+    }
     for (HudInstrument *i : m_instruments) i->sync(f);
 }
 

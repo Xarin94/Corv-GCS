@@ -7,6 +7,8 @@ Item {
     width: frame.width
     height: frame.height
     visible: false
+    property bool muted: false   // the change is told elsewhere
+    onMutedChanged: if (muted) { anim.stop(); visible = false }
 
     property int lastSystemId: -1
     property string lastDisplayedMode: ""
@@ -25,7 +27,7 @@ Item {
             return
         }
         if (mode && mode !== "UNKNOWN" && mode !== lastDisplayedMode) {
-            if (lastDisplayedMode !== "")
+            if (lastDisplayedMode !== "" && !muted)
                 show(mode, Vehicle.modeClass)
             lastDisplayedMode = mode
         }
@@ -63,7 +65,7 @@ Item {
                 font.family: Theme.fontDisplay
                 font.pixelSize: Theme.px(13)
                 font.weight: Font.Bold
-                font.letterSpacing: 2.2
+                font.letterSpacing: 1.0
                 font.capitalization: Font.AllUppercase
             }
         }

@@ -7,14 +7,15 @@ Rectangle {
     property string label
     property bool rightEdge: false
     property bool open: false
+    property bool primary: false
     property string tip: ""
     signal clicked()
     HoverTip { text: tab.tip }
 
-    width: 26
-    height: col.implicitHeight + 24
-    color: mouse.containsMouse ? Theme.toggleBgHover : Theme.toggleBg
-    border.color: open ? Theme.borderAccentMid : Theme.borderInput
+    width: primary ? 28 : 24
+    height: col.implicitHeight + (primary ? 24 : 18)
+    color: mouse.containsMouse ? Theme.toggleBgHover : (primary ? Theme.glassHudStrong : Theme.toggleBg)
+    border.color: open ? Theme.borderAccentMid : (primary ? Theme.borderHover : Theme.borderInput)
     border.width: 1
     topLeftRadius: rightEdge ? Theme.radiusMd : 0
     bottomLeftRadius: rightEdge ? Theme.radiusMd : 0
@@ -22,15 +23,16 @@ Rectangle {
     bottomRightRadius: rightEdge ? 0 : Theme.radiusMd
     Behavior on color { ColorAnimation { duration: 140 } }
 
-    // Active indicator bar when drawer is open
+    // Active indicator bar when drawer is open (or subtle accent on the primary operational tab)
     Rectangle {
-        visible: tab.open
+        visible: tab.open || tab.primary
         x: tab.rightEdge ? 0 : parent.width - width
         y: 8
         width: 2
         height: parent.height - 16
         radius: 1
         color: Theme.accentBlue
+        opacity: tab.open ? 1.0 : 0.45
     }
 
     Column {
@@ -46,11 +48,11 @@ Rectangle {
                 anchors.centerIn: parent
                 rotation: tab.rightEdge ? 90 : -90
                 text: Theme.tr(tab.label)
-                color: tab.open || mouse.containsMouse ? Theme.textMain : Theme.textMuted
+                color: tab.open || mouse.containsMouse ? Theme.textMain : (tab.primary ? Theme.textNav : Theme.textMuted)
                 font.family: Theme.fontUi
-                font.pixelSize: Theme.px(10)
-                font.weight: Font.DemiBold
-                font.letterSpacing: 1.5
+                font.pixelSize: Theme.px(tab.primary ? 10 : 9.5)
+                font.weight: tab.primary || tab.open ? Font.Bold : Font.DemiBold
+                font.letterSpacing: tab.primary ? 1.5 : 1.2
             }
         }
         SvgIcon {

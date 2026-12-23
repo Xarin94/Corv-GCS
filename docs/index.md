@@ -28,7 +28,7 @@ vehicle does with it.
 
 ## What it looks like
 
-The pictures are the program itself, flying ArduPilot in simulation: a jet at 1470 m over
+The pictures are the program itself, flying ArduPilot in simulation: a jet at 1480 m over
 Innsbruck, a copter surveying a slope above Lake Garda. Each links to the chapter that explains it.
 
 ### First person with synthetic vision
@@ -105,11 +105,12 @@ The mini-map swaps with the 3D view, and the EKF STATUS bar opens beside it:
 | [Mission planning](mission-planning.md) | Drawing a route as segments, every segment and route setting, the context menu, what each becomes on the autopilot, altitudes and terrain, camera and sonar surveys, upload, read-back, the mission library |
 | [Radio link planning](radio-link.md) | Coverage over the terrain, Fresnel zone, the link profile along the route |
 | [3D view, water and ROVs](3D-NAVIGATION.md) | The mission in 3D, the low-altitude grid, lakes and seas, ROVs, navigation without GPS |
-| [Vehicle setup (SETUP)](setup.md) | Every SETUP page field by field: connection, cellular link, telemetry forwarding, RTK, calibrations, joystick, flight modes, failsafes, servos and relays, tuning, parameters |
+| [Vehicle setup (SETUP)](setup.md) | Every SETUP page field by field: connection, cellular link, telemetry forwarding, RTK, the functional view of the buses and sensors, calibrations, joystick, flight modes, failsafes, servos and relays, tuning, parameters |
 | [GCS settings (SYS CONFIG)](sys-config.md) | Every SYS CONFIG panel: flight stack, navigation, rotor load, stream rates, 3D view (model, terrain, frame rate, satellite detail), HUD fields, camera stream, airspace (ADS-B, geo zones), battery gauge, offline download, FFT from logs, language and debug log |
 | [Simulator](simulator.md) | ArduPilot SITL with one click, the survey boat and the ROV on Lake Garda, connecting to your own simulator |
 | [LiDAR point cloud](LIDAR.md) | Livox Mid-360 mapping: network, mounting, telemetry lag, saving `.ply` |
 | [ROS surface](ROS.md) | LiDAR, echo sounder and sonar from ROS (rosbridge): how to set it up step by step, every setting, the strip, troubleshooting, worked examples (aerial LiDAR, SLAM map, echo sounder, survey sonar, ROV in a cave) |
+| [DJI](dji.md) | Live telemetry of a DJI aircraft through the bridge app on its controller: connecting over Bluetooth, USB or Wi-Fi, what each value is worth, the aircraft known, the DUML fields and their sources |
 | [Keyboard shortcuts](shortcuts.md) | All keys and mouse actions, on the flight screen and in the planner |
 
 ## Where to start
@@ -117,6 +118,7 @@ The mini-map swaps with the 3D view, and the EKF STATUS bar opens beside it:
 | I want to… | Read |
 |------------|------|
 | connect a drone for the first time | [Getting started → connect a vehicle](getting-started.md#connect-a-vehicle), then [Flight screen → command bar](flight-screen.md#command-bar) |
+| see a DJI aircraft in the GCS | [DJI](dji.md) |
 | try the GCS without a vehicle | [Simulator](simulator.md) |
 | plan and fly a survey | [Mission planning](mission-planning.md), [camera surveys](mission-planning.md#camera-surveys) |
 | map the sea bed or terrain from a ROS sensor | [ROS surface → quick start](ROS.md#quick-start) |

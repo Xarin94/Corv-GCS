@@ -1,6 +1,6 @@
 ---
 title: ROS surface
-nav_order: 13
+nav_order: 14
 description: LiDAR, echo sounder and sonar data from ROS through rosbridge, averaged into a light 3D mesh — setup, every setting, worked examples, troubleshooting
 ---
 

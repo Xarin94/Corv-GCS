@@ -1,5 +1,6 @@
 #include "ui/RtkController.h"
 
+#include "core/Geoid.h"
 #include "core/Clock.h"
 #include "core/DebugLog.h"
 #include "core/Settings.h"
@@ -279,11 +280,13 @@ void RtkController::ntripOpen()
 
     auto *sock = new QSslSocket(this);
     m_ntrip = sock;
-    sock->setPeerVerifyMode(QSslSocket::VerifyNone);   // rejectUnauthorized: false
-    const auto onConnect = [this, sock] {
+    auto sanitizeHdr = [](QString s) { return s.remove('\r'_L1).remove('\n'_L1).trimmed(); };
+    const auto onConnect = [this, sock, sanitizeHdr] {
         const NtripConfig &cc = *m_ntripCfg;
-        QByteArray req = "GET /" + cc.mountpoint.toUtf8() + " HTTP/1.1\r\n" + "Host: " + cc.host.toUtf8() + ':' +
-                         QByteArray::number(cc.port) + "\r\n" + "User-Agent: NTRIP CORV-GCS\r\n" + "Accept: */*\r\n";
+        const QByteArray mp = sanitizeHdr(cc.mountpoint).toUtf8();
+        const QByteArray h = sanitizeHdr(cc.host).toUtf8();
+        QByteArray req = "GET /" + mp + " HTTP/1.1\r\nHost: " + h + ':' +
+                         QByteArray::number(cc.port) + "\r\nUser-Agent: NTRIP CORV-GCS\r\nAccept: */*\r\n";
         if (!cc.username.isEmpty() || !cc.password.isEmpty()) req += basicAuth(cc.username, cc.password);
         req += "Connection: close\r\n\r\n";
         sock->write(req);
@@ -291,7 +294,9 @@ void RtkController::ntripOpen()
     };
     if (c.tls) connect(sock, &QSslSocket::encrypted, this, onConnect);
     else connect(sock, &QSslSocket::connected, this, onConnect);
-    connect(sock, &QSslSocket::sslErrors, sock, [sock](const QList<QSslError> &) { sock->ignoreSslErrors(); });
+    connect(sock, &QSslSocket::sslErrors, this, [this](const QList<QSslError> &errs) {
+        if (!errs.isEmpty()) LOG_E("ntrip") << "TLS verification failed:" << errs.first().errorString();
+    });
     connect(sock, &QSslSocket::readyRead, this, &RtkController::ntripOnData);
     connect(sock, &QSslSocket::errorOccurred, this, [this, sock](QAbstractSocket::SocketError e) {
         if (e == QAbstractSocket::RemoteHostClosedError && m_headerParsed) return;   // the close handles it
@@ -455,7 +460,8 @@ void RtkController::sendGga()
     }
     if (!std::isfinite(lat) || !std::isfinite(lon)) return;
     if (lat == 0 && lon == 0) return;
-    m_ntrip->write(rtcm::buildGga(lat, lon, std::isfinite(alt) ? alt : 0));
+    const double separation = geoid::undulation(lat, lon);
+    m_ntrip->write(rtcm::buildGga(lat, lon, std::isfinite(alt) ? alt : 0, std::isfinite(separation) ? separation : 0));
     ++m_ggaSentCount;
 }
 
@@ -477,11 +483,11 @@ void RtkController::fetchSourcetable(const QVariantMap &cfg)
     m_tableDone = false;
     auto *sock = new QSslSocket(this);
     m_table = sock;
-    sock->setPeerVerifyMode(QSslSocket::VerifyNone);
     const QString user = cfg.value(u"username"_s).toString(), pass = cfg.value(u"password"_s).toString();
     const bool tls = cfg.value(u"tls"_s).toBool();
-    const auto onConnect = [sock, host, port, user, pass] {
-        QByteArray req = "GET / HTTP/1.1\r\nHost: " + host.toUtf8() + ':' + QByteArray::number(port) +
+    const QString cleanHost = QString(host).remove('\r'_L1).remove('\n'_L1).trimmed();
+    const auto onConnect = [sock, cleanHost, port, user, pass] {
+        QByteArray req = "GET / HTTP/1.1\r\nHost: " + cleanHost.toUtf8() + ':' + QByteArray::number(port) +
                          "\r\nUser-Agent: NTRIP CORV-GCS\r\nAccept: */*\r\n";
         if (!user.isEmpty() || !pass.isEmpty()) req += basicAuth(user, pass);
         req += "Connection: close\r\n\r\n";
@@ -489,7 +495,9 @@ void RtkController::fetchSourcetable(const QVariantMap &cfg)
     };
     if (tls) connect(sock, &QSslSocket::encrypted, sock, onConnect);
     else connect(sock, &QSslSocket::connected, sock, onConnect);
-    connect(sock, &QSslSocket::sslErrors, sock, [sock](const QList<QSslError> &) { sock->ignoreSslErrors(); });
+    connect(sock, &QSslSocket::sslErrors, this, [](const QList<QSslError> &errs) {
+        if (!errs.isEmpty()) LOG_E("ntrip") << "TLS verification failed:" << errs.first().errorString();
+    });
 
     const auto finish = [this, sock](const QString &error) {
         if (m_table != sock || m_tableDone) return;
@@ -535,11 +543,7 @@ void RtkController::fetchSourcetable(const QVariantMap &cfg)
 
 QVariantMap RtkController::saved() const
 {
-    QJsonObject o = Settings::instance().json(kNtripKey).toObject();
-    if (o.isEmpty()) {
-        const QString raw = Settings::instance().value(kNtripKey).toString();
-        if (!raw.isEmpty()) o = QJsonDocument::fromJson(raw.toUtf8()).object();
-    }
+    const QJsonObject o = Settings::instance().jsonObject(kNtripKey);
     return o.toVariantMap();
 }
 
@@ -578,16 +582,18 @@ void RtkController::updateDrone()
                         : s->gpsFix >= 3 ? u"#4C9AFF"_s : u"#EF4444"_s;
     const QString sat = s->gpsNumSat ? QString::number(s->gpsNumSat) : u"---"_s;
     const QString hdop = s->gpsHdop < 99 ? QString::number(s->gpsHdop, 'f', 1) : u"---"_s;
+    const QString vdop = s->gpsVdop < 99 ? QString::number(s->gpsVdop, 'f', 1) : u"---"_s;
     const QString baseline = s->rtkBaseline > 0 ? QString::number(s->rtkBaseline / 1000, 'f', 3) + u" m"_s : u"---"_s;
     const QString accuracy = s->rtkAccuracy > 0 ? QString::number(s->rtkAccuracy / 10, 'f', 1) + u" mm"_s : u"---"_s;
     const QString iar = s->rtkIar > 0 ? QString::number(s->rtkIar) : u"---"_s;
-    if (fix == m_droneFix && color == m_droneFixColor && sat == m_droneSat && hdop == m_droneHdop && baseline == m_droneBaseline &&
+    if (fix == m_droneFix && color == m_droneFixColor && sat == m_droneSat && hdop == m_droneHdop && vdop == m_droneVdop && baseline == m_droneBaseline &&
         accuracy == m_droneAccuracy && iar == m_droneIar)
         return;
     m_droneFix = fix;
     m_droneFixColor = color;
     m_droneSat = sat;
     m_droneHdop = hdop;
+    m_droneVdop = vdop;
     m_droneBaseline = baseline;
     m_droneAccuracy = accuracy;
     m_droneIar = iar;

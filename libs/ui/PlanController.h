@@ -12,6 +12,7 @@
 // and impossible to drift out of sync with the document.
 #pragma once
 
+#include "mission/MissionTransfer.h"
 #include "mission/RadioLink.h"
 #include "mission/RouteCompiler.h"
 
@@ -64,6 +65,8 @@ class PlanController : public QObject
     Q_PROPERTY(QVariantList chips READ chips NOTIFY compiledChanged)
     Q_PROPERTY(QVariantList issues READ issues NOTIFY compiledChanged)
     Q_PROPERTY(bool uploadBlocked READ uploadBlocked NOTIFY compiledChanged)
+    /// The speed the mission on the vehicle is flown at, m/s (-1: no mission, or not known)
+    Q_PROPERTY(double missionSpeed READ missionSpeed NOTIFY missionSpeedChanged)
     Q_PROPERTY(QString uploadText READ uploadText NOTIFY buttonsChanged)
     Q_PROPERTY(QString readText READ readText NOTIFY buttonsChanged)
     Q_PROPERTY(QString saveText READ saveText NOTIFY buttonsChanged)
@@ -227,8 +230,6 @@ public:
     Q_INVOKABLE void resetOperator();
     Q_INVOKABLE void contextAction(const QString &act, double lat, double lng, const QString &segId, int pointIdx);
     Q_INVOKABLE void issueClicked(const QString &segId);
-    /// Answer to a confirmRequested / promptRequested.
-    Q_INVOKABLE void answer(int token, bool ok, const QString &text = {});
     Q_INVOKABLE void pageShown(bool shown);
 
     // ── PlanMapItem / ProfileItem ──
@@ -254,6 +255,9 @@ public:
     /// item, index = seq, home at 0. Empty when `total` (MISSION_CURRENT, home left out) says the
     /// vehicle now holds another mission.
     QStringList vehicleMissionLabels(int total) const;
+    double missionSpeed() const { return m_missionSpeed; }
+    /// SET on the bottom bar: a new speed for the mission being flown.
+    void setMissionSpeed(double speed);
 
     // Map editing (no history step until the gesture ends)
     void mapClick(double lat, double lng, bool nearFirstDraftPoint);
@@ -278,6 +282,7 @@ public:
 
 signals:
     void routeChanged();
+    void missionSpeedChanged();
     void compiledChanged();
     void buttonsChanged();
     void selectionChanged();
@@ -301,8 +306,6 @@ signals:
     void openPopover(const QString &which);    // route | camera | radio | ""
     void libraryOpenChanged(bool open);
     void toast(const QString &text);
-    void confirmRequested(int token, const QString &message);
-    void promptRequested(int token, const QString &message, const QString &value);
     void saveFileRequested(const QString &suggestedName);
 
 private:
@@ -374,6 +377,7 @@ private:
     void doRead();
     // INAV missions over MSP
     QString inavLinkProblem() const;
+    bool receiveOnlyLink();   // says so when it is (Ecosystem::receiveOnly)
     LinkManager *mspTransfer(const QString &op, QString &button, const QString &text, const MspProgress &progress, const MspDone &done);
     void doUploadInav();
     void doReadInav();
@@ -395,7 +399,15 @@ private:
     CommandSender *m_cmd;
     QJsonObject m_route;
     mission::CompiledRoute m_compiled;
-    QStringList m_onVehicle;   // vehicleMissionLabels()
+    /// Works out missionSpeed(); asks the vehicle for its default when that is what counts.
+    void updateMissionSpeed();
+    double m_missionSpeed = -1;
+    struct SpeedSet { double speed = 0; int seq = 0; };
+    QHash<int, SpeedSet> m_speedSet;       // accepted by the vehicle in this run of AUTO, by SYS ID
+    QHash<int, int> m_speedParamAsks;      // reads of its default speed sent, by SYS ID
+    qint64 m_speedParamAskedAt = 0;
+    QHash<int, QList<mission::RawItem>> m_itemsOnVehicle;   // as m_onVehicle
+    QHash<int, QStringList> m_onVehicle;   // vehicleMissionLabels(), by SYS ID
     QString m_compiledHomeKind;
     int m_compileRev = 0;
     QTimer m_compileTimer, m_linkTimer, m_pollTimer, m_terrainRetry;
@@ -442,9 +454,6 @@ private:
     QString m_libRoot;
     bool m_libPortable = true;
 
-    // Dialogs
-    int m_nextToken = 1;
-    QHash<int, std::function<void(bool, const QString &)>> m_pending;
     int m_inavLimit = 0;
     std::optional<mission::LL> m_centeredAt;
 };

@@ -39,7 +39,8 @@ QString typeName(int type);
 QList<std::pair<uint8_t, QByteArray>> fragments(const QByteArray &frame, std::uint64_t frameCount);
 
 /// "$GPGGA,...*CS\r\n" for a position (fix 1, 10 satellites, HDOP 1.0).
-QByteArray buildGga(double lat, double lon, double alt, const QDateTime &utc = QDateTime::currentDateTimeUtc());
+/// alt above mean sea level, separation the geoid's height above the ellipsoid: a caster adds the two.
+QByteArray buildGga(double lat, double lon, double alt, double separation, const QDateTime &utc = QDateTime::currentDateTimeUtc());
 
 struct Mount {
     QString mountpoint, identifier, format, navSystem, country;

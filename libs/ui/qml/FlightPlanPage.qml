@@ -106,8 +106,8 @@ Item {
                                 z: -1
                                 anchors.centerIn: parent
                                 width: 14; height: 14; radius: 7
-                                color: Plan.status === "ok" ? Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.22) : Plan.status === "warn" ? Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.24)
-                                     : Plan.status === "error" ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.28) : Qt.rgba(1, 1, 1, 0.05)
+                                color: Plan.status === "ok" ? Theme.greenA(0.22) : Plan.status === "warn" ? Theme.orangeA(0.24)
+                                     : Plan.status === "error" ? Theme.redA(0.28) : Theme.veil(0.05)
                             }
                             SequentialAnimation on opacity {
                                 running: Plan.status === "busy"
@@ -250,7 +250,7 @@ Item {
                                 width: parent.width
                                 height: issueText.implicitHeight + 8
                                 radius: Theme.radiusXs
-                                color: err ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.12) : wrn ? Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.10) : Qt.rgba(1, 1, 1, 0.04)
+                                color: err ? Theme.redA(0.12) : wrn ? Theme.orangeA(0.10) : Theme.veil(0.04)
                                 Rectangle { width: 2.5; height: parent.height; radius: 1; color: parent.err ? Theme.accentRed : parent.wrn ? Theme.accentOrange : Theme.accentBlue }
                                 Text {
                                     id: issueText
@@ -258,8 +258,8 @@ Item {
                                     width: parent.width - 16
                                     wrapMode: Text.Wrap
                                     textFormat: Text.StyledText
-                                    text: (parent.modelData.where ? "<font face=\"IBM Plex Mono\" color=\"#F3F5F8\"><b>" + parent.modelData.where + "</b></font> " : "") + Theme.tr(parent.modelData.text)
-                                    color: parent.err ? "#FCA5A5" : parent.wrn ? "#FDE68A" : Theme.textMutedBright
+                                    text: (parent.modelData.where ? "<font face=\"IBM Plex Mono\" color=\"" + Theme.textMain + "\"><b>" + parent.modelData.where + "</b></font> " : "") + Theme.tr(parent.modelData.text)
+                                    color: parent.err ? Theme.statusRed : parent.wrn ? Theme.accentOrange : Theme.textMutedBright
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.px(11)
                                     font.weight: Font.Medium
@@ -310,7 +310,7 @@ Item {
                     x: 14
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 6
-                    Text { text: qsTr("SEGMENTS"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Bold; font.letterSpacing: 1.6 }
+                    Text { text: qsTr("SEGMENTS"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Bold; font.letterSpacing: 0.8 }
                     Text { text: Plan.segmentCount ? String(Plan.segmentCount) : ""; color: Theme.textDim; font.family: Theme.fontData; font.pixelSize: Theme.px(11); font.weight: Font.DemiBold }
                 }
                 Row {
@@ -386,7 +386,7 @@ Item {
                     height: segHead.height + (open ? inspector.height : 0) + 2
                     radius: Theme.radiusMd
                     color: open ? Theme.bgSurfaceHover : segHover.hovered ? Theme.bgSurface : Theme.bgElevated
-                    border.color: worst === "error" ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.45) : open ? Theme.borderHover : Theme.borderSubtle
+                    border.color: worst === "error" ? Theme.redA(0.45) : open ? Theme.borderHover : Theme.borderSubtle
                     border.width: 1
                     opacity: segList.dragFrom === segIndex ? 0.4 : 1
                     HoverHandler { id: segHover }
@@ -503,7 +503,7 @@ Item {
                                         width: parent.width
                                         height: it.implicitHeight + 6
                                         radius: Theme.radiusXs
-                                        color: err ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.12) : Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.10)
+                                        color: err ? Theme.redA(0.12) : Theme.orangeA(0.10)
                                         Rectangle { width: 2; height: parent.height; color: parent.err ? Theme.accentRed : Theme.accentOrange }
                                         Text {
                                             id: it
@@ -511,7 +511,7 @@ Item {
                                             width: parent.width - 14
                                             wrapMode: Text.Wrap
                                             text: Theme.tr(parent.modelData.text)
-                                            color: parent.err ? "#FCA5A5" : "#FDE68A"
+                                            color: parent.err ? Theme.statusRed : Theme.accentOrange
                                             font.family: Theme.fontUi; font.pixelSize: Theme.px(11)
                                         }
                                     }
@@ -579,7 +579,7 @@ Item {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: qsTr("ACTIONS")
                                         color: Theme.textMuted
-                                        font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.4
+                                        font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 0.8
                                     }
                                     CfgSelect {
                                         anchors.right: parent.right
@@ -707,7 +707,7 @@ Item {
                     width: parent.width - 24
                     topPadding: 10
                     bottomPadding: 12
-                    Text { text: qsTr("TAKE-OFF POINT"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.4 }
+                    Text { text: qsTr("TAKE-OFF POINT"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 0.8 }
                     Text { topPadding: 4; bottomPadding: 4; width: parent.width; wrapMode: Text.Wrap; text: Theme.tr(Plan.homeDesc); color: Theme.textMutedBright; font.family: Theme.fontData; font.pixelSize: Theme.px(10) }
                     Row {
                         topPadding: 6
@@ -739,7 +739,7 @@ Item {
                             onEdited: (key, value) => Plan.setField("camera", "", -1, key, value)
                         }
                     }
-                    Text { topPadding: 8; text: qsTr("GIMBAL"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.4 }
+                    Text { topPadding: 8; text: qsTr("GIMBAL"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 0.8 }
                     Repeater {
                         model: page.popover === "camera" ? Plan.gimbalForm : []
                         delegate: FpField {
@@ -794,7 +794,7 @@ Item {
                     width: parent.width - 24
                     topPadding: 10
                     bottomPadding: 10
-                    Text { text: qsTr("OPERATOR POSITION"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.4 }
+                    Text { text: qsTr("OPERATOR POSITION"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 0.8 }
                     Text { topPadding: 4; bottomPadding: 4; width: parent.width; wrapMode: Text.Wrap; text: Theme.tr(Plan.operatorDesc); color: Theme.textMutedBright; font.family: Theme.fontData; font.pixelSize: Theme.px(10) }
                     Row {
                         topPadding: 6
@@ -859,8 +859,8 @@ Item {
                         spacing: 10
                         topPadding: 4
                         Repeater {
-                            model: [["good link", Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.55)], ["degraded", Qt.rgba(245 / 255, 158 / 255, 11 / 255, 0.65)],
-                                    ["below margin", Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.65)], ["no link", Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.5)]]
+                            model: [["good link", Theme.greenA(0.55)], ["degraded", Theme.orangeA(0.65)],
+                                    ["below margin", Theme.redA(0.65)], ["no link", Qt.rgba(148 / 255, 163 / 255, 184 / 255, 0.5)]]
                             delegate: Row {
                                 required property var modelData
                                 spacing: 5
@@ -911,7 +911,7 @@ Item {
                                 visible: parent.modelData[0] !== "-"
                                 x: 4; width: parent.width - 8; height: parent.height
                                 radius: Theme.radiusXs
-                                color: mh.hovered ? (parent.modelData[2] ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.14) : Theme.bgControlHover) : "transparent"
+                                color: mh.hovered ? (parent.modelData[2] ? Theme.redA(0.14) : Theme.bgControlHover) : "transparent"
                                 Text {
                                     x: 10
                                     anchors.verticalCenter: parent.verticalCenter
@@ -971,6 +971,9 @@ Item {
                 width: 40
                 height: toolCol.implicitHeight + 6
                 radius: Theme.radiusLg
+                // Drawn smaller where the map is too short for it (a phone at a large UI SCALE)
+                scale: Math.min(1, (parent.height - 24) / Math.max(1, height))
+                transformOrigin: Item.TopLeft
                 color: Theme.glassPanel
                 border.color: Theme.borderInput
                 border.width: 1
@@ -988,7 +991,7 @@ Item {
                             width: 34
                             height: 34
                             radius: Theme.radiusSm
-                            color: active ? Qt.rgba(76 / 255, 154 / 255, 1, 0.22) : th.hovered && !modelData.disabled ? Qt.rgba(1, 1, 1, 0.07) : "transparent"
+                            color: active ? Theme.accentA(0.22) : th.hovered && !modelData.disabled ? Theme.veil(0.07) : "transparent"
                             border.width: active ? 1 : 0
                             border.color: Theme.borderAccentMid
                             opacity: modelData.disabled ? 0.28 : 1
@@ -1112,7 +1115,7 @@ Item {
                             width: 30
                             height: 31
                             radius: Theme.radiusSm
-                            color: zh.hovered ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
+                            color: zh.hovered ? Theme.veil(0.08) : "transparent"
                             Text {
                                 anchors.centerIn: parent
                                 text: zb.modelData
@@ -1162,7 +1165,7 @@ Item {
                             width: ctxCol.width - 8
                             height: 28
                             radius: Theme.radiusXs
-                            color: ch.hovered ? (modelData[2] ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.14) : Theme.bgControlHover) : "transparent"
+                            color: ch.hovered ? (modelData[2] ? Theme.redA(0.14) : Theme.bgControlHover) : "transparent"
                             Text {
                                 x: 10
                                 anchors.verticalCenter: parent.verticalCenter
@@ -1191,7 +1194,7 @@ Item {
         y: layout.height
         width: parent.width
         height: page.profileH
-        color: "#090C11"   // Dark instrument plot bezel for elevation/Fresnel profile
+        color: "#0E1012"   // Dark instrument plot bezel for elevation/Fresnel profile
         Rectangle { width: parent.width; height: 1; color: Theme.borderAccent }
         // Short screen: a title strip that folds the profile away
         Item {
@@ -1241,7 +1244,7 @@ Item {
                 id: tipText
                 x: 9; y: 5
                 textFormat: Text.StyledText
-                text: Theme.tr(profile.tipText.replace(/<b>/g, "<font color=\"#F3F5F8\">").replace(/<\/b>/g, "</font>"))
+                text: page.boldify(Theme.tr(profile.tipText))
                 color: Theme.textMutedBright
                 font.family: Theme.fontData
                 font.pixelSize: Theme.px(10)

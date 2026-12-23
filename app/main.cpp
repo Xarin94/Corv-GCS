@@ -1,6 +1,7 @@
 // CORV GCS - Qt Quick application entry point.
 //
-//   corv-gcs [--connect tcp:HOST:PORT | udp:HOST:PORT | serial:PORT:BAUD]
+//   corv-gcs [--connect tcp:HOST:PORT | udp:HOST:PORT | serial:PORT:BAUD |
+//             dji-tcp:HOST:PORT | dji-udp::PORT | dji-serial:PORT:]
 //
 // --connect opens a link at start (SITL tests), as the CONNECT button would.
 #include "DebugServer.h"
@@ -161,7 +162,7 @@ int main(int argc, char *argv[])
     QCommandLineParser p;
     p.addHelpOption();
     p.addVersionOption();
-    QCommandLineOption connectOpt(u"connect"_s, u"Open a link at start: tcp:HOST:PORT, udp:HOST:PORT, serial:PORT:BAUD"_s, u"link"_s);
+    QCommandLineOption connectOpt(u"connect"_s, u"Open a link at start: tcp:HOST:PORT, udp:HOST:PORT, serial:PORT:BAUD, dji-tcp:HOST:PORT, dji-udp::PORT, dji-serial:PORT:"_s, u"link"_s);
     QCommandLineOption grabOpt(u"grab"_s, u"Save the window as an image after --grab-after ms (tests)"_s, u"file"_s);
     QCommandLineOption grabAfterOpt(u"grab-after"_s, u"Delay before --grab, ms"_s, u"ms"_s, u"10000"_s);
     QCommandLineOption quitAfterOpt(u"quit-after"_s, u"Quit after this many ms (tests)"_s, u"ms"_s);
@@ -170,7 +171,8 @@ int main(int argc, char *argv[])
     QCommandLineOption replayOpt(u"replay"_s, u"Load a .tlog or .bin into LOG REPLAY at start (tests)"_s, u"file"_s);
     QCommandLineOption grabsOpt(u"grab-script"_s, u"Tests: a file of lines 'ms tab N' / 'ms grab FILE' / 'ms select INDEX' / 'ms emit toggleSatellite' run in order"_s, u"file"_s);
     QCommandLineOption debugPortOpt(u"debug-port"_s, u"Tests: a JSON-RPC debug server on 127.0.0.1:PORT (set, get, call, stats, screenshot, script)"_s, u"port"_s);
-    p.addOptions({connectOpt, grabOpt, grabAfterOpt, quitAfterOpt, tabOpt, importOpt, replayOpt, grabsOpt, debugPortOpt});
+    QCommandLineOption mobileOpt(u"mobile"_s, u"Tests: the layout of a phone or tablet on a desktop (Theme.mobile)"_s);
+    p.addOptions({connectOpt, grabOpt, grabAfterOpt, quitAfterOpt, tabOpt, importOpt, replayOpt, grabsOpt, debugPortOpt, mobileOpt});
     p.process(args);
 
     DebugLog::init();
@@ -185,7 +187,7 @@ int main(int argc, char *argv[])
         if (const QString old = electronSettings::findStore(); !old.isEmpty()) imported = electronSettings::importInto(electronSettings::read(old));
     LOG_I("app") << "CORV GCS" << CORV_VERSION << "starting, data root" << DataRoot::root();
 
-    // Bundled UI fonts (Space Grotesk, IBM Plex Sans, IBM Plex Mono, Rajdhani, Roboto Mono)
+    // Bundled UI fonts (IBM Plex Sans, IBM Plex Mono, B612)
     for (const QString &f : QDir(u":/fonts"_s).entryList())
         if (QFontDatabase::addApplicationFont(u":/fonts/"_s + f) < 0)
             LOG_D("app") << "font not loaded:" << f;
@@ -198,8 +200,8 @@ int main(int argc, char *argv[])
     QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
     {
         QPalette pal;
-        const QColor bg(0x0E, 0x11, 0x17), base(0x09, 0x0B, 0x0F), text(0xF3, 0xF5, 0xF8), dim(0x5E, 0x67, 0x78);
-        const QColor button(0x17, 0x1C, 0x26), accent(0x4C, 0x9A, 0xFF);
+        const QColor bg(0x1A, 0x1D, 0x21), base(0x11, 0x13, 0x16), text(0xF2, 0xF4, 0xF6), dim(0x7A, 0x84, 0x8F);
+        const QColor button(0x24, 0x28, 0x2D), accent(0x4D, 0xA3, 0xFF);
         for (QPalette::ColorGroup g : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
             const bool off = g == QPalette::Disabled;
             pal.setColor(g, QPalette::Window, bg);
@@ -213,13 +215,13 @@ int main(int argc, char *argv[])
             pal.setColor(g, QPalette::BrightText, text);
             pal.setColor(g, QPalette::Highlight, QColor(0x22, 0x4A, 0x85));
             pal.setColor(g, QPalette::HighlightedText, text);
-            pal.setColor(g, QPalette::ToolTipBase, QColor(0x14, 0x18, 0x21));
+            pal.setColor(g, QPalette::ToolTipBase, QColor(0x1C, 0x20, 0x24));
             pal.setColor(g, QPalette::ToolTipText, text);
             pal.setColor(g, QPalette::Link, accent);
-            pal.setColor(g, QPalette::Light, QColor(0x28, 0x30, 0x40));
-            pal.setColor(g, QPalette::Midlight, QColor(0x1E, 0x24, 0x31));
-            pal.setColor(g, QPalette::Mid, QColor(0x16, 0x1B, 0x24));
-            pal.setColor(g, QPalette::Dark, QColor(0x06, 0x08, 0x0B));
+            pal.setColor(g, QPalette::Light, QColor(0x3A, 0x40, 0x48));
+            pal.setColor(g, QPalette::Midlight, QColor(0x2F, 0x34, 0x3B));
+            pal.setColor(g, QPalette::Mid, QColor(0x24, 0x28, 0x2D));
+            pal.setColor(g, QPalette::Dark, QColor(0x0B, 0x0D, 0x0F));
             pal.setColor(g, QPalette::Shadow, Qt::black);
         }
         QGuiApplication::setPalette(pal);
@@ -259,9 +261,10 @@ int main(int argc, char *argv[])
     if (p.isSet(connectOpt)) {
         const QStringList parts = p.value(connectOpt).split(':'_L1);
         if (parts.size() == 3) {
-            const QString t = parts[0].toUpper();
+            const QString t = parts[0].toLower();
             QTimer::singleShot(300, &gcs, [&gcs, t, parts] {
-                gcs.connectLink(t, parts[1], parts[2].toInt());
+                // "TCP" is the MAVLink one; the others by their id ("dji-udp")
+                gcs.connectType(t.contains('-'_L1) ? t : u"mavlink-"_s + t, parts[1], parts[2].toInt());
             });
         }
     }

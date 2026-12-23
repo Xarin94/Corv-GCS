@@ -1,4 +1,5 @@
 #include "gpu/TerrainRenderer.h"
+#include "gpu/RhiUtil.h"
 
 #include "core/DebugLog.h"
 
@@ -34,15 +35,7 @@ constexpr std::size_t kMaxUploadsPerFrame = 24;
 constexpr qsizetype kImageBytesPerFrame = 2 * 1024 * 1024;
 constexpr std::size_t kMaxQueuedImages = 4;   // taken from the manager and not on the GPU yet
 
-QShader loadShader(const QString &name)
-{
-    QFile f(name);
-    if (!f.open(QIODevice::ReadOnly)) {
-        LOG_E("gpu") << "shader missing:" << name;
-        return {};
-    }
-    return QShader::fromSerialized(f.readAll());
-}
+using rhi::loadShader;
 
 struct Ubuf {
     float viewProj[16];
@@ -54,6 +47,7 @@ struct Ubuf {
     float detailMap[4][4];
     float detailWin[4][4];
     float detailOn[4];
+    float sar[4];
 };
 
 struct Instance {
@@ -202,6 +196,8 @@ TerrainRenderer::TerrainRenderer(QRhi *rhi) : m_rhi(rhi)
     m_zoneSampler.reset(m_rhi->newSampler(QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None,
                                           QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge));
     m_zoneSampler->create();
+    m_noSar.reset(m_rhi->newTexture(QRhiTexture::R8, QSize(1, 1)));
+    m_noSar->create();
     // Satellite detail: a placeholder bound for the levels not in use (never sampled)
     m_noDetail.reset(m_rhi->newTexture(QRhiTexture::RGBA8, QSize(1, 1)));
     m_noDetail->create();
@@ -315,6 +311,61 @@ void TerrainRenderer::setGeoZones(const std::shared_ptr<const GeoZoneRaster> &ra
             0, 0, QRhiTextureSubresourceUploadDescription(f.data(), quint32(f.size() * 4)))));
     }
     m_zonesReady = true;
+}
+
+void TerrainRenderer::syncSar(double lat, double lon, LatLon sceneOrigin, TerrainFrame &f)
+{
+    const sarOverlay::State s = sarOverlay::state();
+    f.sarOn = s.on && s.serial > 0 && s.anchor.lat != 0;
+    if (!f.sarOn) return;
+    constexpr double tileM = sarOverlay::kTile * sarOverlay::kCellM;
+    const int tx = int(std::floor((lon - s.anchor.lon) * s.anchor.perLon / tileM)), ty = int(std::floor((lat - s.anchor.lat) * kMetersPerDegLat / tileM));
+    const bool away = std::max(std::abs(tx - m_sarTx - kSarTiles / 2), std::abs(ty - m_sarTy - kSarTiles / 2)) > kSarMoveTiles;
+    if (s.generation != m_sarGeneration || away) {
+        m_sarGeneration = s.generation;
+        m_sarTx = tx - kSarTiles / 2;
+        m_sarTy = ty - kSarTiles / 2;
+        m_sarSerial = 0;
+        m_sarClear = true;
+        m_sarPending.clear();
+    }
+    if (s.serial != m_sarSerial) {
+        for (auto &p : sarOverlay::read(m_sarSerial, m_sarTx, m_sarTy, kSarTiles)) m_sarPending.push_back(std::move(p));
+        m_sarSerial = s.serial;
+    }
+    const double north = s.anchor.lat + (m_sarTy + kSarTiles) * tileM / kMetersPerDegLat, west = s.anchor.lon + m_sarTx * tileM / s.anchor.perLon;
+    const GroundMeters nw = latLonToMeters(north, west, sceneOrigin);
+    const double side = kSarTiles * tileM, wide = side / s.anchor.perLon * kMetersPerDegLat * std::cos(sceneOrigin.lat * kDeg);
+    f.sarMap = QVector4D(float(nw.x), float(nw.z), float(1 / wide), float(1 / side));
+}
+
+void TerrainRenderer::applySar(QRhiResourceUpdateBatch *u)
+{
+    if (!m_sarClear && m_sarPending.empty()) return;
+    if (!m_sar) {
+        m_sar.reset(m_rhi->newTexture(QRhiTexture::R8, QSize(kSarSize, kSarSize)));
+        m_sar->create();
+        for (auto &[size, g] : m_grids) retireAll(g.srbs);   // the binding sets name the texture
+    }
+    if (m_sarClear) {
+        const QByteArray none(qsizetype(kSarSize) * kSarSize, '\0');
+        u->uploadTexture(m_sar.get(), QRhiTextureUploadDescription(QRhiTextureUploadEntry(0, 0, QRhiTextureSubresourceUploadDescription(none))));
+        m_sarClear = false;
+    }
+    std::vector<QRhiTextureUploadEntry> tiles;
+    tiles.reserve(m_sarPending.size());
+    for (const auto &p : m_sarPending) {
+        QRhiTextureSubresourceUploadDescription d(p->px.data(), quint32(p->px.size()));
+        d.setSourceSize(QSize(sarOverlay::kTile, sarOverlay::kTile));
+        d.setDestinationTopLeft(QPoint((p->tx - m_sarTx) * sarOverlay::kTile, (m_sarTy + kSarTiles - 1 - p->ty) * sarOverlay::kTile));
+        tiles.push_back(QRhiTextureUploadEntry(0, 0, d));
+    }
+    if (!tiles.empty()) {
+        QRhiTextureUploadDescription desc;
+        desc.setEntries(tiles.cbegin(), tiles.cend());
+        u->uploadTexture(m_sar.get(), desc);
+    }
+    m_sarPending.clear();
 }
 
 TerrainRenderer::~TerrainRenderer() = default;
@@ -605,6 +656,7 @@ std::unique_ptr<QRhiShaderResourceBindings> TerrainRenderer::makeSrb(QRhiTexture
         QRhiShaderResourceBinding::sampledTexture(6, QRhiShaderResourceBinding::FragmentStage, m_detail[1] ? m_detail[1].get() : m_noDetail.get(), m_detailSampler.get()),
         QRhiShaderResourceBinding::sampledTexture(7, QRhiShaderResourceBinding::FragmentStage, m_detail[2] ? m_detail[2].get() : m_noDetail.get(), m_detailSampler.get()),
         QRhiShaderResourceBinding::sampledTexture(8, QRhiShaderResourceBinding::FragmentStage, m_detail[3] ? m_detail[3].get() : m_noDetail.get(), m_detailSampler.get()),
+        QRhiShaderResourceBinding::sampledTexture(9, QRhiShaderResourceBinding::FragmentStage, m_sar ? m_sar.get() : m_noSar.get(), m_zoneSampler.get()),
     });
     p->create();
     return p;
@@ -653,11 +705,14 @@ void TerrainRenderer::prepare(const TerrainFrame &f, QRhiRenderPassDescriptor *r
     std::memcpy(ub.viewProj, f.viewProj.constData(), sizeof(ub.viewProj));
     ub.camPos[0] = f.camPos.x(); ub.camPos[1] = f.camPos.y(); ub.camPos[2] = f.camPos.z(); ub.camPos[3] = f.fogDensity;
     ub.extra[0] = f.triGrid; ub.extra[1] = f.triCenter.x(); ub.extra[2] = f.triCenter.z(); ub.extra[3] = f.lightTheme ? 1.f : 0.f;
+    ub.params[0] = f.linesOnly ? 1.f : 0.f;
     ub.params[1] = f.brightness;
     ub.params[2] = f.schematicRadius;
     ub.params[3] = f.schematic ? 1.f : 0.f;
     ub.zone[0] = f.zoneMap.x(); ub.zone[1] = f.zoneMap.y(); ub.zone[2] = f.zoneMap.z(); ub.zone[3] = f.zoneMap.w();
     ub.zone2[0] = f.zonesOn && m_zonesReady ? 1.f : 0.f;
+    ub.zone2[1] = f.sarOn && m_sar ? 1.f : 0.f;
+    ub.sar[0] = f.sarMap.x(); ub.sar[1] = f.sarMap.y(); ub.sar[2] = f.sarMap.z(); ub.sar[3] = f.sarMap.w();
     for (int l = 0; l < SatelliteDetail::kLevels; ++l) {
         const QVector4D &m = f.detail.map[std::size_t(l)], &w = f.detail.win[std::size_t(l)];
         ub.detailMap[l][0] = m.x(); ub.detailMap[l][1] = m.y(); ub.detailMap[l][2] = m.z(); ub.detailMap[l][3] = m.w();
@@ -687,10 +742,14 @@ void TerrainRenderer::prepare(const TerrainFrame &f, QRhiRenderPassDescriptor *r
             const QVector3D lo(float(d.x0), float(d.minH), float(d.z0));
             const QVector3D hi(float(d.x0) + w, float(d.maxH), float(d.z0) + h);
             if (!boxVisible(planes, lo, hi)) continue;
-            ++m_visible;
             // Distance to the nearest point of the box
             const QVector3D p = f.camPos;
             const QVector3D q(std::clamp(p.x(), lo.x(), hi.x()), std::clamp(p.y(), lo.y(), hi.y()), std::clamp(p.z(), lo.z(), hi.z()));
+            if (f.schematic && f.schematicRadius > 0.f) {
+                const float dx = p.x() - q.x(), dz = p.z() - q.z();
+                if (dx * dx + dz * dz > f.schematicRadius * f.schematicRadius) continue;
+            }
+            ++m_visible;
             const float dist = (p - q).length();
             const float mpp = std::max(1e-3f, dist) * lodPixelScale;
             // Ground spacing of the samples: 30.9 m for SRTM1, ~93 m for SRTM3

@@ -3,6 +3,7 @@
 #include "core/Clock.h"
 #include "core/DataRoot.h"
 #include "core/DebugLog.h"
+#include "core/Geo.h"
 #include "core/Settings.h"
 
 #include <QCoreApplication>
@@ -196,6 +197,10 @@ QSqlDatabase TileStore::db(const QString &provider)
 {
     auto it = m_connections.find(provider);
     if (it != m_connections.end()) return QSqlDatabase::database(*it, false);
+    // Reject anything other than a plain provider slug (prevents path traversal and SQL injection)
+    if (provider.isEmpty() || provider.size() > 64) return {};
+    for (QChar c : provider)
+        if (!c.isLetterOrNumber() && c != '-'_L1 && c != '_'_L1) return {};
     const QString name = u"tiles-"_s + provider;
     QSqlDatabase d = QSqlDatabase::addDatabase(u"QSQLITE"_s, name);
     d.setDatabaseName(DataRoot::tilesDir() + '/'_L1 + provider + u".mbtiles"_s);
@@ -206,7 +211,10 @@ QSqlDatabase TileStore::db(const QString &provider)
         q.exec(QStringLiteral("CREATE TABLE IF NOT EXISTS tiles (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, tile_data BLOB, "
                               "PRIMARY KEY (zoom_level, tile_column, tile_row))"));
         q.exec(u"CREATE TABLE IF NOT EXISTS metadata (name TEXT PRIMARY KEY, value TEXT)"_s);
-        q.exec(u"INSERT OR IGNORE INTO metadata VALUES ('name', '%1'), ('format', 'png'), ('type', 'baselayer')"_s.arg(provider));
+        q.prepare(u"INSERT OR IGNORE INTO metadata VALUES ('name', ?)"_s);
+        q.addBindValue(provider);
+        q.exec();
+        q.exec(u"INSERT OR IGNORE INTO metadata VALUES ('format', 'png'), ('type', 'baselayer')"_s);
         q.exec(u"PRAGMA journal_mode=WAL"_s);
         // A power cut may lose the last tiles, never the file: they are only a cache
         q.exec(u"PRAGMA synchronous=NORMAL"_s);
@@ -378,21 +386,12 @@ void TileStore::probe()
 
 // ── Bulk download ────────────────────────────────────────────────────────────
 
-namespace {
-int lonToX(double lon, int z) { return int(std::floor((lon + 180.0) / 360.0 * (1 << z))); }
-int latToY(double lat, int z)
-{
-    const double r = std::clamp(lat, -85.0511, 85.0511) * M_PI / 180;
-    return int(std::floor((1 - std::log(std::tan(r) + 1 / std::cos(r)) / M_PI) / 2 * (1 << z)));
-}
-} // namespace
-
 qint64 TileStore::tileCount(double north, double south, double west, double east, int zmin, int zmax)
 {
     qint64 n = 0;
     for (int z = zmin; z <= zmax; ++z) {
-        const qint64 xs = std::max(0, lonToX(east, z) - lonToX(west, z) + 1);
-        const qint64 ys = std::max(0, latToY(south, z) - latToY(north, z) + 1);
+        const qint64 xs = std::max(0, mercatorTileX(east, z) - mercatorTileX(west, z) + 1);
+        const qint64 ys = std::max(0, mercatorTileY(south, z) - mercatorTileY(north, z) + 1);
         n += xs * ys;
     }
     return n;
@@ -405,8 +404,8 @@ void TileStore::prefetchArea(const QString &provider, double north, double south
         ++m_bulkGen;
         m_bulk.provider = provider;
         for (int z = zmin; z <= zmax; ++z)
-            for (int y = latToY(north, z); y <= latToY(south, z); ++y)
-                for (int x = lonToX(west, z); x <= lonToX(east, z); ++x) m_bulk.tiles.append({z, x, y});
+            for (int y = mercatorTileY(north, z); y <= mercatorTileY(south, z); ++y)
+                for (int x = mercatorTileX(west, z); x <= mercatorTileX(east, z); ++x) m_bulk.tiles.append({z, x, y});
         m_bulk.total = int(m_bulk.tiles.size());
         m_bulk.running = true;
         LOG_I("tiles") << "offline download of" << m_bulk.total << provider << "tiles, zoom" << zmin << "-" << zmax;

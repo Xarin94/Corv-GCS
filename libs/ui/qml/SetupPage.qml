@@ -13,12 +13,13 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: 6; height: 6; radius: 3
         color: Theme.accentGreen
-        Rectangle { anchors.centerIn: parent; width: 12; height: 12; radius: 6; color: Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.22); z: -1 }
+        Rectangle { anchors.centerIn: parent; width: 12; height: 12; radius: 6; color: Theme.greenA(0.22); z: -1 }
     }
 
     readonly property var sections: ({ "CONNECTION": "connection", "CELLULAR LINK": "lte-link", "TELEMETRY FORWARD": "tel-forward", "RTK / GPS INJECT": "rtk-gps",
                                        "ACCELEROMETER": "accel-cal", "COMPASS": "compass-cal", "GYRO / BARO": "sensor-cal", "RADIO CAL": "radio-cal",
                                        "JOYSTICK / RC": "joystick", "FLIGHT MODES": "flight-modes", "FAILSAFE": "failsafe", "SERVO / RELAY": "servo-relay",
+                                       "DRONE ID": "drone-id", "FUNCTIONAL VIEW": "functional-view",
                                        "PID TUNING": "pid-tuning", "EXT TUNING": "ext-tuning", "VIBRATIONS": "vibration", "PARAMETERS": "parameters",
                                        "LOG DOWNLOAD": "log-download", "SIMULATION": "simulation", "LIDAR": "lidar", "ROS": "ros" })
     function reason(name) { return Plan.platformId.length > 0 ? Plan.setupReason(sections[name] || "") : "" }
@@ -38,12 +39,15 @@ Item {
         case "LOG DOWNLOAD": return Logs.downloading
         case "LIDAR": return Lidar.active
         case "ROS": return Ros.active
+        case "DRONE ID": return SetupCfg.paramRev >= 0 && SetupCfg.param("DID_ENABLE") === 1 && (SetupCfg.param("DID_WIFI_MODE") || 0) > 0
         }
         return false
     }
     function groupBusy(items) { return items.some(it => busy(it[0])) }
 
-    property var collapsed: { try { return JSON.parse(Gcs.setting("setup-nav-collapsed", "{}")) || {} } catch (e) { return {} } }
+    // Default specialized TOOLS group folded on first run so primary setup groups stay prominent
+    property var collapsed: { try { return JSON.parse(Gcs.setting("setup-nav-collapsed", "{\"tools\":true}")) || {} } catch (e) { return { tools: true } } }
+    readonly property var primaryPages: ({ "CONNECTION": true, "FLIGHT MODES": true, "FAILSAFE": true, "PARAMETERS": true })
     function setCollapsed(key, fold) {
         const c = Object.assign({}, collapsed)
         c[key] = fold
@@ -54,10 +58,11 @@ Item {
     readonly property var groups: [
         { name: "COMMS", items: [["CONNECTION", "Vehicle link · Serial / UDP / TCP"], ["CELLULAR LINK", "LTEtelem module · relay · E2E AES-256"],
                                  ["TELEMETRY FORWARD", "MAVLink mirror · UDP / Serial / LTM"], ["RTK / GPS INJECT", "NTRIP caster · Serial base"]] },
-        { name: "VEHICLE SETUP", items: [["ACCELEROMETER", "6 positions · Level · Simple"], ["COMPASS", "Onboard mag cal · 3D sphere"],
+        { name: "VEHICLE SETUP", items: [["FUNCTIONAL VIEW", "Buses, sensors and outputs · live state"], ["ACCELEROMETER", "6 positions · Level · Simple"], ["COMPASS", "Onboard mag cal · 3D sphere"],
                                          ["GYRO / BARO", "Gyro offsets · Ground pressure"], ["RADIO CAL", "RC input range"],
                                          ["JOYSTICK / RC", "Gamepad override"], ["FLIGHT MODES", "Mode switch mapping"],
-                                         ["FAILSAFE", "Battery · RC · GCS"], ["SERVO / RELAY", "Output functions"]] },
+                                         ["FAILSAFE", "Battery · RC · GCS"], ["SERVO / RELAY", "Output functions"],
+                                         ["DRONE ID", "Remote ID · Wi-Fi broadcast"]] },
         { name: "TUNING", items: [["PID TUNING", "Rate & attitude gains"], ["EXT TUNING", "Extended tuning"],
                                   ["VIBRATIONS", "IMU vibration & clipping"], ["PARAMETERS", "Full parameter list"]] },
         { name: "TOOLS", items: [["LOG DOWNLOAD", "SD card logs · DataFlash .bin"], ["SIMULATION", "SITL launcher"],
@@ -81,7 +86,7 @@ Item {
             ScrollBar.vertical: ScrollBar {
                 width: 4
                 policy: ScrollBar.AsNeeded
-                contentItem: Rectangle { radius: 2; color: Qt.rgba(1, 1, 1, 0.16) }
+                contentItem: Rectangle { radius: 2; color: Theme.veil(0.16) }
                 background: Item {}
             }
             Column {
@@ -121,7 +126,7 @@ Item {
                                     font.family: Theme.fontUi
                                     font.pixelSize: Theme.px(10)
                                     font.weight: Font.Bold
-                                    font.letterSpacing: 1.6
+                                    font.letterSpacing: 0.8
                                 }
                             }
                             StatusDot { anchors.right: parent.right; anchors.rightMargin: 14; visible: page.groupBusy(grp.modelData.items) }
@@ -165,10 +170,11 @@ Item {
                                         width: parent.width - 28
                                         elide: Text.ElideRight
                                         text: Theme.tr(navEntry.modelData[0])
-                                        color: navEntry.active ? Theme.textMain : (navMouse.containsMouse ? Theme.textMutedBright : Theme.textMuted)
+                                        color: navEntry.active ? Theme.textMain
+                                             : (navMouse.containsMouse ? Theme.textMutedBright : (page.primaryPages[navEntry.modelData[0]] ? Theme.textNav : Theme.textMuted))
                                         font.family: Theme.fontUi
-                                        font.pixelSize: Theme.px(11)
-                                        font.weight: navEntry.active ? Font.DemiBold : Font.Medium
+                                        font.pixelSize: Theme.px(page.primaryPages[navEntry.modelData[0]] ? 11.5 : 11)
+                                        font.weight: navEntry.active || page.primaryPages[navEntry.modelData[0]] ? Font.DemiBold : Font.Medium
                                         font.letterSpacing: 0.6
                                     }
                                     Text {
@@ -262,36 +268,41 @@ Item {
         }
         }
 
-        AccelCalPage { visible: page.current === "ACCELEROMETER"; anchors.fill: parent }
-        CompassCalPage { visible: page.current === "COMPASS"; anchors.fill: parent }
-        SensorCalPage { visible: page.current === "GYRO / BARO"; anchors.fill: parent }
-
-        RtkPage { visible: page.current === "RTK / GPS INJECT"; anchors.fill: parent }
-        TelForwardPage { visible: page.current === "TELEMETRY FORWARD"; anchors.fill: parent }
-        CellularLinkPage { visible: page.current === "CELLULAR LINK"; anchors.fill: parent }
-        JoystickPage { visible: page.current === "JOYSTICK / RC"; anchors.fill: parent }
-        FlightModesPage { visible: page.current === "FLIGHT MODES"; anchors.fill: parent }
-        FailsafePage { visible: page.current === "FAILSAFE"; anchors.fill: parent }
-        PidTuningPage { visible: page.current === "PID TUNING"; anchors.fill: parent }
-        ExtTuningPage { visible: page.current === "EXT TUNING"; anchors.fill: parent }
-        RadioCalPage { visible: page.current === "RADIO CAL"; anchors.fill: parent }
-        VibrationPage { visible: page.current === "VIBRATIONS"; anchors.fill: parent }
-        ServoRelayPage { visible: page.current === "SERVO / RELAY"; anchors.fill: parent }
-        LidarPage { visible: page.current === "LIDAR"; anchors.fill: parent }
-        RosPage { visible: page.current === "ROS"; anchors.fill: parent }
-        SimulationPage { visible: page.current === "SIMULATION"; anchors.fill: parent }
-
-        LogDownloadPage {
-            visible: page.current === "LOG DOWNLOAD"
-            x: Theme.pageGap; y: Theme.pageGap
-            width: parent.width - 2 * Theme.pageGap
-            height: parent.height - 2 * Theme.pageGap
+        // Subpages are instantiated on first open and kept alive so form state persists across switches
+        component LazyPage: Loader {
+            property string pageName
+            property bool everShown: false
+            property bool inset: false
+            x: inset ? Theme.pageGap : 0
+            y: inset ? Theme.pageGap : 0
+            width: inset ? parent.width - 2 * Theme.pageGap : parent.width
+            height: inset ? parent.height - 2 * Theme.pageGap : parent.height
+            visible: page.current === pageName
+            onVisibleChanged: if (visible) everShown = true
+            Component.onCompleted: if (visible) everShown = true
+            active: everShown
         }
-        ParametersPage {
-            visible: page.current === "PARAMETERS"
-            x: Theme.pageGap; y: Theme.pageGap
-            width: parent.width - 2 * Theme.pageGap
-            height: parent.height - 2 * Theme.pageGap
-        }
+
+        LazyPage { pageName: "ACCELEROMETER"; source: "AccelCalPage.qml" }
+        LazyPage { pageName: "COMPASS"; source: "CompassCalPage.qml" }
+        LazyPage { pageName: "GYRO / BARO"; source: "SensorCalPage.qml" }
+        LazyPage { pageName: "RTK / GPS INJECT"; source: "RtkPage.qml" }
+        LazyPage { pageName: "TELEMETRY FORWARD"; source: "TelForwardPage.qml" }
+        LazyPage { pageName: "CELLULAR LINK"; source: "CellularLinkPage.qml" }
+        LazyPage { pageName: "JOYSTICK / RC"; source: "JoystickPage.qml" }
+        LazyPage { pageName: "FLIGHT MODES"; source: "FlightModesPage.qml" }
+        LazyPage { pageName: "FAILSAFE"; source: "FailsafePage.qml" }
+        LazyPage { pageName: "PID TUNING"; source: "PidTuningPage.qml" }
+        LazyPage { pageName: "EXT TUNING"; source: "ExtTuningPage.qml" }
+        LazyPage { pageName: "RADIO CAL"; source: "RadioCalPage.qml" }
+        LazyPage { pageName: "VIBRATIONS"; source: "VibrationPage.qml" }
+        LazyPage { pageName: "SERVO / RELAY"; source: "ServoRelayPage.qml" }
+        LazyPage { pageName: "DRONE ID"; source: "DroneIdPage.qml" }
+        LazyPage { pageName: "FUNCTIONAL VIEW"; source: "FunctionalViewPage.qml"; onLoaded: item.openParam.connect((name) => { Params.tableFilter = name; page.current = "PARAMETERS" }) }
+        LazyPage { pageName: "LIDAR"; source: "LidarPage.qml" }
+        LazyPage { pageName: "ROS"; source: "RosPage.qml" }
+        LazyPage { pageName: "SIMULATION"; source: "SimulationPage.qml" }
+        LazyPage { pageName: "LOG DOWNLOAD"; source: "LogDownloadPage.qml"; inset: true }
+        LazyPage { pageName: "PARAMETERS"; source: "ParametersPage.qml"; inset: true }
     }
 }

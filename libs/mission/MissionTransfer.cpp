@@ -314,6 +314,14 @@ QList<RawItem> inavToItems(const QList<InavWp> &wps)
     return items;
 }
 
+std::optional<double> missionSpeedAt(const QList<RawItem> &items, int currentSeq, bool plane, int from)
+{
+    std::optional<double> v;
+    for (qsizetype i = std::max(0, from); i < std::min<qsizetype>(items.size(), currentSeq); ++i)
+        if (items[i].command == 178 && items[i].param2 > 0 && int(items[i].param1) == (plane ? 0 : 1)) v = items[i].param2;
+    return v;
+}
+
 QString missionCommandLabel(int command)
 {
     static const QHash<int, QString> names{

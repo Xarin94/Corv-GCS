@@ -1,7 +1,7 @@
 // Telemetry cell of the FLIGHT card (right column): Aviation Basic-T 2-column alignment
 // (Left column = Speed / Energy / Load; Right column = Altitude / Terrain Clearance).
-// Primary cells (top row: Airspeed | Altitude) are larger with a blue datum bar; secondary
-// cells below sit on the same 2-column grid so eye scan paths stay strictly vertical.
+// Primary cells (top row: Airspeed | Altitude) have larger figures; the others sit on the same
+// 2-column grid, so eye scan paths stay strictly vertical.
 import QtQuick
 
 Rectangle {
@@ -17,26 +17,15 @@ Rectangle {
 
     // Windows shorter than 1080 px get slightly tighter cells, so the telemetry column fits
     readonly property real dens: Math.max(0.78, Math.min(1, Theme.winH / 1040))
-    readonly property real padH: primary ? 11 : 10
+    readonly property real padH: 4
     readonly property real padV: Math.round((primary ? 8 : (compact ? 6 : 7)) * dens)
-    readonly property int valuePx: Math.round(Theme.textScale * dens * (primary ? Math.max(22, Math.min(30, width * 0.195))
-                                                             : Math.max(17, Math.min(compact ? 21 : 24, width * 0.142))))
+    readonly property int valuePx: Math.round(Theme.textScale * dens * (primary ? Math.max(20, Math.min(27, width * 0.175))
+                                                             : Math.max(15, Math.min(compact ? 19 : 21, width * 0.125))))
     implicitHeight: padV * 2 + lbl.implicitHeight + valRow.height + (primary ? 2 : 0)
 
-    radius: Theme.radiusSm
-    color: primary ? Theme.glassCellPrimary : Theme.glassCell
-    border.width: 1
-    border.color: primary ? Qt.rgba(Theme.accentBlue.r, Theme.accentBlue.g, Theme.accentBlue.b, 0.32) : Theme.borderSubtle
-
-    Rectangle {
-        visible: cell.primary
-        x: cell.alignRight ? parent.width - width : 0
-        y: 6
-        width: 2.5
-        height: parent.height - 12
-        radius: 1.25
-        color: Theme.accentBlue
-    }
+    // Flat: the card is the frame, a hairline parts the rows
+    color: "transparent"
+    Rectangle { x: cell.padH; anchors.bottom: parent.bottom; width: parent.width - 2 * cell.padH; height: 1; color: Theme.borderSection }
 
     Text {
         id: lbl
@@ -49,8 +38,8 @@ Rectangle {
         color: Theme.hudTextLbl
         font.family: Theme.fontUi
         font.pixelSize: Theme.px(cell.primary ? 11 : 10)
-        font.weight: Font.Bold
-        font.letterSpacing: 0.7
+        font.weight: Font.DemiBold
+        font.letterSpacing: 0.4
     }
 
     Item {
@@ -72,8 +61,8 @@ Rectangle {
                 elide: Text.ElideRight
                 text: cell.value
                 color: cell.valueColor
-                font.family: Theme.fontDisplay
-                font.weight: cell.primary ? Font.Bold : Font.DemiBold
+                font.family: Theme.fontFlight
+                font.weight: cell.primary ? Font.Bold : Font.Normal
                 font.pixelSize: cell.valuePx
                 font.features: { "tnum": 1 }
             }
@@ -82,7 +71,7 @@ Rectangle {
                 visible: cell.unit.length > 0
                 anchors.baseline: val.baseline
                 text: cell.unit
-                color: Theme.textMuted
+                color: Theme.hudTextLbl
                 font.family: Theme.fontData
                 font.pixelSize: Theme.px(cell.primary ? 12 : 11)
                 font.weight: Font.Medium

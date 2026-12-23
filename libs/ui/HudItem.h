@@ -3,10 +3,13 @@
 // Conformal symbology for a 60 degree vertical field of view: pitch ladder
 // and horizon, flight path marker (air-relative, AoA/SSA), ground-track
 // diamond, boresight, heading tape with track diamond and nav bug, bank scale
-// with sky pointer and slip/skid, VSI, flight mode
-// annunciator with waypoint line, wind arrow and the message list. Green when
-// armed (or demo), pulsing red/orange when disarmed, dark blue over the
-// light-theme schematic view, as in the Electron HUD.
+// with sky pointer and slip/skid, speed and altitude tapes, VSI, flight mode
+// annunciator, navigation compass and the message list.
+//
+// Colours follow FAA AC 25-11B (tables 5-1 and 5-2) and the Airbus PFD: scales
+// green, present values white, targets and guidance cyan, ground tan; amber
+// and red are left to alerts. Disarmed, the symbology is a steady grey; over
+// the light-theme schematic view it is dark.
 //
 // The guide's rule for the HUD cost ("HUD, strumenti e grafici"): a
 // QQuickPaintedItem paints in software and uploads a texture, so the HUD is
@@ -30,6 +33,7 @@
 #include <QQuickItem>
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace corv {
@@ -42,10 +46,23 @@ class HudMessages;
 struct HudFrame {
     std::shared_ptr<const VehicleState> s;
     Pose pose;
-    QColor color;
+    QColor color;                  // scales and symbols: green armed, grey disarmed
+    QColor target;                 // what the autopilot flies to (cyan)
+    bool armed = false;
+    double nowMs = 0;              // wall clock of the frame
     double W = 0, H = 0;           // HUD size
     double leftInset = 18;         // Unobstructed flight corridor left margin (clears CAS / left drawers)
     double rightInset = 20;        // Unobstructed flight corridor right margin (clears telemetry rail)
+    double bottomLeft = 0;         // the compass stays right of this
+    double bottomInset = 0;        // free height under the compass
+    double maxAgl = -1;            // the height that may be flown here, m above the ground (-1: no limit)
+    bool maxFirm = true;           // ... set by a prohibition, not by a conditional zone
+    std::optional<LatLon> gcsTarget;   // GCS OPTIONS -> TARGET
+    int altReference = 0;          // altref::Mode of the altitude tape
+    std::optional<double> ground;  // terrain under the vehicle, m MSL
+    bool onEllipsoid = false;      // the vehicle's own heights are above the ellipsoid
+    double altShift = 0;           // from MSL to that reference, m
+    double missionSpeed = -1;      // of the mission on the vehicle, m/s (-1: not known)
     double pxPerDeg = 12, pxPerRad = 12 * 57.29577951308232;
     bool pitchLocked = false;
     double pitchShift = 0;         // ladder shift reference (0 in horizon lock)
@@ -68,7 +85,25 @@ class HudItem : public QQuickItem
     /// (the flight view keeps it over the mini-map, following the map when a left drawer opens)
     Q_PROPERTY(double messagesLeft READ messagesLeft WRITE setMessagesLeft NOTIFY messagesLeftChanged)
     Q_PROPERTY(double messagesBottom READ messagesBottom WRITE setMessagesBottom NOTIFY messagesBottomChanged)
-    /// Light-theme schematic view underneath: the symbology turns dark blue
+    /// Room of the navigation compass, bottom centre: nothing of it left of bottomLeft, bottomInset free under it
+    Q_PROPERTY(double bottomLeft READ bottomLeft WRITE setBottomLeft NOTIFY bottomLeftChanged)
+    Q_PROPERTY(double bottomInset READ bottomInset WRITE setBottomInset NOTIFY bottomInsetChanged)
+    /// The height limit marked on the altitude tape and the mission's speed on the speed tape (-1: none)
+    Q_PROPERTY(double maxAgl MEMBER m_maxAgl NOTIFY limitsChanged)
+    Q_PROPERTY(bool maxFirm MEMBER m_maxFirm NOTIFY limitsChanged)
+    Q_PROPERTY(double missionSpeed MEMBER m_missionSpeed NOTIFY limitsChanged)
+    /// What the altitude tape is measured from (AltRef.mode), and whether the vehicle flies on ellipsoid heights
+    Q_PROPERTY(int altReference MEMBER m_altReference NOTIFY limitsChanged)
+    Q_PROPERTY(bool onEllipsoid MEMBER m_onEllipsoid NOTIFY limitsChanged)
+    /// The target set in GCS OPTIONS, for the compass
+    Q_PROPERTY(bool targetActive MEMBER m_targetActive NOTIFY limitsChanged)
+    Q_PROPERTY(double targetLat MEMBER m_targetLat NOTIFY limitsChanged)
+    Q_PROPERTY(double targetLon MEMBER m_targetLon NOTIFY limitsChanged)
+    /// Where the mode line ends, HUD y: what else comes up at the top centre goes under it
+    Q_PROPERTY(double modeLineBottom READ modeLineBottom NOTIFY modeLineBottomChanged)
+    /// Both tapes have room and are drawn: speed and altitude need no other place on the screen
+    Q_PROPERTY(bool tapesShown READ tapesShown NOTIFY tapesShownChanged)
+    /// Light-theme schematic view underneath: the symbology turns dark
     Q_PROPERTY(bool lightScene READ lightScene WRITE setLightScene NOTIFY lightSceneChanged)
     Q_PROPERTY(double cpuMs READ cpuMs NOTIFY statsChanged)
     Q_PROPERTY(double cpuMsMax READ cpuMsMax NOTIFY statsChanged)
@@ -93,6 +128,12 @@ public:
     void setMessagesLeft(double v);
     double messagesBottom() const { return m_messagesBottom; }
     void setMessagesBottom(double v);
+    double bottomLeft() const { return m_bottomLeft; }
+    void setBottomLeft(double v);
+    double bottomInset() const { return m_bottomInset; }
+    void setBottomInset(double v);
+    double modeLineBottom() const { return m_modeLineBottom; }
+    bool tapesShown() const { return m_tapesShown; }
     bool lightScene() const { return m_lightScene; }
     void setLightScene(bool v);
     double cpuMs() const { return m_cpuMs; }
@@ -117,6 +158,11 @@ signals:
     void rightInsetChanged();
     void messagesLeftChanged();
     void messagesBottomChanged();
+    void bottomLeftChanged();
+    void bottomInsetChanged();
+    void limitsChanged();
+    void tapesShownChanged();
+    void modeLineBottomChanged();
     void lightSceneChanged();
     void statsChanged();
 
@@ -139,7 +185,17 @@ private:
     double m_messagesLeft = 0;
     double m_messagesBottom = 60;
     bool m_lightScene = false;
-    double m_flash = 0;
+    double m_bottomLeft = 0;
+    double m_bottomInset = 0;
+    double m_maxAgl = -1;
+    bool m_maxFirm = true;
+    double m_missionSpeed = -1;
+    int m_altReference = 0;
+    bool m_onEllipsoid = false;
+    bool m_targetActive = false;
+    double m_targetLat = 0, m_targetLon = 0;
+    bool m_tapesShown = true;
+    double m_modeLineBottom = 40;
     bool m_prevArmed = false;
     int m_prevSystemId = -1;
     QElapsedTimer m_clock;
@@ -148,7 +204,8 @@ private:
     // ladder and the sky pointer live in it, clipped below the heading tape
     QQuickItem *m_ladderClip = nullptr;
     QQuickItem *m_rollFrame = nullptr;
-    QQuickItem *m_headingClip = nullptr;
+    QQuickItem *m_speedClip = nullptr;
+    QQuickItem *m_altClip = nullptr;
     std::vector<HudInstrument *> m_instruments;
     HudMessages *m_messages = nullptr;
     QMetaObject::Connection m_frameConn;

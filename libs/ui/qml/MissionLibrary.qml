@@ -24,7 +24,7 @@ Rectangle {
         width: sbText.implicitWidth + 18
         height: 24
         radius: Theme.radiusSm
-        color: sh.hovered ? (danger ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.16) : Theme.bgControlHover) : Theme.bgControl
+        color: sh.hovered ? (danger ? Theme.redA(0.16) : Theme.bgControlHover) : Theme.bgControl
         border.color: sh.hovered ? (danger ? Theme.statusRed : Theme.borderHover) : Theme.borderInput
         border.width: 1
         Text {
@@ -50,7 +50,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             text: qsTr("MISSION LIBRARY")
             color: Theme.textMain
-            font.family: Theme.fontDisplay; font.pixelSize: Theme.px(15); font.weight: Font.Bold; font.letterSpacing: 2.5
+            font.family: Theme.fontDisplay; font.pixelSize: Theme.px(15); font.weight: Font.Bold; font.letterSpacing: 1.0
         }
         Rectangle {
             x: parent.width - 28 - width
@@ -100,7 +100,7 @@ Rectangle {
             y: toolbar.height + 16
             text: qsTr("SAVED MISSIONS")
             color: Theme.textMuted
-            font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Bold; font.letterSpacing: 1.5
+            font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Bold; font.letterSpacing: 0.8
         }
         Rectangle {
             id: missionsBox
@@ -133,7 +133,7 @@ Rectangle {
                     readonly property bool current: modelData.id === Plan.currentMissionId
                     width: ListView.view.width
                     height: Math.max(mainCol.implicitHeight, 26) + 18
-                    color: current ? Qt.rgba(76 / 255, 154 / 255, 1, 0.10) : rowHover.hovered ? Theme.bgSurfaceHover : "transparent"
+                    color: current ? Theme.accentA(0.10) : rowHover.hovered ? Theme.bgSurfaceHover : "transparent"
                     HoverHandler { id: rowHover }
                     Rectangle { visible: row.current; width: 2.5; height: parent.height; color: Theme.accentBlue }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.borderSubtle }
@@ -166,7 +166,7 @@ Rectangle {
             y: missionsBox.y + missionsBox.height + 16
             text: qsTr("FLIGHT LOGS")
             color: Theme.textMuted
-            font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Bold; font.letterSpacing: 1.5
+            font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Bold; font.letterSpacing: 0.8
         }
         Rectangle {
             y: logsTitle.y + logsTitle.height + 8

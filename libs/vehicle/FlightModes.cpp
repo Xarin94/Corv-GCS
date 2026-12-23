@@ -1,5 +1,8 @@
 #include "vehicle/FlightModes.h"
 
+#include "link/LinkTypes.h"
+#include "link/dji/DjiNames.h"
+
 #include <QHash>
 #include <map>
 
@@ -28,6 +31,14 @@ const ModeMap kSub = {{0, "STABILIZE"}, {1, "ACRO"}, {2, "ALT_HOLD"}, {3, "AUTO"
 const ModeMap kInav = {{0, "MANUAL"}, {1, "ACRO"}, {2, "ANGLE"}, {3, "HORIZON"}, {4, "ALTHOLD"}, {5, "POSHOLD"},
                        {6, "COURSE HOLD"}, {7, "CRUISE"}, {8, "WAYPOINT"}, {9, "RTH"}, {10, "FAILSAFE"}};
 
+// What DJI Fly's N / S / C switch and its automatic modes set (N is GPS here)
+const ModeMap kDji = {
+    {0, "MANUAL"}, {1, "ATTI"}, {2, "ATTI"}, {3, "ATTI"}, {4, "HOVER"}, {5, "GPS"}, {6, "GPS"}, {7, "COURSE LOCK"}, {8, "HOME LOCK"},
+    {9, "ORBIT"}, {10, "TAKE-OFF"}, {11, "TAKE-OFF"}, {12, "LANDING"}, {13, "LANDING"}, {14, "WAYPOINT"}, {15, "GO HOME"},
+    {16, "TAPFLY"}, {17, "JOYSTICK"}, {19, "CINE"}, {23, "ATTI"}, {24, "DRAW"}, {25, "FOLLOW ME"}, {26, "ACTIVETRACK"}, {27, "TAPFLY"},
+    {28, "PANO"}, {30, "FPV"}, {31, "SPORT"}, {32, "BEGINNER"}, {33, "LANDING"}, {35, "TERRAIN"}, {36, "PALM"}, {37, "QUICKSHOT"},
+    {38, "TRIPOD"}, {39, "SPOTLIGHT"}, {41, "MOTORS ON"}, {43, "GENTLE"}, {58, "MASTERSHOT"}};
+
 const ModeMap &mapOf(Table t)
 {
     switch (t) {
@@ -35,6 +46,7 @@ const ModeMap &mapOf(Table t)
     case Table::Rover: return kRover;
     case Table::Sub: return kSub;
     case Table::Inav: return kInav;
+    case Table::Dji: return kDji;
     case Table::Copter: break;
     }
     return kCopter;
@@ -48,7 +60,11 @@ bool isSubType(int t) { return t == 12; }
 
 Table tableFor(int vehicleType, const QString &connectionType)
 {
-    if (connectionType.startsWith("msp"_L1)) return Table::Inav;
+    switch (linktype::protocolOf(connectionType)) {
+    case linktype::Protocol::Msp: return Table::Inav;
+    case linktype::Protocol::Dji: return Table::Dji;
+    default: break;
+    }
     if (isPlaneType(vehicleType)) return Table::Plane;
     if (isRoverType(vehicleType)) return Table::Rover;
     if (isSubType(vehicleType)) return Table::Sub;
@@ -57,13 +73,16 @@ Table tableFor(int vehicleType, const QString &connectionType)
 
 QString name(std::uint32_t customMode, int vehicleType, const QString &connectionType)
 {
-    const ModeMap &m = mapOf(tableFor(vehicleType, connectionType));
+    const bool isDji = dji::isDjiMode(customMode);   // from a replayed log too
+    if (isDji) customMode &= 0xFFFF;
+    const ModeMap &m = mapOf(isDji ? Table::Dji : tableFor(vehicleType, connectionType));
     const auto it = m.find(int(customMode));
     return it != m.end() ? QString::fromLatin1(it->second) : u"MODE_%1"_s.arg(customMode);
 }
 
 int number(const QString &n, int vehicleType, const QString &connectionType)
 {
+    if (linktype::receiveOnly(connectionType)) return -1;
     for (const auto &[num, nm] : mapOf(tableFor(vehicleType, connectionType)))
         if (n == QLatin1String(nm)) return num;
     return -1;
@@ -72,6 +91,7 @@ int number(const QString &n, int vehicleType, const QString &connectionType)
 QList<QPair<int, QString>> available(int vehicleType, const QString &connectionType)
 {
     QList<QPair<int, QString>> out;
+    if (linktype::receiveOnly(connectionType)) return out;
     for (const auto &[num, nm] : mapOf(tableFor(vehicleType, connectionType))) out << qMakePair(num, QString::fromLatin1(nm));
     return out;
 }
@@ -119,7 +139,12 @@ QString modeClass(const QString &n)
         {u"RTL"_s, u"emergency"_s}, {u"LAND"_s, u"emergency"_s},
         {u"QRTL"_s, u"emergency"_s}, {u"QLAND"_s, u"emergency"_s},
         {u"SMART_RTL"_s, u"emergency"_s}, {u"AUTO_RTL"_s, u"emergency"_s},
-        {u"SURFACE"_s, u"emergency"_s}};
+        {u"SURFACE"_s, u"emergency"_s},
+        // DJI
+        {u"ATTI"_s, u"manual"_s}, {u"GPS"_s, u"assisted"_s}, {u"CINE"_s, u"assisted"_s}, {u"TRIPOD"_s, u"assisted"_s},
+        {u"TAKE-OFF"_s, u"auto"_s}, {u"WAYPOINT"_s, u"auto"_s}, {u"ACTIVETRACK"_s, u"auto"_s}, {u"SPOTLIGHT"_s, u"auto"_s},
+        {u"QUICKSHOT"_s, u"auto"_s}, {u"MASTERSHOT"_s, u"auto"_s}, {u"ORBIT"_s, u"auto"_s},
+        {u"GO HOME"_s, u"emergency"_s}, {u"LANDING"_s, u"emergency"_s}};
     return cat.value(n);
 }
 

@@ -13,7 +13,7 @@ to use it in the [wiki](https://xarin94.github.io/Corv-GCS/).
 | Phase | Content | State |
 | --- | --- | --- |
 | 1 Foundations | CMake, presets, frameless QML window, CI on three systems (Qt for Windows installed by `tools/ci/install-qt-windows.py`: aqtinstall 3.3 does not know the 6.12 repository layout), Linux AppImage (`tools/build-appimage.sh`), Windows NSIS installer (`tools/package-windows.ps1`: per user, choice of folder, VC++ runtime app-local, 35 MB with the bundled LTE cells and SDL3) and portable zip, macOS DMG (bundle, macdeployqt, universal, ad-hoc signed), all three built by CI and attached to the GitHub release of a `v*` tag (the tag is the version the program reports); update check at start against the public repository's releases, one-click install (Windows setup `/UPDATE`, AppImage replaced in place, DMG opened) | Done; signed / notarized packages not yet |
-| 2 Link and state | MAVLink (ardupilotmega + development + CORV_CELL_INFO), serial / UDP / TCP, demux, tlog, trace, StateMapper, PoseSmoother, commands, connection manager, `corv-link-cli`; MAVLink FTP and @PARAM/param.pck (READ ALL in 0.08 s on SITL); cellular link to an LTEtelem module through the relay (TLS, CRV3 Ed25519 access, AES-256-GCM end to end, replay window, reconnection; OpenSSL libcrypto); RTK / GPS inject (NTRIP caster with sourcetable and GGA, serial base, GPS_RTCM_DATA); telemetry forward (MAVLink mirror over UDP client / server / serial with write access, LTM); MSP v1 / v2 over serial and TCP (INAV / Betaflight state, INAV mission read and write) | Done, tried on SITL and against independent fakes of caster, relay, module and an MSP board; MSP on a real board to try |
+| 2 Link and state | MAVLink (ardupilotmega + development + CORV_CELL_INFO), serial / UDP / TCP, demux, tlog, trace, StateMapper, PoseSmoother, commands, connection manager, `corv-link-cli`; MAVLink FTP and @PARAM/param.pck (READ ALL in 0.08 s on SITL); cellular link to an LTEtelem module through the relay (TLS, CRV3 Ed25519 access, AES-256-GCM end to end, replay window, reconnection; OpenSSL libcrypto); RTK / GPS inject (NTRIP caster with sourcetable and GGA, serial base, GPS_RTCM_DATA); telemetry forward (MAVLink mirror over UDP client / server / serial with write access, LTM); MSP v1 / v2 over serial and TCP (INAV / Betaflight state, INAV mission read and write); DJI telemetry (Air 3S) from the bridge on the controller over Bluetooth serial, USB or Wi-Fi, receive-only: `libs/link/dji`, `docs/dji.md`; its obstacle map in the LiDAR cloud, its motors in ROTOR LOAD | Done, tried on SITL and against independent fakes of caster, relay, module and an MSP board; MSP on a real board to try |
 | 3 Terrain 3D | HGT store with automatic download of Copernicus DEM GLO-30 tiles (cloud-optimised GeoTIFF, float32, deflate with the floating-point predictor, converted to SRTM1 `.hgt` in `<data>/terrain/glo30`; SRTM1 from AWS where GLO-30 has none; an SRTM tile on disk is replaced by its GLO-30 copy and its chunks rebuilt; each tile takes its south row and east column from its neighbours so the seams match; SRTM voids filled for drawing, still no data for AGL and the autopilot), 1/30 degree chunks, QRhi renderer with texture-array heights, screen-space LOD (near the camera, patches of 8 x 8 samples with their own level, 2x / 4x Catmull-Rom subdivision through the samples, skirts against the cracks between levels), per-pixel hillshade in the schematic view, schematic shader, fog, satellite imagery on the chunks (zoom bands by distance, BC1 texture arrays with mips; RGBA8 on the OpenGL backend, where BC1 arrays sample black on Mesa); overlays in screen-space thick lines with a ghost pass (trail, predicted trajectory corridor, home, mission route with symbols and loiter rings, ADS-B contacts, ownship ring); vehicle models (GLB of the vehicle type, model scale); first person with arrow-key look-around and horizon lock, third person orbit (drag, wheel); terrain clipping (off / vehicle / all); water surface grid and underwater specks; sun for the time and place; text labels (HOME, mission items, traffic) from a glyph atlas; SatelliteDetail (four clipmap textures of zoom 17-20 around the vehicle, SYS CONFIG → SATELLITE DETAIL); outlines of the schematic view (ridges and skyline found in the depth, three passes); UAS geozones painted on the terrain; LTE cell poles and the dashed link to the serving mast; debug server (`--debug-port`) | Image parity measurements; the vehicle model is not outlined (it was in Electron) |
 | 4 Flight screen | HUD as separate instruments (HUDRenderer.js port, GPU tint, repaint on a pixel of change: 0.1-0.3 ms mean, under 1.5 ms worst per frame), command bar, connection sidebar, telemetry cells, mini-map, annunciator column (warnings / cautions, STATUSTEXT holds, silence on click, demo sequencer), EKF STATUS bar (ArduPilot EKF3 charts, flags, 5 Hz rates while open), FFT bar (strongest lines, live spectrum with peak hold, 60 s waterfall, logarithmic frequency axis), ROTOR LOAD schematic (per-motor PWM gauges on the airframe layout, built from the SERVOn_FUNCTION assignments: MotorN on the ring, a quadplane's pusher or a twin's engines in the middle; SAIL · RUDDER dials for a sailboat; FLAPS indicator over it for flap / flaperon outputs, Airbus EIS style, −10° to +30°; servo parameters read only while it is enabled), mode change banner, ADS-B traffic table (OpenSky every 30 s and ADSB_VEHICLE), LTE cell rows of the position box (LTE OVERLAY) | A full SITL flight |
 | 5 Mission | RouteModel, RouteCompiler (INAV too), MissionTransfer, MissionStore v2, Platforms, RadioLink, FLIGHT PLAN page with undo/redo, layered map, profile with radio band, mission library, upload / read (MAVLink, and INAV over MSP); mission in 3D; UAS geozones (EU ED-269 / ED-318 files, FAA, DFS DIPUL, IGN, ENAIRE, BAZL) on the map with legend, tooltips and annunciators | Parity tests with missions saved by Electron, transfer on SITL |
@@ -35,12 +35,13 @@ libs/services log replay (.tlog / .bin index, replay engine on the log thread), 
               geozones, LTE cell database (CellDb)
 libs/scene    renderer-neutral data (TerrainData, models, geozones, cell overlay)
 libs/gpu      QRhi renderer and the SceneItem (the only code that includes QRhi)
+libs/detect   people and vehicles in the picture (ncnn, optional), their contacts on the ground
 libs/video    FPV: RTSP client, RTP, decoder (FFmpeg, optional)
 libs/ui       QML module Corv.Ui: HUD instruments, view models, windows
 app/          main.cpp, TestDriver (test commands), DebugServer (--debug-port)
 shaders/      Vulkan-style GLSL, baked by qsb at build time
 tools/        corv-link-cli, MAVLink generator (corv.xml), build and package scripts, debug-client.py,
-              rtsp-sim.py (a fake RTSP camera)
+              rtsp-sim.py (a fake RTSP camera), camgeo-test/ (the camera geolocation end to end)
 resources/    fonts, icons, vehicle models, SITL defaults, i18n/ (the Chinese interface),
               celldb/ (the bundled LTE cells)
 tests/        Qt Test suites (the ones of 1.x ported, and new ones)
@@ -102,6 +103,27 @@ Elevation tiles: Copernicus GLO-30 in `<data root>/terrain/glo30` first, then `.
 `topo/` next to the executable, `<data root>/terrain`, the project's `topo/` in development, or
 folders listed in `CORV_TOPO_DIRS`. `tst_glo30` converts a real tile when given one:
 `CORV_GLO30_SAMPLE=<...N45_00_E009_00_DEM.tif> CORV_GLO30_OUT=<file.hgt>`.
+
+Captures of the DJI bridge (`*.ndjson`) are decoded whole by `tst_dji` when it is told where they are:
+`CORV_DJI_RECORDINGS=<folder> ctest -R tst_dji`. They hold positions and serial numbers: never in this
+repository. `tools/dji-sim.py --replay` plays one into the program at its own pace.
+
+Camera geolocation end to end (`tools/camgeo-test`, with `numpy` and `pillow`): a vehicle holding still over
+Innsbruck with a known attitude and a camera that sees magenta crosses on chosen pixels; each pixel's ray is
+marched over the tile N47E011 apart from the GCS's code, for the ground truth. The tile scene.py reads
+(`CAMGEO_HGT`) has to be the one the GCS has (`$CAMGEO_DIR/data/terrain/glo30/N47E011.hgt`):
+
+```sh
+export CAMGEO_DIR=/tmp/camgeo CAMGEO_HGT=/tmp/camgeo/data/terrain/glo30/N47E011.hgt
+python tools/camgeo-test/scene.py                         # scenario.json, scene.h264
+python tools/rtsp-sim.py --file $CAMGEO_DIR/scene.h264 &
+python tools/camgeo-test/mockvehicle.py 5770 &            # --gimbal: the camera is on a gimbal
+CORV_DATA_ROOT=$CAMGEO_DIR/data corv-gcs --connect tcp:127.0.0.1:5770 --debug-port 47800 &
+python tools/camgeo-test/drive.py 47800                   # clicks the crosses it finds on screen (--gimbal)
+python tools/camgeo-test/more.py 47800                    # video delay, flat ground, AR / 3D / map, SYS CONFIG
+```
+
+drive.py fails past 3 m off a target; on 2026-12-16 the worst was 2.8 m at 951 m, under a pixel of the picture.
 
 Render measurements with the debug server (`stats`): `QSG_RHI_PROFILE=1` makes the scene graph
 keep GPU timestamps, reported as `gpuMs` (a whole frame), next to `terrainTriangles`;
@@ -168,8 +190,11 @@ imagery) and there is no cellular link. Gradle un-gzips `.gz` assets: the bundle
 
 On a phone or tablet (`Theme.mobile`) the 3D view starts light (main.cpp: TERRAIN DETAIL LIGHT, a
 vertex every ~30 m, 15 km of terrain, 5 km of imagery, no zoom 17-20 detail, ECO resolution,
-30 FPS), text at 115 % (SYS CONFIG → TEXT SIZE), one view at a time (the 2D / 3D button of the
-header), the data stacked in a narrow side bar.
+30 FPS), text at 115 % (SYS CONFIG → TEXT SIZE), one view at a time (the 2D / 3D button on top of
+the view tools), the data stacked in a narrow side bar. The tabs have short names and the health
+chips are drawn smaller where they do not fit beside them. `--mobile` gives the same layout on a
+desktop, for tests: with a window of a phone's size in points (960 × 432) and `QT_SCALE_FACTOR` for
+its density.
 
 The Android side lives in `packaging/android/src/com/corvsystems/gcs`: `UsbSerial.java` (the serial
 ports are the USB devices: CDC-ACM boards, FTDI, CP210x and CH34x radios, through the USB host API;
@@ -180,7 +205,9 @@ goes on with the screen off or another application in front; the interface stops
 (REMEMBER KEY of the cellular link encrypted with an Android Keystore key). Documents from the file
 dialog are `content://` URLs (`core/FileUrl.h`); a log for LOG REPLAY is copied first. Not yet: USB
 serial for RTK / GPS INJECT and TELEMETRY FORWARD (they still open QSerialPort), FPV video (an FFmpeg
-build for Android), joysticks.
+build for Android), and with it camera geolocation, SAR SURVEY and people and vehicles (ncnn),
+joysticks. DJI over the USB cable goes through `adb`, which a phone does not have: DJI Wi-Fi (UDP)
+or serial there.
 
 Release signing: `tools/build-android.sh --signing FILE --install`, FILE holding `keystore=`, `alias=`
 and `password=` lines of a key kept outside the repository. An APK signed with another key (the debug

@@ -7,16 +7,17 @@ description: The FLIGHT DATA tab element by element — view buttons, HUD, the r
 # Flight screen
 
 The **FLIGHT DATA** tab: the terrain ahead in 3D, an aviation-style head-up display over it, the
-annunciators beside it, a mini-map, and two bars that split the work:
+annunciators beside it, a mini-map, and around it:
 
 - the **right column** shows what the vehicle is doing, one glass card per function over the 3D
   view: FLIGHT (the six data cells in an aviation 2-column matrix: speeds and load on the left,
   altitudes and clearance on the right), NAVIGATION (the mission's progress, the waypoint, home, the
   target, coordinates), TRAFFIC and CELLULAR LINK; the annunciators stand at the top left, the
   rotor load floats by the mini-map;
-- the **command bar** along the bottom splits outputs (left) from inputs (right): arming state and
-  flight time, the health of link, GNSS, battery and navigation filter (each clickable to open its
-  settings or diagnostics), then the flight mode and mode buttons, the mission speed, and ARM / DISARM.
+- the **header** along the top has the tabs and, on its right, the health of link, GNSS, battery and
+  navigation filter, each clickable to open its settings or diagnostics;
+- the **command bar** along the bottom has the commands: altitude reference and flight time, the flight mode and
+  mode buttons, the mission speed, and ARM / DISARM.
 
 This page goes through it element by element.
 
@@ -25,19 +26,22 @@ This page goes through it element by element.
 | Where | What | Section |
 |-------|------|---------|
 | Top edge of the window | Title bar (minimise, maximise, close) — appears when the mouse reaches the top edge | [Window](#window-header-and-tabs) |
-| Top, left | **CORV SYSTEMS** (opens corvsystems.com), the tabs, the **FPS** counter | [Window](#window-header-and-tabs) |
-| Top, right | The view buttons (five 3D/FPV switches on FLIGHT DATA, plus the global theme switch) | [View buttons](#view-buttons) |
+| Top, left | **CORV SYSTEMS** (opens corvsystems.com), the tabs | [Window](#window-header-and-tabs) |
+| Top, right | System health (LINK, GNSS, BATT, EKF), the vehicle shown, the theme | [System health](#system-health) |
+| Bottom right, beside the right column | The view buttons (FPV, satellite, 1P / 3P, horizon lock, trajectory) and the FPS | [View buttons](#view-buttons) |
 | Centre | The Basic-T HUD over the 3D view | [The HUD](#the-hud) |
-| Right | The right column: FLIGHT (2-column Speed/Altitude matrix, wind), NAVIGATION, TRAFFIC, CELLULAR LINK | [Right column](#right-column) |
+| Right | The right column: FLIGHT (2-column Speed/Altitude matrix), NAVIGATION, TRAFFIC, CELLULAR LINK | [Right column](#right-column) |
 | Top left | Annunciators: red warnings (pulsing), amber cautions (3× onset pulse, then steady) | [Annunciators](#annunciators) |
 | Under the annunciators | Zone flags: NO-FLY, MAX n m, ALT LIMIT, when RESTRICTED ZONES is on | [Restricted zones](#restricted-zones) |
 | Left edge | EKF STATUS tab; open, a bar with three charts of the estimator's last 20 s | [EKF status](#ekf-status) |
+| Left edge, under it | SENSORS tab; open, the readings of the vehicle's own sensors | [Sensors](#sensors) |
 | Left edge, under it | FFT tab; open, the IMU vibration spectrum now and over the last 60 s | [Vibration FFT](#vibration-fft) |
 | Over the mini-map | Autopilot messages | [Messages and banners](#messages-and-banners) |
 | Bottom centre | LIDAR and ROS strips, when those features are on (lifted above the replay bar) | [Strips](#lidar-and-ros-strips) |
 | Bottom left | Mini-map (with touch-accessible + / − zoom buttons) | [Mini-map](#mini-map) |
 | Bottom, right of the mini-map | Rotor load, flaps, or sail and rudder | [Rotor load](#rotor-load) |
-| Bottom | Command bar: state, health, commands | [Command bar](#command-bar) |
+| Beside them | CAMERA MARKS: the points located on the camera picture | [Locating points](#locating-points-on-the-picture) |
+| Bottom | Command bar: arming state and commands | [Command bar](#command-bar) |
 | Left edge, under FFT | GCS OPTIONS tab: the side panel (vehicle, actions, RTL, target, messages, log replay) | [Side panel](side-panel.md) |
 
 ## Window, header and tabs
@@ -45,9 +49,9 @@ This page goes through it element by element.
 - **Title bar**: the window has no system frame. Move the mouse to the very top edge and the
   minimise / maximise / close buttons slide in; the bar is also the drag handle to move the window.
 - **CORV SYSTEMS** (top left) opens the CORV Systems website in the browser.
-- **FPS** (top right of the header): frames per second the 3D view is drawing. 60 is the target (30
-  with *FRAME RATE: 30 FPS (ECO)* in [SYS CONFIG → 3D VIEW](sys-config.md#3d-view)).
-- **SYS ID selector** (next to FPS): the primary vehicle — the one this page shows — and how many
+- **System health** (right of the header): LINK, GNSS, BATT and EKF, on every tab — see
+  [System health](#system-health).
+- **SYS ID selector** (next to it): the primary vehicle — the one this page shows — and how many
   are connected; open it to pick another. See
   [Several vehicles at once](getting-started.md#several-vehicles-at-once).
 - **Tabs**: **FLIGHT DATA** (this page), **FLIGHT PLAN** ([mission planning](mission-planning.md)),
@@ -56,12 +60,14 @@ This page goes through it element by element.
 
 ## View buttons
 
-The square buttons in the top-right corner. A highlighted button is on. The keys work on the flight
+The column of buttons at the bottom right of the 3D view, beside the telemetry (the theme button is in
+the header). A highlighted button is on. Under them, the frames per second the view is drawing: 60 is
+the target (30 with *FRAME RATE: 30 FPS (ECO)* in [SYS CONFIG → 3D VIEW](sys-config.md#3d-view)). The keys work on the flight
 screen only, never while typing in a field.
 
 | Button | Key | Off → On |
 |--------|-----|----------|
-| **FPV camera** (camera icon) | | Cycles three states: **1st click** the video stream full screen instead of the 3D view; **2nd click** AR — the video with the 3D route, home and HUD blended over it (terrain hidden); **3rd click** back to the 3D view. See [FPV video](#fpv-video). |
+| **FPV camera** (camera icon) | | Cycles three states: **1st click** the video stream full screen instead of the 3D view; **2nd click** AR — the video with the isolines, the route, the trail, the predicted trajectory and the traffic over it, seen from where the camera is and looks, with its zoom; **3rd click** back to the 3D view. See [FPV video](#fpv-video). |
 | **Satellite** (map icon) | **M** | On: satellite imagery draped on the terrain. Off: the **schematic chart** — black sky, contour lines, ridge lines ([below](#schematic-chart)). |
 | **1P / 3P** | | **1P** first-person view from the aircraft's nose; **3P** chase camera behind and above it. The label shows the current view. |
 | **Horizon lock** | **T** | In first person, the camera stops pitching with the aircraft: the horizon stays level and only heading and bank show. Useful on a rolling boat or a pitching plane. |
@@ -86,20 +92,43 @@ draws them, so the picture reads at a glance:
 - **Flight-path marker** (the small circle with wings): where the aircraft is actually moving through
   the air, with the wind estimate taken out — not just where the nose points. On a crabbing plane it
   sits off to the side; in a climb it sits above the horizon.
-- **Speed box** (left of the pitch ladder: IAS on fixed-wing or aircraft with an airspeed sensor, GS
-  only on ArduRover, boats, ArduSub and copters without airspeed)
-  and **altitude box** (right of the pitch ladder: MSL with RALT / AGL underneath), the **VS** tape
-  (vertical speed, m/s) beside the altitude, **heading tape** along the top.
-- **Top FMA line**: the flight mode, wind vector, and (in AUTO / GUIDED / RTL) the distance to the active
-  waypoint and cross-track error.
+- **Speed tape** (left): airspeed on planes, with the ground speed under it; ground speed on every other
+  vehicle. **Altitude tape** (right): m MSL, or relative, with the radar altimeter (*RA*) or the height
+  above the terrain model (*AGL*) under it. The present value stands in the window; the white arrow on the
+  scale is where it will be in **6 seconds**. The tan hatching on the altitude tape is the **ground**
+  under the vehicle.
+- **Targets** in cyan: an arrowhead on the inner side of each tape points at the target on the scale, its
+  figure above the tape. The altitude's shows in AUTO, GUIDED and RTL.
+- **Target speed**: that of the mission the vehicle holds, uploaded or read in this session, for the leg
+  being flown: the last speed the mission asked for or SET on the bottom bar, else the vehicle's own
+  (`WPNAV_SPEED`, `WP_SPEED`…). A plane in AUTO, GUIDED or RTL reports the airspeed it flies to, and the
+  arrowhead points at that.
+- **Height limit**: with [RESTRICTED ZONES](#restricted-zones) on, inside a zone with a ceiling the
+  altitude tape is hatched in red from the highest altitude allowed upwards, *MAX n* in m MSL on its line:
+  the lowest ceiling over the vehicle, added to the height of the ground under it. Amber when a zone that a
+  permission opens sets it; hatched from the ground up in a no-fly zone. Outside the zones there is no
+  hatching: the general limit (120 m / 400 ft) has its flag only.
+- **VS**, the vertical speed (m/s), is a figure under the speed tape.
+- **Mode line** (top centre): ARMED / DISARMED, the flight mode, and with a mission or a
+  target the waypoint being flown and the cross-track error. A new mode stands in a white frame for 10 s.
+- **Navigation compass** (bottom centre, heading up): the **heading** in the box over it; **H** is home,
+  the cyan diamond the waypoint, the red disc the
+  [target](side-panel.md#target), the hollow diamond the ground track. The small white arrow inside the
+  ring is the **wind**: it stands where the wind blows from and points at the aircraft. Beside the compass
+  the wind speed, the distances to home and to the waypoint, and the time to the waypoint. Where the
+  window has no room for it only the heading stays, at the top.
+
+Colours have one meaning each: green for scales and engaged modes, white for present values, cyan for
+what the autopilot flies to, tan for the ground; amber and red are left to alerts. Disarmed, the
+symbols turn grey.
 
 ## Data cells
 
-The six cells of the FLIGHT card, at the top of the [right column](#right-column), arranged in an
+The six cells of the FLIGHT card, the first of the [right column](#right-column), arranged in an
 aviation 2-column matrix (speeds and load on the left, altitudes and clearance on the right): the
 top primary row shows **Airspeed** (left) and **Altitude** (m MSL, right) in larger framed figures;
 under them sit **Ground Spd** and **Terr Alt** (height above the terrain model, m AGL), then
-**G-Load** and **LiDAR** (the downward rangefinder, m). On **ArduRover** (rovers and boats) and
+**G-Load** and **LiDAR** (the downward rangefinder, m; *NO CONTACT* when that of a DJI aircraft sees no ground). On **ArduRover** (rovers and boats) and
 **ArduSub**, where aerodynamic airspeed / TAS does not apply, the primary speed cell switches
 automatically to **Ground Spd** alone (collapsing the duplicate speed cell). The unit follows the figure.
 
@@ -108,6 +137,9 @@ terrain, LiDAR/rangefinder, roll, pitch, heading, battery V / A / %, GPS satelli
 quality, vibration X / Y / Z, angle of attack, sideslip, RTK baseline and RTK accuracy — with a
 multiplier (e.g. ×3.6 to show m/s as km/h) and your own unit label. Set them in
 [SYS CONFIG → HUD DATA FIELDS](sys-config.md#hud-data-fields).
+
+While the HUD tapes show speed and altitude, the two cells that would repeat them are hidden; they come
+back in the chase view, in a narrow window, and with another unit or multiplier.
 
 Altitude includes the **altitude offset** set in SYS CONFIG. For a sub the altitude is true MSL and
 TERR ALT shows minus the depth (see [subs and ROVs](3D-NAVIGATION.md#4-subs-and-rovs)).
@@ -172,7 +204,7 @@ the relative navigation frame — see [3D view, water and ROVs](3D-NAVIGATION.md
   — details in [3D view, water and ROVs](3D-NAVIGATION.md#1-the-mission-in-3d).
 - **Home**: a ring on the ground, a pole and the H symbol.
 - **Trail**: the path already flown, a thick red line. **CLEAR TRAIL** in the
-  [side panel](side-panel.md#gcs-options) erases it; it also restarts by itself after a jump of more
+  [side panel](side-panel.md#actions) erases it; it also restarts by itself after a jump of more
   than 2 km (a new connection, a log loaded).
 - **Target**: a red pole with a sphere and a ring, where you placed it from the
   [side panel](side-panel.md#target).
@@ -231,15 +263,12 @@ HDOP, RSSI or link quality).
 | Flag | Lights when |
 |------|-------------|
 | **FAILSAFE** | the autopilot reports CRITICAL / EMERGENCY status, or a failsafe message |
-| **LINK** | no heartbeat for 3 s (shows the last RSSI / link quality) |
 | **RC** | RC receiver unhealthy, radio / throttle failsafe |
-| **EKF** | EKF variance above 0.8, or an EKF failsafe message |
 | **GPS GLITCH** | the EKF reports the GPS glitching |
 | **GPS JAM** / **SPOOF** | the GNSS receiver reports jamming / spoofing |
 | **GPS** | GPS unhealthy or no fix |
 | **VIBE** | vibration above 60 m/s², or accelerometer clipping (held 10 s) |
 | **IMU**, **COMPASS**, **BARO**, **AHRS**, **AIRSPD**, **MOTOR** | that sensor or subsystem reported unhealthy |
-| **BATT** | battery unhealthy, critical or in failsafe |
 | **FENCE** | geofence breached |
 
 **Cautions** (amber):
@@ -337,7 +366,7 @@ NOTAM (most US TFRs) are not included.
 ![EKF status](images/ekf-status.jpg)
 
 The **EKF STATUS** tab on the left edge of the flight view (▶) slides a black bar out down the left
-side, as the side panel's GCS OPTIONS tab does on the right; its ◀ closes it again. The bar is
+side, as the side panel's GCS OPTIONS tab does; its tab closes it again. The bar is
 reopened at the next start if it was open. The 3D view, the HUD and the mini-map move right to make room. It
 holds three charts of the **last 20 s** of ArduPilot's EKF3, and a header with the
 solutions the filter itself flags as good (✓, green) or bad (✕, red). Under each chart the legend
@@ -353,12 +382,40 @@ GPS_RAW_INT at 5 Hz (2 Hz otherwise) and puts the default rates back when it clo
 | **GPS ACCURACY** | The receiver's own horizontal and vertical accuracy in metres (and speed accuracy in m/s, when it reports one), from GPS_RAW_INT. Receivers that report no accuracy: HDOP instead. Nothing is drawn without a fix. FIX, SATS and HDOP above. | Flat and small (RTK: centimetres). The receiver does not know about a glitch: compare with POS H above. |
 | **ATTITUDE EKF vs DCM** | Roll, pitch and yaw of the estimator flying the aircraft minus the backup one (AHRS2): the DCM while the EKF is active, the EKF after a fall back to DCM. VIBE (m/s² on x/y/z, amber over 30, red over 60) and CLIP (accelerometer clipping) above. | Within a degree or two. Several degrees in a sustained turn usually means the DCM is the one off; a step when the autopilot says *AHRS: DCM active*. |
 
+A **DJI** aircraft sends no variances and no innovations, so the first and the last chart are others: see
+[DJI](dji.md#ekf-sensors-and-vibration).
+
+## Sensors
+
+The **SENSORS** tab, under EKF STATUS, opens a bar in the same place: one at a time. It has a card per
+kind of sensor, only those the vehicle sends, four times a second, and under each the last minute of one
+figure, drawn between its own lowest and highest value:
+
+| Card | Readings | From |
+|------|----------|------|
+| **INERTIAL UNITS** | Acceleration (m/s²), turn rate (°/s) and temperature of each unit | `RAW_IMU` or `SCALED_IMU`, `SCALED_IMU2`, `SCALED_IMU3`, `HIGHRES_IMU` |
+| **COMPASS** | The field on the three axes and its strength, µT. The Earth's is 25 to 65 µT: a strength that changes as the motors speed up or near the ground is a disturbance | The same messages |
+| **BAROMETER** | Pressure and temperature of each | `SCALED_PRESSURE`, `SCALED_PRESSURE2`, `SCALED_PRESSURE3`, `HIGHRES_IMU` |
+| **AIRSPEED SENSOR** | Airspeed, differential pressure, temperature, calibration ratio | `AIRSPEED`, the pressure messages, `AIRSPEED_AUTOCAL` |
+| **VIBRATION** | The three axes, m/s², and the clipping counts; amber over 30, red over 60 | `VIBRATION` |
+| **SATELLITE RECEIVER** | Fix, satellites, HDOP (amber over 2), VDOP, the receiver's accuracies, jamming and spoofing; both receivers when there are two | `GPS_RAW_INT`, `GPS2_RAW`, `GNSS_INTEGRITY` |
+| **DISTANCE AND FLOW** | Each rangefinder by the way it looks, the nearest obstacle and its direction from the nose, optical flow | `DISTANCE_SENSOR`, `RANGEFINDER`, `OBSTACLE_DISTANCE`, `OPTICAL_FLOW`, `OPTICAL_FLOW_RAD` |
+| **AIR AND WATER** | Wind, humidity, water depth and temperature | `WIND`, `WIND_COV`, `HYGROMETER_SENSOR`, `WATER_DEPTH` |
+| **POWER** | Batteries, board and servo rail voltage, generator | `BATTERY_STATUS`, `POWER_STATUS`, `HWSTATUS`, `GENERATOR_STATUS` |
+| **MOTORS AND ENGINE** | RPM, voltage, current and temperature of each ESC, RPM sensors, fuel engine | `ESC_TELEMETRY_1_TO_4` to `29_TO_32`, `RPM`, `EFI_STATUS` |
+| **FLIGHT COMPUTER** | Processor load, temperature and voltage, free memory, I²C errors | `SYS_STATUS`, `MCU_STATUS`, `MEMINFO`, `HWSTATUS` |
+| **OTHER VALUES** | What scripts and custom firmware send, under their own names | `NAMED_VALUE_FLOAT`, `NAMED_VALUE_INT`, `DEBUG_VECT` |
+
+A reading that has not come for 5 s is taken off. On an ArduPilot link the GCS asks at 2 Hz for the messages
+that are not already coming, once the bar has been open for 4 s, and puts the default rates back when it
+closes.
+
 ## Vibration FFT
 
 ![Vibration spectrum](images/fft.jpg)
 
-The **FFT** tab, under EKF STATUS on the left edge, opens a bar in the same place: opening one
-closes the other. It shows the vibration spectrum of the IMU, the three axes summed; **GYRO** or
+The **FFT** tab, under SENSORS on the left edge, opens a bar in the same place: opening one
+closes the others. It shows the vibration spectrum of the IMU, the three axes summed; **GYRO** or
 **ACC** picks the gyros or the accelerometers for the chart and the waterfall.
 
 - **Top**: the strongest lines of the last 2 s for the gyro and the accelerometer: frequency, level,
@@ -403,7 +460,9 @@ says what levels to worry about.
 
 Two thin strips at the bottom centre (lifted cleanly above the replay bar when a log is loaded), shown only while their feature is on:
 
-- **LIDAR** — state LED, state (ACCUMULATING, LIVE ONLY · reason, DEMO…), point count, **CLEAR MAP**,
+- **SAR** — the search map: what the camera resolves on the ground now, the ground checked, **RESET MAP**
+  ([SAR SURVEY](sys-config.md#sar-survey)).
+- **LIDAR** — state LED, state (ACCUMULATING, LIVE ONLY · reason, PAUSED while a DJI aircraft turns fast, DEMO…), point count, and the triangles of the mesh on a DJI link, **CLEAR MAP**,
   **SAVE** (`.ply`). See [LiDAR point cloud](LIDAR.md).
 - **ROS** — state LED, state, cells / coverage, **GRAY / DIST / ROUGH** colour, **VIEW ON / OFF**,
   **CLEAR**. See [ROS surface](ROS.md#3-on-the-flight-screen-the-ros-strip).
@@ -463,6 +522,8 @@ free OpenCelliD token) or **IMPORT CSV** (any file in the OpenCelliD or MLS layo
 
 ## Right column
 
+The cards stand at the bottom of the view and grow upwards.
+
 Glass cards over the 3D view, on the right, in the order a pilot scans them; click a card's title
 to fold it. FLIGHT and NAVIGATION never fold by themselves; when every card open would not fit the window,
 TRAFFIC and CELLULAR LINK fold to their titles by themselves (TRAFFIC still shows the number of
@@ -470,7 +531,7 @@ aircraft) and open with a click; the column then scrolls.
 
 | Card | |
 |------|---|
-| **FLIGHT** | The six [data cells](#data-cells) in a 2-column Speed / Altitude matrix; **WIND** as the vehicle estimates it (`WIND`): the direction it blows from, its speed, and an arrow showing where it blows relative to the nose — shown while the vehicle reports it. In the third-person view, where the HUD is hidden, also ROLL, PITCH, HDG and V/S. |
+| **FLIGHT** | The six [data cells](#data-cells) in a 2-column Speed / Altitude matrix. In the third-person view, where the HUD is hidden, also ROLL, PITCH, HDG and V/S. |
 | **NAVIGATION** | **MISSION**: active item / number of items and how far through the mission (`MISSION_CURRENT`), with a bar ticked at each waypoint (up to 24); *none* without a mission. In AUTO, GUIDED and the return modes, **TO WP** (distance to the active waypoint) and **CROSS-TRACK** (distance from the planned track, amber past 50 m), from `NAV_CONTROLLER_OUTPUT`. **HOME**: straight-line distance, with an arrow pointing home relative to the nose. **TARGET** when one is set (see [side panel → TARGET](side-panel.md#target)). Then compact side-by-side LAT and LON — in the relative navigation mode the **VN · NORTH, VE · EAST, VD · DOWN** velocities in m/s instead. |
 | **TRAFFIC** | The 4 nearest ADS-B aircraft, their number in the title — see [ADS-B traffic](#ads-b-traffic); *No traffic reported* when there is none. Hidden when ADS-B is off. |
 | **CELLULAR LINK** | On the cellular link, while the module reports its cell: **LTE CELL** (operator, eNB/sector), **FREQ · PCI** (downlink carrier frequency in MHz, from the EARFCN; the band, e.g. B20, if the frequency is not known), **RSSI** (the same value as the signal in the command bar), **RSRP · SINR**, **NEIGHBOURS** (cells the modem measures besides the serving one), **CELL CHANGES** since the module started, **MAST DIST** (to the serving site of the [mini-map](#lte-cells); NOT IN DB when the site is neither in the cell database nor found online). The rows turn amber for 5 s after a cell change; **LTE OVERLAY** in the side panel's GCS OPTIONS hides the card. |
@@ -486,26 +547,40 @@ when the vehicle has flaps. It moves along with the map.
 | **ROTOR LOAD** | Shown when the vehicle's outputs are known (**SHOW ROTOR LOAD**). For multirotors: a schematic of the frame with each motor coloured by its output — blue stopped, green, orange, red as the PWM rises past the thresholds. A motor that runs much harder than the others shows a weight imbalance, a failing motor or a bent arm. The motors are the ones the vehicle's outputs are assigned to (`SERVOn_FUNCTION`): a quadplane shows its four lift motors on the ring and the pusher in the middle, a twin its two engines side by side, a plane its throttle, a helicopter its rotor (RSC) output; until those parameters arrive, the vehicle type decides. A motor whose ESC reports its speed (DroneCAN, DShot, BLHeli: `ESC_TELEMETRY_x`) shows its **RPM** in place of its name; when the telemetry stops, the name comes back. |
 | **ROTOR LOAD, helicopter** | The RSC output on the outer arc, and inside it the **rotor RPM** (an RPM sensor, or the ESC on the rotor's output) on an arc with its green band. Beside it the **collective** (COL), put together from the swashplate servos, and under it the **tail rotor** (TAIL), each a slider with its PWM. Source, scales and green bands in [SYS CONFIG → ROTOR LOAD](sys-config.md#rotor-load): green inside the band, amber outside. |
 | **FLAPS** | Beside the rotor load, only when an output carries flaps or flaperons: the wing seen from the side with the flap at its deployment, read back from the outputs — 0 % flush with the wing, 100 % drawn at 30° down, reflex up to −10° — and the percentage underneath, blue retracted, green deployed. On/off with **SHOW ROTOR LOAD** in the side panel or in SYS CONFIG; frame and thresholds in [SYS CONFIG → ROTOR LOAD](sys-config.md#rotor-load). |
+| **Gimbal** | Beside the rotor load, while the vehicle sends its camera gimbal's attitude (GIMBAL_DEVICE_ATTITUDE_STATUS, MOUNT_STATUS, or a [DJI link](dji.md)). The camera seen from the side on its mount, the nose to the right: the cone is what it sees and turns with the tilt, the ticks on the ring are the ends of its travel. **TILT** (from the horizon) and **PAN** (from the nose) in figures underneath. The drawing and the figures turn **red** at an end of the travel: the limits come from the vehicle (GIMBAL_MANAGER_INFORMATION: `MNT1_PITCH_MIN`… on ArduPilot). It only shows: the gimbal is not commanded from here. |
+| **Power** | On a [DJI link](dji.md) while the aircraft does not send the speed of its motors, in their place: the electric power of the whole aircraft, battery voltage by current, on a 400 W scale. Blue under 25 W, green to 200, amber to 300, red above. An Air 3S hovers at about 90 W. |
 | **SAIL · RUDDER** | For a sailboat (a Rover with `SAIL_ENABLE` or a MastRotation output; the GCS reads `SAIL_ENABLE`, `SAIL_ANGLE_MAX` and the `SERVOn_FUNCTION`, `_MIN`, `_TRIM`, `_MAX` it needs by itself when a Rover connects), in place of the rotor schematic: two dials seen from above, bow up, angles clockwise. The green foil, a NACA 0018 section turning about its stock at 30 % of the chord, is set at the angle commanded on the output — `SERVO_OUTPUT_RAW` as a fraction of the way from `SERVOn_TRIM` to `_MIN` / `_MAX`, the way ArduPilot spreads ±100 % over an output, times `SAIL_ANGLE_MAX` for the mast and **RUDDER MAX DEG** for the rudder. The wing's round leading edge points at that angle, into the wind; the rudder's trailing edge swings to the side it steers (+ = to starboard), as on a rudder angle indicator. The blue arc is where the trailing edge sweeps over the full travel (none when the mast turns all the way round). On the wing, the red stroke is the apparent wind coming in from the rim: `AppWndDir` from the wind vane, or `WIND` minus the heading. The measured position of a DroneCAN servo does not reach MAVLink (ArduPilot only logs it, `CSRV`), so the dials show the command. |
 
 ![The RPM of the ESCs on a quad](images/rotor-load-esc.png) ![Rotor RPM, collective and tail rotor of a helicopter](images/rotor-load-heli.png)
+
+## System health
+
+At the right of the header, on every tab. Each stays neutral while nominal and lights up only when it needs
+attention: amber for a caution, red for a warning.
+
+| | |
+|---|---|
+| **LINK** | no heartbeat for 3 s (shows the last RSSI / link quality) |
+| **GNSS** | Fix type, satellites, HDOP. The better of the vehicle's two receivers (`GPS_RAW_INT` and `GPS2_RAW`): *GNSS 2* when it is the second, e.g. a receiver on the second GPS port while the first is set but empty. Red without a 3D fix (nothing from either receiver for 5 s shows *NO GPS*), amber with HDOP above 2.0. Click it to open **SETUP → RTK / GPS INJECT**. |
+| **BATT** | battery unhealthy, critical or in failsafe |
+| **EKF** | EKF variance above 0.8, or an EKF failsafe message |
+
+In a narrow window the details (link rate, satellites, voltage) go first.
 
 ## Command bar
 
 ![Command bar](images/command-bar.png)
 
-Left to right: outputs on the left (the vehicle's state and its subsystem health), inputs on the
-right (guidance, contingency recovery, speed, and the isolated ARM / DISARM interlock). Both the
-health chips and the unengaged mode buttons stay neutral while nominal and light up only when
-something needs attention or when a mode is actively engaged.
+The commands, always in the same places: altitude reference and flight time on the left, mode and quick modes
+in the middle, speed and the isolated ARM / DISARM on the right. Mode buttons stay neutral until their mode
+is engaged. What the vehicle reports of itself is in the header: see [System health](#system-health).
 
 | | |
 |---|---|
-| **ARMED / DISARMED** | Arming state: a filled white badge when armed, an outline when disarmed (*DEMO* in the demo). Under it the **flight time**, which counts while armed, pauses when disarmed and adds up over the session. |
+| **MSL · GEOID** … | What the altitude is measured from. A click passes to the next, and the button carries the name of the one in use: see [altitude reference](#altitude-reference). Under it the **flight time**, which counts while armed, pauses when disarmed and adds up over the session. |
 | **LINK** | The signal: radio RSSI and the remote end's (`RADIO_STATUS`, SiK-style radios, e.g. `RSSI 180/175`), or the link quality in %, or on a cellular link the LTE signal in dBm; five bars beside it. Then the link type and the data rate received (`TCP 75.8 kbps`, `SERIAL`, `UDP`, `LTE`). *OFFLINE* with no link; red *NO HEARTBEAT* when none has arrived for 3 s; amber at two bars, red at one. Click it to open **SETUP → CONNECTION** (or **CELLULAR LINK** on LTE). |
-| **GNSS** | Fix type, satellites, HDOP. The better of the vehicle's two receivers (`GPS_RAW_INT` and `GPS2_RAW`): *GNSS 2* when it is the second, e.g. a receiver on the second GPS port while the first is set but empty. Red without a 3D fix (nothing from either receiver for 5 s shows *NO GPS*), amber with HDOP above 2.0. Click it to open **SETUP → RTK / GPS INJECT**. |
-| **BATT** | Charge in %, pack voltage and current, and the cells (*BATT 3S*); the tooltip adds the voltage per cell and the thresholds. The percentage comes from the vehicle, or is computed from the cells and the voltage per cell of [SYS CONFIG → BATTERY GAUGE](sys-config.md#battery-gauge) when the vehicle reports none. Amber below the WARNING cell voltage, red below the CRITICAL one. Click it to open **GCS OPTIONS** (battery thresholds). |
-| **EKF** | Health of the navigation filter: the largest variance of `EKF_STATUS_REPORT` (velocity, position, height, compass, terrain) — *OK*, amber *HIGH* above 0.5, red *BAD* above 0.8. Click it to open [EKF STATUS](#ekf-status). |
+| **BATT** | Charge in %, pack voltage and current, and the cells (*BATT 3S*); the tooltip adds the voltage per cell and the thresholds. The percentage comes from the vehicle, or is computed from the cells and the voltage per cell of [SYS CONFIG → BATTERY GAUGE](sys-config.md#battery-gauge) when the vehicle reports none. Amber below the WARNING cell voltage, red below the CRITICAL one. Click it for the [battery menu](#battery-menu). |
+| **EKF** | Health of the navigation filter: the largest variance of `EKF_STATUS_REPORT` (velocity, position, height, compass, terrain) — *OK*, amber *HIGH* above 0.5, red *BAD* above 0.8. On a DJI link, which has no variances, *LIVE* and how far the filter is from the GNSS. Click it to open [EKF STATUS](#ekf-status). |
 | **Flight mode** | The current mode, its dot coloured by kind — yellow manual, blue assisted, green automatic, orange return / land — and the list to change it. Each quick mode button beside it wears a subtle class dot at rest and illuminates when its mode is engaged. See [Flight modes](flight-modes.md). |
 | **TAKEOFF** | Enabled on the ground (dimmed in place once airborne so no adjacent control shifts). Opens the **slide-to-confirm** panel with the height above ground (default 10 m, the last one typed after that); drag the knob to the end of its track and it switches to [GUIDED](https://ardupilot.org/copter/docs/ac2_guidedmode.html), **arms the motors if they are not armed**, and sends `MAV_CMD_NAV_TAKEOFF` to that height, each step once the one before is confirmed by the vehicle. A plane goes to [TAKEOFF](https://ardupilot.org/plane/docs/takeoff-mode.html) instead, with `TKOFF_ALT` set to the height. Refused on a rover, a boat and a sub; a step that fails says which. |
 | **AUTO** / **RESTART** | [AUTO](https://ardupilot.org/copter/docs/auto-mode.html): fly the mission loaded on the vehicle. While the vehicle is in AUTO the same button reads **RESTART**, in the same place and at the same width: it opens the **slide-to-confirm** panel to fly the mission again from an item you choose — typed, stepped with **−** / **+**, or **FIRST** and **CURRENT** (the item being flown) a click away — with what that item is (`WAYPOINT · 2 Area scan`, the segment numbered as its card in FLIGHT PLAN) when the mission on the vehicle is the one this GCS uploaded or read in the session, only its number otherwise. At the end of the slide [`MAV_CMD_DO_SET_MISSION_CURRENT`](https://mavlink.io/en/messages/common.html#MAV_CMD_DO_SET_MISSION_CURRENT) with the reset: the `DO_JUMP` counters rewind and a mission that had finished starts again (ArduPilot 4.4 and later); firmware without the command gets `MISSION_SET_CURRENT`. Not offered over MSP (INAV). |
@@ -517,8 +592,7 @@ something needs attention or when a mode is actively engaged.
 | **Pre-arm** | *READY* (green): pre-arm checks pass (or armed); *CHECK* (red, blinking): the autopilot reported a pre-arm failure, which the tooltip quotes; *PRE-ARM* (grey): unknown yet. |
 | **ARM / DISARM** | Asks for confirmation (`MAV_CMD_COMPONENT_ARM_DISARM`) and says whether the pre-arm checks pass. **FORCE ARM** skips the checks — only if you know which one fails and why. **DISARM** is refused by the autopilot while flying; **FORCE DISARM** cuts the motors at once, in flight too: the vehicle falls. |
 
-In a narrow window the bar sheds details first (the link rate, HDOP, the field labels), then below
-about 1360 px the pre-arm text and the FBWA / POSHOLD shortcut (the mode list still has them). Home,
+In a narrow window the bar sheds the field labels first, then below about 1160 px the pre-arm text and the FBWA / POSHOLD shortcut (the mode list still has them). Home,
 waypoint and target distances are in the [NAVIGATION card](#right-column).
 
 <p align="center"><img src="images/dialog-arm.png" width="360" alt="ARM asks first"/> <img src="images/dialog-takeoff.png" width="360" alt="TAKEOFF: slide to confirm"/></p>
@@ -529,16 +603,144 @@ waypoint and target distances are in the [NAVIGATION card](#right-column).
 
 The flight buttons are dimmed and do nothing with no vehicle connected. A mode the vehicle does not have says so instead of being sent.
 
+### Battery menu
+
+A click on **BATT** opens it under the header, on any tab; another click or the cross closes it. For every
+battery the vehicle reports (BATTERY_STATUS) it shows:
+
+- voltage, number of cells, current and charge;
+- **each cell**: a bar between the empty and full voltages of
+  [SYS CONFIG → BATTERY GAUGE](sys-config.md#battery-gauge) and the voltage to the millivolt, amber and red
+  below the WARNING and CRITICAL ones. The number of the weakest cell turns amber once it is 30 mV under
+  the strongest;
+- the spread between cells, the charge used, and where the battery says so its capacity, temperature, time
+  left and charge cycles.
+
+Single cells need a battery monitor that measures them: a smart battery, or an ESC or board that reports
+them. With only the pack voltage (the usual power module) the menu says so and gives the average.
+**THRESHOLDS** opens the side panel at the voltages.
+
+### Altitude reference
+
+The button at the left of the command bar goes round four references. It changes the altitude tape, with
+its ground, target and height limit, and the altitude cell of the FLIGHT card; missions, zones, the
+terrain and everything sent to the vehicle stay as they were. The choice is remembered.
+
+| Button | Measured from | How it is worked out |
+|---|---|---|
+| **MSL · GEOID** | Mean sea level | What the vehicle reports |
+| **HAE · ELLIPSOID** | The WGS84 ellipsoid, what a GNSS receiver measures and RTK works with | MSL + the height of the geoid above the ellipsoid (47 m in northern Italy, −32 m in the central US) |
+| **REL · HOME** | The home position | Altitude − altitude of home |
+| **AGL · TERRAIN** | The terrain model under the vehicle | MSL − elevation |
+
+A reference that is not known (no home yet, no elevation tile) is skipped.
+
+**Who uses what.** MAVLink, ArduPilot and PX4 report MSL. The receiver makes it from its ellipsoid height
+with a geoid of its own, EGM96 on most, in a coarse grid on u-blox: metres off in places. `GPS_RAW_INT`
+carries both heights, so the GCS adds back the separation that receiver used; the tooltip of the button
+gives it and says where it is from. When the receiver does not report it, or reports one more than 15 m
+from the model, EGM96 (15-minute grid, built in) takes its place. The same model converts ADS-B altitudes
+from GNSS, zone limits given above WGS84, and the position sent to network RTK casters. The elevation
+model is Copernicus GLO-30, above EGM2008: the two geoids are mostly within a metre.
+
+**ArduPilot on ellipsoid heights.** With bit 4 of `GPS_DRV_OPTIONS` (*Use ellipsoid height instead of
+AMSL*) the vehicle's altitude is HAE. The GCS reads the parameter and the tape converts; a message warns
+that the rest does not: the 3D view, the zones and missions with AMSL altitudes take the vehicle's
+altitude for MSL, tens of metres off. Use missions relative to home, or clear the bit.
+
 ## FPV video
 
 The FPV button shows an RTSP camera stream (SIYI HM30 / A8 and similar; address, port, path and frame
-rate in [SYS CONFIG → SIYI CAMERA STREAM](sys-config.md#siyi-camera-stream)), H.264 or H.265, decoded
+rate in [SYS CONFIG → FPV CAMERA STREAM](sys-config.md#fpv-camera-stream)), or the live view of a
+[DJI controller on the USB cable](dji.md#live-view), H.264 or H.265, decoded
 in hardware when the PC can and by the program itself when it cannot. RTP comes over TCP, or over UDP
 when the camera refuses that. A status line in the middle says when the stream is starting, cannot be
-reached or has ended; a click while it is connecting gives up. In AR mode the schematic 3D view —
-ridges, isolines, the route, home, traffic — is blended over the camera image (its black lets the
-picture through), so the route and the HUD overlay the real picture. The button is cyan with the
+reached or has ended; a click while it is connecting gives up. The button is cyan with the
 camera alone and amber in AR.
+
+**AR** leaves the picture as it is and draws over it, in full, the lines of the 3D view **from where the
+camera is and looks, with its zoom**: the isolines (10, 50 and, in orange, 250 m), the ridges and the
+skyline, the route, the trail, the predicted trajectory, home, the target and the traffic. Where a slope is
+too far for its isolines to keep apart they are left out.
+
+- The gimbal's attitude and the angle of view come from the vehicle where it sends them (a DJI aircraft,
+  a MAVLink gimbal and camera). A fixed camera takes them from
+  [SYS CONFIG → CAMERA GEOLOCATION](sys-config.md#camera-geolocation): mount, FOV, **VIDEO DELAY**. Lines
+  that slide ahead of the picture or lag behind it as the camera turns mean that delay is off. The lens
+  distortion (K1) is not applied to the lines.
+- Each frame is matched with the position and attitude of the moment it was taken. Without them (no
+  position, the gimbal silent) the picture stays alone, and a line says what is missing.
+- The predicted trajectory is switched on with AR and goes back as it was; **P** hides it.
+- The pitch ladder and the flight path marker of the HUD stay those of the aircraft, not of the camera.
+
+### People and vehicles {#people-and-vehicles}
+
+**GCS OPTIONS → PEOPLE AND VEHICLES** looks for people and vehicles in the FPV stream and puts them **on the
+ground** in the 3D view, satellite or schematic, first or third person: a yellow square for a person, a light
+blue one for a vehicle, with
+
+*PERSON 2 · ΔH −45 m · 93 m · 5 km/h*
+
+the height of the ground it stands on against the aircraft, the distance in a straight line and, when it moves,
+its **speed over the ground**; a line shows where it will be in 5 seconds. In AR the squares are on the
+picture. The stream does not have to be on screen: while the option is on it runs behind any view.
+
+- The foot of what is recognised is put on the elevation data, with the gimbal, the zoom and the position of the
+  moment the picture was taken, as for a [point located on the picture](#locating-points-on-the-picture): the
+  same settings and the same errors. What stands on a roof or a bridge is placed on the ground behind it.
+- A contact is shown after three sights. A Kalman filter follows it from a picture to the next and gives the
+  speed; faint sights keep it where the filter expects it and never make a new one. One that is in the picture and
+  not seen again goes at once; out of the picture it turns darker, with the seconds since, and goes after two minutes.
+- Seen from above, roofs are taken for lorries and sheds for cars: what would be too large or too small on the
+  ground, for its distance and the zoom, is left out, and more is asked of lorries and buses. On a flight of
+  December 2026 over a village, 55 of the 58 sights accepted were right, and 532 were left out for their size.
+- When the picture is the screen of a controller, figures and buttons near its edges are left out once the ground
+  has gone by under them. Hiding them on the controller is better still.
+- Nothing closer than 2 m, cut by the bottom of the picture, or so near the horizon that its place is unsure by
+  more than 150 m.
+- **It is an aid, not a search.** It misses people who are small, lying down or under trees, and sometimes takes
+  something else for one. Never conclude from an empty screen that nobody is there.
+
+**The network is not part of the program.** Put one or more YOLO networks exported to ncnn
+(`yolo export format=ncnn`: a folder with `model.ncnn.param`, `model.ncnn.bin` and `metadata.yaml`) in
+`data/models/detect`. With two, the one with the smaller input sees the whole picture and the other its tiles:
+640 × 480 and 896 × 896 do well. COCO and VisDrone class names are known. Mind the licence of the network you
+choose: those of Ultralytics are AGPL-3.0. A network trained on pictures from drones finds far more than one trained
+on ordinary photographs: on the same flight, a YOLO26s with the two classes `person` and `vehicle` found 286 vehicles
+of 383, with 15 mistakes, where the YOLO26n of COCO found 36, with 21. Of a network with a class `vehicle` more
+confidence is asked (0.5 for people, 0.6 for vehicles, 0.8 for those longer than 7.5 m). It runs on a graphics card of its own (Vulkan) or, beside an integrated GPU,
+on the CPU at low priority, some three pictures a second: the video and the interface come first, and it goes
+slower when they do not keep their pace. The squares move with the filter in between. The line under the option
+says which network is in use and how many pictures a second it goes through.
+
+### Locating points on the picture
+
+![A click on the picture places a point on the ground](images/camera-geolocation.jpg)
+
+With the stream on, the cursor over the picture is a crosshair: a **click** follows the ray through
+that pixel down to the ground and places a numbered mark, **P1**, **P2**… The camera's mount, angle
+of view and video delay are set in [SYS CONFIG → CAMERA GEOLOCATION](sys-config.md#camera-geolocation);
+the frame on screen is matched with the vehicle's attitude and position when it was taken, and the
+ground is the elevation data, Copernicus GLO-30 (or a flat ground at home). A message at the top gives the point,
+its estimated error and its distance; a click on the sky or past the range places nothing.
+
+Each mark shows up:
+
+- **On the picture**, as a ring with its label, drawn again with the pose of every frame so it stays
+  on what was clicked while the vehicle moves (a check of the settings: see SYS CONFIG).
+- **On the mini-map** and the 2D map, as a yellow dot with its label, in the circle of its error when
+  that is large enough to see.
+- **In the 3D view**, as a pole on the terrain with its label and the ring of its error. In AR the
+  3D view is the nose's, not the camera's, so there the picture's rings alone mark the points.
+- **In the CAMERA MARKS list**, right of the mini-map, newest first: label, latitude, longitude and
+  error (amber above 25 m; ▱ on the flat ground). The mouse on the coordinates gives the time, the
+  distance from the camera and the ground's height. A click on a row picks the mark (cyan
+  everywhere); the buttons on the right make it the [GCS target](side-panel.md#target) (distance and direction
+  in the NAVIGATION card), copy its coordinates, or delete it. **CLEAR** deletes them all, after asking.
+
+The marks are saved and come back at the next start.
+
+![Marks in the 3D view](images/camera-marks-3d.jpg)
 
 ## Logs and replay
 

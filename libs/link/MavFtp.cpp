@@ -266,6 +266,11 @@ void MavFtpClient::finish()
 {
     if (!m_t) return;
     m_timer.stop();
+    constexpr qint64 kMaxFtpBytes = 64 * 1024 * 1024;
+    if (m_t->eof < 0 || m_t->eof > kMaxFtpBytes) {
+        abort(u"SIZE"_s, u"FTP file exceeds size limit"_s);
+        return;
+    }
     QByteArray out(qsizetype(m_t->eof), '\0');
     for (const auto &[ofs, buf] : m_t->chunks) {
         if (qint64(ofs) >= m_t->eof) continue;
@@ -358,6 +363,11 @@ void MavFtpClient::storeChunk(const Packet &op)
 {
     if (op.data.isEmpty()) return;
     const uint32_t len = uint32_t(op.data.size());
+    constexpr qint64 kMaxFtpBytes = 64 * 1024 * 1024;
+    if (op.offset > UINT32_MAX - len || qint64(op.offset) + len > kMaxFtpBytes) {
+        abort(u"SIZE"_s, u"FTP chunk offset exceeds size limit"_s);
+        return;
+    }
     const uint32_t end = op.offset + len;
     auto known = m_t->chunks.find(op.offset);
     const qint64 had = known != m_t->chunks.end() ? known->second.size() : 0;
@@ -384,6 +394,10 @@ void MavFtpClient::handle(const Packet &op)
     if (!m_t || op.session != m_t->session) return;   // another client, or an old session
     if (op.opcode != Ack && op.opcode != Nak) return;
     ++m_t->packets;
+    // A burst counts its packets up from the number of the request: the next request goes on from the
+    // last one. With a number the vehicle has already answered, ArduPilot up to 4.6 takes the request
+    // for a repeated one and answers with that packet again; a close lost so leaves the file open.
+    if (int16_t(uint16_t(op.seq - m_seq)) > 0) m_seq = op.seq;
     auto nak = [&op]() {
         const int code = op.data.isEmpty() ? Fail : uchar(op.data[0]);
         static const char *names[] = {"None", "Fail", "FailErrno", "InvalidDataSize", "InvalidSession", "NoSessionsAvailable",
@@ -464,7 +478,9 @@ void MavFtpClient::handle(const Packet &op)
         if (op.burstComplete) {
             if (op.data.size() < kDataLen) {
                 // A short last packet is the end of the file
-                m_t->eof = std::max<qint64>(m_t->expected, qint64(op.offset) + op.data.size());
+                const qint64 eof = std::max<qint64>(m_t->expected, qint64(op.offset) + op.data.size());
+                if (eof > 64 * 1024 * 1024) { abort(u"SIZE"_s, u"FTP file exceeds size limit"_s); return; }
+                m_t->eof = eof;
                 m_timer.stop();
                 m_t->pending = false;
                 sendNextGap();

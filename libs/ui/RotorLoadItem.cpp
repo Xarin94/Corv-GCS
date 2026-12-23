@@ -1,6 +1,7 @@
 #include "ui/RotorLoadItem.h"
 
 #include "core/Clock.h"
+#include "vehicle/Ecosystem.h"
 #include "ui/GcsController.h"
 #include "ui/HudPaint.h"
 #include "ui/SysConfig.h"
@@ -148,6 +149,8 @@ std::optional<std::pair<double, double>> travelDeg(double maxDeg)
     return std::make_pair(180 - maxDeg, 180 + maxDeg);
 }
 
+// Electric power of a DJI drone. An Air 3S hovers at about 90 W (62.5 Wh in 41 minutes)
+constexpr double kPowerIdleW = 25, kPowerHighW = 200, kPowerMaxW = 300, kPowerScaleW = 400;
 constexpr double kGaugeStart = 135;   // lower-left, degrees clockwise from +x (canvas)
 constexpr double kGaugeSweep = 270;   // clockwise
 constexpr double kLineW = 3.2;        // refined EIS stroke weight
@@ -430,6 +433,11 @@ QVariantMap RotorLoadItem::readings() const
     for (const Gauge &g : m_rotors.ring) labels << labelFor(g);
     for (const Gauge &g : m_rotors.centre) labels << labelFor(g);
     out[u"labels"_s] = labels;
+    if (m_powerShown) {
+        out.clear();
+        out[u"powerW"_s] = powerW().value_or(-1);
+        return out;
+    }
     if (!m_heliShown || m_rotors.centre.empty()) return out;
     if (const auto v = rotorRpm(m_rotors.centre[0].output)) {
         out[u"rotorRpm"_s] = *v;
@@ -585,11 +593,14 @@ void RotorLoadItem::applyVisibility(const std::optional<SailLayout> &lay)
     const bool show = m_cfg.enabled && (sail || !isHiddenVehicle());
     // FLAPS: part of the schematic, there only when an output carries flaps
     const bool flaps = show && !sail && servosApply() && m_servos.flaps().kind != ServoMap::Flaps::None;
-    const bool heli = !sail && heliMode();
-    if (m_applied && sail == m_sailShown && show == m_shown && flaps == m_flapShown && heli == m_heliShown) return;
+    // A DJI drone shows its motors while its flight log comes with the telemetry, the electric power otherwise
+    const bool power = m_s && !m_s->isDemo() && ecosystemOf(*m_s).powerGauge && !m_s->escRpm(1, wallMs());
+    const bool heli = !sail && !power && heliMode();
+    if (m_applied && sail == m_sailShown && show == m_shown && flaps == m_flapShown && heli == m_heliShown && power == m_powerShown) return;
     m_applied = true;
     m_sailShown = sail;
     m_heliShown = heli;
+    m_powerShown = power;
     m_shown = show;
     m_flapShown = flaps;
     emit layoutChanged();
@@ -650,7 +661,8 @@ void RotorLoadItem::paint(QPainter *p)
         m_shadow = shadow;
         p->save();
         if (shadow) p->translate(kShadowOffset, kShadowOffset);
-        if (m_lay) drawSail(p, w, h, *m_lay);
+        if (m_powerShown) drawPower(p, w, h);
+        else if (m_lay) drawSail(p, w, h, *m_lay);
         else if (m_heliShown) drawHeli(p, w, h);
         else drawRotors(p, w, h);
         p->restore();
@@ -711,9 +723,28 @@ void RotorLoadItem::drawRotors(QPainter *p, double w, double h)
 /// no face, no digits — only the motor label sits in the middle.
 void RotorLoadItem::drawGauge(QPainter *p, double cx, double cy, double r, std::optional<double> pwm, const QString &label)
 {
-    const QColor color = zoneColor(pwm);
     const double span = m_cfg.pwmMax - m_cfg.pwmMin;
-    const double frac = !pwm ? 0 : clamp((*pwm - m_cfg.pwmMin) / span, 0, 1);
+    drawArcGauge(p, cx, cy, r, pwm ? std::optional<double>(clamp((*pwm - m_cfg.pwmMin) / span, 0, 1)) : std::nullopt, zoneColor(pwm), label);
+}
+
+std::optional<double> RotorLoadItem::powerW() const
+{
+    if (!m_s || m_s->batteryVoltage <= 0 || m_s->batteryCurrent <= 0) return std::nullopt;
+    if (m_s->mode != "REPLAY"_L1 && wallMs() - m_s->sysStatusTime > 5000) return std::nullopt;
+    return m_s->batteryVoltage * m_s->batteryCurrent;
+}
+
+void RotorLoadItem::drawPower(QPainter *p, double w, double h)
+{
+    const auto watts = powerW();
+    const QColor color = !watts ? kNoData : *watts < kPowerIdleW ? kIdle : *watts < kPowerHighW ? kGreen : *watts < kPowerMaxW ? kOrange : kRed;
+    drawArcGauge(p, w / 2, h / 2, std::min(w, h) * 0.42, watts ? std::optional<double>(clamp(*watts / kPowerScaleW, 0, 1)) : std::nullopt, color,
+                 watts ? QString::number(std::lround(*watts)) + u" W"_s : u"-- W"_s);
+}
+
+void RotorLoadItem::drawArcGauge(QPainter *p, double cx, double cy, double r, std::optional<double> value, const QColor &color, const QString &label)
+{
+    const double frac = value.value_or(0);
     const double valueAngle = kGaugeStart + frac * kGaugeSweep;
     const double scaleR = r * 0.88;
     const double lw = kLineW + (m_shadow ? kShadowSpread : 0);
@@ -725,7 +756,7 @@ void RotorLoadItem::drawGauge(QPainter *p, double cx, double cy, double r, std::
     p->setPen(QPen(ink(kScale), lw, Qt::SolidLine, Qt::RoundCap));
     p->drawPath(arcPath(cx, cy, scaleR, kGaugeStart, kGaugeStart + kGaugeSweep));
 
-    if (pwm && frac > 0.001) {
+    if (value && frac > 0.001) {
         p->setPen(QPen(ink(color), lw, Qt::SolidLine, Qt::RoundCap));
         p->drawPath(arcPath(cx, cy, scaleR, kGaugeStart, valueAngle));
     }
@@ -733,7 +764,7 @@ void RotorLoadItem::drawGauge(QPainter *p, double cx, double cy, double r, std::
     // Fixed tick at zero
     tick(p, cx, cy, kGaugeStart, scaleR, r, 0.34, kTick);
     // Moving tick at the current value
-    tick(p, cx, cy, valueAngle, scaleR, r, 0.44, !pwm ? kNoData : color);
+    tick(p, cx, cy, valueAngle, scaleR, r, 0.44, !value ? kNoData : color);
 
     // Motor label in the middle — the arc carries the value
     if (!label.isEmpty()) {

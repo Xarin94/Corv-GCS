@@ -168,8 +168,8 @@ Flickable {
                 Rectangle {
                     width: 320; height: 210
                     radius: 4
-                    color: Qt.rgba(0, 0, 0, 0.28)
-                    border.color: Qt.rgba(0, 210 / 255, 1, 0.12)
+                    color: Theme.bgRecessed
+                    border.color: Theme.borderSubtle
                     border.width: Theme.hairline
                     HoverTip { text: "The vehicle (nose forward, fin on top), the sensor at its lever arm with its axes (X red, Y green, Z blue) and the zone it collects from" }
                     MountPreview {

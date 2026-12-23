@@ -21,7 +21,9 @@
 // vehicle model so the vehicle stays in front of the bed it floats over.
 //
 // Volume. One vertex buffer per chunk mesh (position, barycentric
-// coordinates for the lines, spread of the normals), the same look.
+// coordinates for the lines, spread of the normals), the same look. The mesh of the
+// LiDAR cloud (RosSurfaceData::lidar) is one, drawn by a second instance of this class: coloured
+// by height as well, and through the terrain with the same depth reset as the height field.
 //
 // sync() runs in the item's synchronize() (GUI blocked): the levels of detail,
 // the indices to build and the textures to upload are decided there.
@@ -84,6 +86,7 @@ private:
     std::unique_ptr<QRhiGraphicsPipeline> pipeline(const QShader &vs, const QShader &fs, const QRhiVertexInputLayout &layout, QRhiShaderResourceBindings *srb,
                                                    bool blend, bool depthTest, bool depthWrite, QRhiGraphicsPipeline::CompareOp op, bool colorWrite);
     void initBlock(GpuBlock &b);
+    void drawVolume(QRhiCommandBuffer *cb, QRhiGraphicsPipeline *p, QRhiShaderResourceBindings *srb);
     void fillUbuf(QRhiResourceUpdateBatch *u, QRhiBuffer *buf, const QMatrix4x4 &viewProj, const QMatrix4x4 &model, int step, float alpha, bool mask);
 
     QRhi *m_rhi;
@@ -92,10 +95,10 @@ private:
     int m_sampleCount = 0;
     std::unique_ptr<QRhiSampler> m_sampler;
     std::unique_ptr<QRhiTexture> m_dummyTex;
-    std::unique_ptr<QRhiBuffer> m_dummyUbuf, m_volUbuf;
-    std::unique_ptr<QRhiShaderResourceBindings> m_layoutSrb, m_volSrb;
+    std::unique_ptr<QRhiBuffer> m_dummyUbuf, m_volUbuf, m_volMaskUbuf;
+    std::unique_ptr<QRhiShaderResourceBindings> m_layoutSrb, m_volSrb, m_volMaskSrb;
     std::unique_ptr<QRhiGraphicsPipeline> m_linesOver, m_linesDepth, m_ghost, m_solid, m_mask;
-    std::unique_ptr<QRhiGraphicsPipeline> m_volLinesOver, m_volLinesDepth, m_volSolid;
+    std::unique_ptr<QRhiGraphicsPipeline> m_volLinesOver, m_volLinesDepth, m_volSolid, m_volMask;
 
     std::unordered_map<std::int64_t, GpuBlock> m_blocks;
     std::unordered_map<std::int64_t, GpuChunk> m_chunks;

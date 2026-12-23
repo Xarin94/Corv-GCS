@@ -33,6 +33,7 @@ layout(std140, binding = 0) uniform Buf {
     vec4 detailMap[4];   // per level: window centre in world x, z; texture px per metre in x, z
     vec4 detailWin[4];   // per level: the centre's px in the window; the window's origin in the texture
     vec4 detailOn;       // 1 for a level in use
+    vec4 sar;            // as zone, of the SAR survey
 };
 layout(binding = 1) uniform sampler2DArray heights;
 layout(binding = 2) uniform sampler2DArray satellite;
@@ -43,6 +44,7 @@ layout(binding = 5) uniform sampler2D detail0;
 layout(binding = 6) uniform sampler2D detail1;
 layout(binding = 7) uniform sampler2D detail2;
 layout(binding = 8) uniform sampler2D detail3;
+layout(binding = 9) uniform sampler2D sarSeen;     // R 1: checked at the resolution asked for
 
 const float TRI_CELL = 25.0;     // TERRAIN_GRID.cellM
 const float TRI_RADIUS = 500.0;   // TERRAIN_GRID.radiusM
@@ -145,6 +147,19 @@ vec3 schematicColor()
     return col * (params.y / 0.85);
 }
 
+// AR: the isolines alone, in full, with a dark edge that keeps them legible on a bright
+// picture. Premultiplied; what is between them is the camera's, so a level goes away while it
+// still has room around it: crowded lines would hide a far slope
+vec4 isolinesOnly()
+{
+    float minor = isoline(vH, 10.0, 1.4, 9.0), index = isoline(vH, 50.0, 2.2, 9.0), major = isoline(vH, 250.0, 3.0, 6.0);
+    float edge = max(isoline(vH, 10.0, 3.4, 9.0), max(isoline(vH, 50.0, 4.6, 9.0), isoline(vH, 250.0, 5.6, 6.0)));
+    vec4 c = vec4(0.0, 0.0, 0.0, 0.5 * edge);
+    c = mix(c, vec4(0.78, 0.88, 0.94, 1.0), minor);
+    c = mix(c, vec4(1.0), index);
+    return mix(c, vec4(1.00, 0.60, 0.16, 1.0), major);
+}
+
 // Satellite detail (SatelliteDetail.js): the levels are composited finest
 // first, each under the ones before it, and a fragment stops as soon as it is
 // covered. Reads in a branch that differs between neighbouring fragments cannot
@@ -238,8 +253,34 @@ vec4 geoZoneTint(vec2 xz, float h)
     return mix(col, vec4(mix(GZ_PROHIBITED, vec3(0.02), dark), 0.62), noFly);
 }
 
+// SAR SURVEY: the ground the camera has shown well enough, in green bands. They run the other
+// way from those of the zones; far off, where they would crowd, an even green
+const float SAR_BAND_M = 16.0;
+
+vec4 sarTint(vec2 xz)
+{
+    if (zone2.y < 0.5) return vec4(0.0);
+    vec2 uv = (xz - sar.xy) * sar.zw;
+    float c = texture(sarSeen, clamp(uv, 0.0, 1.0)).r;
+    float s = (xz.x - xz.y) * 0.70710678 / SAR_BAND_M;
+    float sw = fwidth(s), cw = max(fwidth(c), 0.02);
+    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec4(0.0);
+    float w = max(sw, 1e-4);
+    float band = mix(smoothstep(0.25 - w, 0.25 + w, abs(fract(s) - 0.5)), 0.5, smoothstep(0.12, 0.3, sw));
+    return vec4(mix(vec3(0.02, 0.36, 0.12), vec3(0.16, 1.0, 0.38), band), mix(0.30, 0.58, band) * smoothstep(0.5 - cw, 0.5 + cw, c));
+}
+
 void main()
 {
+    if (params.x > 0.5) {
+        vec4 c = isolinesOnly();
+        vec4 seen = sarTint(vXZ), gz = geoZoneTint(vXZ, vH);
+        c = mix(c, vec4(seen.rgb, 1.0), seen.a);
+        c = mix(c, vec4(gz.rgb, 1.0), gz.a);
+        if (length(vXZ - camPos.xz) > params.z) discard;
+        fragColor = c;
+        return;
+    }
     // Computed before the radius test so the derivatives run on every fragment of the quad
     vec3 schem = schematicColor();
     vec3 col;
@@ -259,6 +300,8 @@ void main()
         col = satelliteDetail(vSat >= 0.0 ? sat : vTint, vXZ) * vLight;
         fogColor = vec3(0.62, 0.74, 0.86);
     }
+    vec4 seen = sarTint(vXZ);
+    col = mix(col, seen.rgb, seen.a);
     vec4 gz = geoZoneTint(vXZ, vH);
     col = mix(col, gz.rgb, gz.a);
     float d = camPos.w * vDist;

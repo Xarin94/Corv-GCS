@@ -21,7 +21,11 @@ const QSet<uint32_t> kTxCountOnly = {MAVLINK_MSG_ID_RC_CHANNELS_OVERRIDE, MAVLIN
 
 void LinkTrace::onConnect(const QString &what)
 {
-    m_connected = true;
+    LOG_I("link") << "connected:" << what;
+    if (m_open++) {
+        m_what = u"%1 links"_s.arg(m_open);   // the counters go on: they are those of all of them
+        return;
+    }
     m_what = what;
     m_bytes = m_bytesAtSnap = m_msgs = m_msgsAtSnap = 0;
     m_lastSnap = wallMs();
@@ -29,15 +33,12 @@ void LinkTrace::onConnect(const QString &what)
     m_comps.clear();
     m_counts.clear();
     m_txCounts.clear();
-    m_baseMode = m_sysStatus = m_fix = m_ekfFlags = -1;
-    m_customMode = -1;
-    LOG_I("link") << "connected:" << what;
+    m_vehicles.clear();
 }
 
 void LinkTrace::onDisconnect(const QString &why)
 {
-    if (!m_connected) return;
-    m_connected = false;
+    if (!m_open || --m_open) return;
     LOG_I("link") << "disconnected:" << why << u"(%1 messages, %2 kB)"_s.arg(m_msgs).arg(m_bytes / 1024);
 }
 
@@ -63,6 +64,8 @@ void LinkTrace::onMessage(const MavMessage &mm)
     }
     ++c.received;
 
+    Vehicle &v = m_vehicles[m.sysid];
+    const QString who = u"SYS %1"_s.arg(m.sysid);
     switch (m.msgid) {
     case MAVLINK_MSG_ID_HEARTBEAT: {
         if (c.hbLost) LOG_I("link") << u"heartbeat of %1/%2 back"_s.arg(m.sysid).arg(m.compid);
@@ -72,15 +75,15 @@ void LinkTrace::onMessage(const MavMessage &mm)
         mavlink_heartbeat_t hb;
         mavlink_msg_heartbeat_decode(&m, &hb);
         const bool armed = hb.base_mode & MAV_MODE_FLAG_SAFETY_ARMED;
-        if (m_baseMode >= 0 && armed != bool(m_baseMode & MAV_MODE_FLAG_SAFETY_ARMED))
-            LOG_I("vehicle") << (armed ? "ARMED" : "DISARMED");
-        if (m_customMode >= 0 && (long long)hb.custom_mode != m_customMode)
-            LOG_I("vehicle") << "mode" << m_customMode << "->" << hb.custom_mode;
-        if (m_sysStatus >= 0 && hb.system_status != m_sysStatus)
-            LOG_I("vehicle") << "system status" << m_sysStatus << "->" << hb.system_status;
-        m_baseMode = hb.base_mode;
-        m_customMode = hb.custom_mode;
-        m_sysStatus = hb.system_status;
+        if (v.baseMode >= 0 && armed != bool(v.baseMode & MAV_MODE_FLAG_SAFETY_ARMED))
+            LOG_I("vehicle") << who << (armed ? "ARMED" : "DISARMED");
+        if (v.customMode >= 0 && (long long)hb.custom_mode != v.customMode)
+            LOG_I("vehicle") << who << "mode" << v.customMode << "->" << hb.custom_mode;
+        if (v.sysStatus >= 0 && hb.system_status != v.sysStatus)
+            LOG_I("vehicle") << who << "system status" << v.sysStatus << "->" << hb.system_status;
+        v.baseMode = hb.base_mode;
+        v.customMode = hb.custom_mode;
+        v.sysStatus = hb.system_status;
         break;
     }
     case MAVLINK_MSG_ID_STATUSTEXT: {
@@ -111,16 +114,16 @@ void LinkTrace::onMessage(const MavMessage &mm)
         if (mm.synthetic) break;
         mavlink_gps_raw_int_t g;
         mavlink_msg_gps_raw_int_decode(&m, &g);
-        if (m_fix >= 0 && g.fix_type != m_fix) LOG_I("vehicle") << "GPS fix" << m_fix << "->" << g.fix_type << "sats" << g.satellites_visible;
-        m_fix = g.fix_type;
+        if (v.fix >= 0 && g.fix_type != v.fix) LOG_I("vehicle") << who << "GPS fix" << v.fix << "->" << g.fix_type << "sats" << g.satellites_visible;
+        v.fix = g.fix_type;
         break;
     }
     case MAVLINK_MSG_ID_EKF_STATUS_REPORT: {
         mavlink_ekf_status_report_t e;
         mavlink_msg_ekf_status_report_decode(&m, &e);
-        if (m_ekfFlags >= 0 && e.flags != m_ekfFlags)
-            LOG_I("vehicle") << u"EKF flags 0x%1 -> 0x%2"_s.arg(m_ekfFlags, 0, 16).arg(e.flags, 0, 16);
-        m_ekfFlags = e.flags;
+        if (v.ekfFlags >= 0 && e.flags != v.ekfFlags)
+            LOG_I("vehicle") << who << u"EKF flags 0x%1 -> 0x%2"_s.arg(v.ekfFlags, 0, 16).arg(e.flags, 0, 16);
+        v.ekfFlags = e.flags;
         break;
     }
     default: break;
@@ -150,7 +153,7 @@ void LinkTrace::onSend(const mavlink_message_t &m)
 
 void LinkTrace::tick()
 {
-    if (!m_connected) return;
+    if (!m_open) return;
     const qint64 now = wallMs();
     for (auto it = m_comps.begin(); it != m_comps.end(); ++it) {
         Comp &c = it.value();

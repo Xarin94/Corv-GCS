@@ -1,4 +1,5 @@
-// FpvStream.h - the camera's video, from the RTSP address to frames in the
+// FpvStream.h - the camera's video, from its address (rtsp://, or AdbScreen::kUrl for
+// the screen of a DJI controller on the USB cable) to frames in the
 // VideoMailbox (the main-process half of fpv-manager.js and the decoder half of
 // FPVController.js). Lives on the video thread: start() and stop() are queued.
 //
@@ -8,7 +9,7 @@
 // reach the 3D view (SYS CONFIG -> TARGET FPS).
 #pragma once
 
-#include "video/RtspClient.h"
+#include "video/VideoSource.h"
 #include "video/VideoDecoder.h"
 
 #include <QElapsedTimer>
@@ -32,6 +33,9 @@ public:
 public slots:
     void start(const QString &url, int targetFps);
     void stop();
+    /// Width over height of the DJI camera's picture (telemetry): what to cut out of the
+    /// controller's screen. 0: not known.
+    void setPictureAspect(double aspect) { m_aspect = aspect; }
 
 signals:
     /// The first picture of the stream is in the mailbox.
@@ -42,15 +46,17 @@ signals:
 private:
     void onAccessUnit(const AccessUnit &au, qint64 timestampUs);
     void decodeNext();
-    void show(VideoFramePtr f);
+    void show(VideoFramePtr f, qint64 arrivalMs);
     void end(const QString &error);
     void reset();
     bool openDecoder(bool hardware);
 
-    RtspClient *m_client = nullptr;
+    VideoSource *m_client = nullptr;
+    bool m_djiScreen = false;
+    double m_aspect = 0;
     VideoDecoder m_decoder;
     QTimer *m_watchdog = nullptr, *m_decodeTimer = nullptr;
-    struct Item { AccessUnit au; qint64 timestampUs; };
+    struct Item { AccessUnit au; qint64 timestampUs; qint64 arrivalMs; };
     std::deque<Item> m_queue;
     bool m_awaitKey = true;
     bool m_started = false;

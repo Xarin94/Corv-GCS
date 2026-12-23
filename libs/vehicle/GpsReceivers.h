@@ -20,9 +20,11 @@ struct GpsReading {
     int fix = 0;                 // GPS_FIX_TYPE
     int sats = 0;                // 0 when not reported
     double hdop = 99.9;          // eph / 100; 99.9 when not reported
+    double vdop = 99.9;          // epv / 100
     double hAcc = 0, vAcc = 0;   // m; 0 = not reported
     double velAcc = 0;           // m/s; 0 = not reported
     std::int32_t lat = 0, lon = 0, altMm = 0;
+    std::int32_t altEllipsoidMm = 0;   // above the WGS84 ellipsoid; 0 = not reported
     std::uint16_t vel = UINT16_MAX, cog = UINT16_MAX;   // cm/s, cdeg
     std::int64_t time = 0;       // arrival on the wall clock, ms; 0 = never
 };

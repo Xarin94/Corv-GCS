@@ -161,15 +161,18 @@ void UpdateController::onListed(QNetworkReply *r)
 /// a temporary folder for the Windows setup, Downloads otherwise.
 QString UpdateController::downloadTarget() const
 {
+    const QString safeName = QFileInfo(m_asset->name).fileName();
+    if (safeName.isEmpty() || safeName == "."_L1 || safeName == ".."_L1
+        || safeName.contains('/'_L1) || safeName.contains('\\'_L1)) return {};
     if (platform() == update::Platform::Windows)
-        return QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation)).filePath(u"corv-gcs-update/"_s + m_asset->name);
+        return QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation)).filePath(u"corv-gcs-update/"_s + safeName);
     if (platform() == update::Platform::Linux) {
         const QString appImage = qEnvironmentVariable("APPIMAGE");
         if (!appImage.isEmpty() && QFileInfo(QFileInfo(appImage).absolutePath()).isWritable()) return appImage;
     }
     QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
     if (dir.isEmpty()) dir = QDir::homePath();
-    return QDir(dir).filePath(m_asset->name);
+    return QDir(dir).filePath(safeName);
 }
 
 void UpdateController::install()
@@ -182,7 +185,20 @@ void UpdateController::install()
         DialogHub::toast(m_message);
         return;
     }
+    const QUrl assetUrl(m_asset->url);
+    const QString host = assetUrl.host().toLower();
+    const bool customFeed = !qEnvironmentVariable("CORV_UPDATE_URL").isEmpty();
+    const bool trustedHost = host == "github.com"_L1 || host.endsWith(".github.com"_L1)
+        || host == "githubusercontent.com"_L1 || host.endsWith(".githubusercontent.com"_L1);
+    if (!customFeed && (assetUrl.scheme() != "https"_L1 || !trustedHost)) {
+        setState(u"error"_s, u"Refusing untrusted update URL"_s);
+        return;
+    }
     m_target = downloadTarget();
+    if (m_target.isEmpty()) {
+        setState(u"error"_s, u"Invalid update asset name"_s);
+        return;
+    }
     QDir().mkpath(QFileInfo(m_target).absolutePath());
     m_file = std::make_unique<QFile>(m_target + u".part"_s);
     if (!m_file->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
@@ -235,8 +251,15 @@ void UpdateController::onDownloaded()
         setState(u"error"_s, u"Download failed: %1"_s.arg(r->errorString()));
         return;
     }
-    // The package GitHub has, byte for byte
-    if (!m_asset->sha256.isEmpty()) {
+    // Require SHA-256 verification on official feeds before executing any downloaded installer
+    if (m_asset->sha256.isEmpty()) {
+        if (qEnvironmentVariable("CORV_UPDATE_URL").isEmpty()) {
+            QFile::remove(part);
+            LOG_W("update") << "refusing unverified update asset (missing SHA-256):" << m_asset->name;
+            setState(u"error"_s, u"Update package has no SHA-256 digest: refusing to install"_s);
+            return;
+        }
+    } else {
         QFile f(part);
         QCryptographicHash h(QCryptographicHash::Sha256);
         if (!f.open(QIODevice::ReadOnly) || !h.addData(&f) || h.result().toHex() != m_asset->sha256.toLatin1()) {
@@ -246,8 +269,6 @@ void UpdateController::onDownloaded()
             setState(u"error"_s, u"The download is damaged (SHA-256 does not match): try again"_s);
             return;
         }
-    } else {
-        LOG_W("update") << "no SHA-256 published for" << m_asset->name << "- relying on HTTPS";
     }
     finishInstall(part);
 }

@@ -60,7 +60,7 @@ The tabs along the top:
 | **SETUP** | Connection, calibration, failsafes, tuning, parameters, simulator, LiDAR, ROS — see [Vehicle setup](setup.md) |
 | **SYS CONFIG** | Flight stack, navigation mode, language, 3D model, HUD fields, offline data, stream rates — see [GCS settings](sys-config.md) |
 
-On the flight screen, the **GCS OPTIONS** tab on the right edge opens the [side panel](side-panel.md): set
+On the flight screen, the **GCS OPTIONS** tab on the left edge opens the [side panel](side-panel.md): set
 home, reboot, mute the GCS, ADS-B traffic, RTL options, a target, the message log and log replay.
 The window has no frame: move the mouse to the top edge for the minimise / maximise / close buttons.
 
@@ -107,6 +107,7 @@ go to the per-user data folder. Custom aircraft models (`.glb` / `.gltf`) go in 
 | **ArduPilot** (Copter / Plane / Rover / Sub) | MAVLink serial, 57 600 baud | Everything available |
 | **INAV** | MSP serial, 115 200 baud | Missions upload as INAV waypoint lists; what INAV cannot fly is greyed out while planning; MAVLink-only setup pages are disabled |
 | **Betaflight** | MSP serial | No navigation: the FLIGHT PLAN tab is disabled; telemetry only |
+| **DJI** | DJI Bluetooth / serial | Telemetry only, the link never transmits: FLIGHT PLAN and the autopilot's setup pages are disabled — see [DJI](dji.md) |
 
 ## Connect a vehicle
 
@@ -119,13 +120,14 @@ go to the per-user data folder. Custom aircraft models (`.glb` / `.gltf`) go in 
 | MAVLink TCP | SITL, also through WSL on Windows | `127.0.0.1:5760` |
 | MSP Serial (INAV / Betaflight) | The flight controller's USB or a telemetry UART | 115 200 baud; *Slow link* polling for long-range radios |
 | MSP TCP (INAV SITL) | INAV's simulator | |
+| DJI Bluetooth / serial, DJI USB (ADB), DJI Wi-Fi (UDP) | A DJI aircraft (checked on an Air 3S), through the bridge app on its controller: [DJI](dji.md) | TCP `127.0.0.1:14652`, UDP port 14651 |
 
 **SCAN** lists the serial ports; **CONNECT** opens the link and requests the data streams. The
 **FIRMWARE INFO** panel shows what answered. A cellular module (LTEtelem) is connected from
 **SETUP → COMMS → CELLULAR LINK** instead — see [Vehicle setup](setup.md#cellular-link).
 
-Once connected, the command bar at the bottom shows the link, the GNSS, the battery, the navigation
-filter and the flight mode — amber or red when something needs you — and the annunciators beside
+Once connected, the header shows the link, the GNSS, the battery and the navigation filter, and the
+command bar at the bottom the flight mode — amber or red when something needs you — and the annunciators beside
 the HUD flag anything wrong — see
 [Flight screen](flight-screen.md). Before a first flight, work through the ArduPilot
 [pre-arm checks](https://ardupilot.org/copter/docs/common-prearm-safety-checks.html) and
@@ -147,10 +149,10 @@ port): each remote address is kept apart.
 that shows up on another link with a SYS ID already in use is ignored, and the HUD says which link
 already has it:
 
-![A second vehicle with SYS ID 1 is refused](images/multi-vehicle/11-sys-id-duplicato.jpg)
+![A second vehicle with SYS ID 1 is refused](images/multi-vehicle/miltimavFPV.jpg)
 
 **The primary vehicle** is the one the screens are about: HUD, data cells, side panel, command
-bar. The **SYS ID selector** in the header, next to FPS, shows its colour, its ID and how many
+bar. The **SYS ID selector** in the header, beside the status, shows its colour, its ID and how many
 vehicles are connected; open it to list them all with their type and state (**PRIMARY**, **ARM**,
 **LIVE**, or **LOST** when no longer heard) and click one to make it primary. A lone vehicle is
 always the primary; when the primary's link is closed, the vehicle with the lowest SYS ID left
@@ -163,7 +165,7 @@ square in its list colour with its own trail, the height difference (ΔH) and th
 primary beside it — drawn like [ADS-B traffic](flight-screen.md#ads-b-traffic), which keeps showing
 alongside. The primary keeps the red trail, the home and the 3D model of its airframe.
 
-![SYS ID 2 primary: SYS ID 1 and the rover as squares, an ADS-B aircraft beside them](images/multi-vehicle/04-3d-primario-id2-e-adsb.jpg)
+![SYS ID 2 primary: SYS ID 1 and the rover as squares, each with its trail](images/multi-vehicle/04-3d-primario-id2-e-adsb.jpg)
 
 What follows the primary:
 

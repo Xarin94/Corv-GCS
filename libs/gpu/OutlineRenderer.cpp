@@ -1,4 +1,5 @@
 #include "gpu/OutlineRenderer.h"
+#include "gpu/RhiUtil.h"
 
 #include "core/DebugLog.h"
 
@@ -13,22 +14,8 @@ using namespace Qt::StringLiterals;
 namespace corv {
 
 namespace {
-QShader loadShader(const QString &name)
-{
-    QFile f(name);
-    if (!f.open(QIODevice::ReadOnly)) {
-        LOG_E("gpu") << "shader missing:" << name;
-        return {};
-    }
-    return QShader::fromSerialized(f.readAll());
-}
-
-/// A resource the frame's commands may still use: destroyed at the end of the frame.
-template <class T>
-void retire(std::unique_ptr<T> &p)
-{
-    if (p) p.release()->deleteLater();
-}
+using rhi::loadShader;
+using rhi::retire;
 
 struct Ubuf {
     float invViewProj[16];
@@ -116,7 +103,7 @@ void OutlineRenderer::prepare(const Params &p, QRhiRenderPassDescriptor *rp, int
         u->uploadStaticBuffer(m_tri.get(), tri);
         m_triReady = true;
     }
-    if (!m_pipeline || rp != m_rp || sampleCount != m_sampleCount) {
+    if (!m_pipeline || rp != m_rp || sampleCount != m_sampleCount || p.linesOnly != m_linesOnly) {
         retire(m_pipeline);
         m_pipeline.reset(m_rhi->newGraphicsPipeline());
         m_pipeline->setShaderStages({{QRhiShaderStage::Vertex, m_vs}, {QRhiShaderStage::Fragment, m_fs}});
@@ -132,9 +119,17 @@ void OutlineRenderer::prepare(const Params &p, QRhiRenderPassDescriptor *rp, int
         m_pipeline->setDepthTest(true);
         m_pipeline->setDepthOp(QRhiGraphicsPipeline::Always);
         m_pipeline->setDepthWrite(true);
+        if (p.linesOnly) {   // premultiplied, over the camera image
+            QRhiGraphicsPipeline::TargetBlend b;
+            b.enable = true;
+            b.srcColor = b.srcAlpha = QRhiGraphicsPipeline::One;
+            b.dstColor = b.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+            m_pipeline->setTargetBlends({b});
+        }
         m_pipeline->create();
         m_rp = rp;
         m_sampleCount = sampleCount;
+        m_linesOnly = p.linesOnly;
     }
 
     Ubuf ub{};
@@ -146,7 +141,8 @@ void OutlineRenderer::prepare(const Params &p, QRhiRenderPassDescriptor *rp, int
     // Line widths in device pixels
     ub.widths[0] = float(std::max(1.0, std::round(1.3 * p.dpr)));
     ub.widths[1] = float(std::max(2.0, std::round(2.4 * p.dpr)));
-    ub.widths[2] = std::clamp(p.brightness, 0.3f, 1.6f) / 0.85f;
+    ub.widths[2] = p.linesOnly ? 1.f : std::clamp(p.brightness, 0.3f, 1.6f) / 0.85f;
+    ub.widths[3] = p.linesOnly ? 1.f : 0.f;
     if (p.light) {
         put(ub.profileColor, QColor::fromRgbF(0.12f, 0.24f, 0.17f));
         put(ub.skylineColor, QColor::fromRgbF(0.05f, 0.19f, 0.29f));

@@ -41,6 +41,7 @@ public:
         float brightness = 0.85f;    // MAP BRIGHTNESS, 0.85 draws the lines as designed
         bool light = false;          // light UI theme: dark lines on green ground, a pale blue sky
         float dpr = 1;
+        bool linesOnly = false;      // AR: the lines and the depth, what is between them is left as it is
     };
     void prepare(const Params &p, QRhiRenderPassDescriptor *rp, int sampleCount, QRhiResourceUpdateBatch *u);
     /// Pass 2, first thing in the view's pass.
@@ -62,6 +63,7 @@ private:
     std::unique_ptr<QRhiGraphicsPipeline> m_pipeline;
     QRhiRenderPassDescriptor *m_rp = nullptr;
     int m_sampleCount = 0;
+    bool m_linesOnly = false;
     bool m_triReady = false;
 };
 

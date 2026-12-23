@@ -7,11 +7,18 @@
 #include "ui/CalibrationController.h"
 #include "ui/DialogHub.h"
 #include "ui/RtlOptions.h"
+#include "ui/RemoteIdController.h"
 #include "ui/TargetController.h"
 #include "ui/EkfController.h"
 #include "ui/FftController.h"
+#include "ui/CameraGeoController.h"
+#include "ui/ContactsController.h"
+#include "ui/FramePreviewController.h"
+#include "ui/SarController.h"
+#include "ui/SensorsController.h"
 #include "ui/FpvController.h"
 #include "ui/GcsController.h"
+#include "ui/AltReference.h"
 #include "ui/GeoZoneController.h"
 #include "ui/JoystickController.h"
 #include "ui/LogsController.h"
@@ -20,6 +27,7 @@
 #include "ui/PlanController.h"
 #include "ui/ReplayController.h"
 #include "ui/RtkController.h"
+#include "ui/HwViewController.h"
 #include "ui/SetupController.h"
 #include "ui/SitlController.h"
 #include "ui/LidarController.h"
@@ -89,6 +97,7 @@ QObject *TestDriver::viewModel(const QString &name)
     if (name == "Calibration"_L1) return CalibrationController::s_instance;
     if (name == "Ekf"_L1) return EkfController::s_instance;
     if (name == "Fft"_L1) return FftController::s_instance;
+    if (name == "Sensors"_L1) return SensorsController::s_instance;
     if (name == "Replay"_L1) return ReplayController::s_instance;
     if (name == "Annunciators"_L1) return AnnunciatorController::s_instance;
     if (name == "Rtk"_L1) return RtkController::s_instance;
@@ -96,7 +105,9 @@ QObject *TestDriver::viewModel(const QString &name)
     if (name == "Updates"_L1) return UpdateController::s_instance;
     if (name == "Lte"_L1) return LteController::s_instance;
     if (name == "SetupCfg"_L1) return SetupController::s_instance;
+    if (name == "HwView"_L1) return HwViewController::s_instance;
     if (name == "Sitl"_L1) return SitlController::s_instance;
+    if (name == "AltRef"_L1) return AltReference::s_instance;
     if (name == "GeoZones"_L1) return GeoZoneController::s_instance;
     if (name == "SysConfig"_L1) return SysConfig::s_instance;
     if (name == "Joystick"_L1) return JoystickController::s_instance;
@@ -104,6 +115,11 @@ QObject *TestDriver::viewModel(const QString &name)
     if (name == "Ros"_L1) return RosController::s_instance;
     if (name == "Target"_L1) return TargetController::s_instance;
     if (name == "Rtl"_L1) return RtlOptions::s_instance;
+    if (name == "RemoteId"_L1) return RemoteIdController::s_instance;
+    if (name == "FramePreview"_L1) return FramePreviewController::s_instance;
+    if (name == "Contacts"_L1) return ContactsController::s_instance;
+    if (name == "Sar"_L1) return SarController::s_instance;
+    if (name == "CamGeo"_L1) return CameraGeoController::s_instance;
     if (name == "Fpv"_L1) return FpvController::s_instance;
     if (name == "Vehicle"_L1) return VehicleModel::s_instance;
     if (name == "DialogHub"_L1) return DialogHub::s_instance;
@@ -230,6 +246,7 @@ QJsonValue TestDriver::state() const
         {u"rollRate"_s, s.rollRate}, {u"pitchRate"_s, s.pitchRate}, {u"yawRate"_s, s.yawRate},
         {u"lat"_s, s.lat}, {u"lon"_s, s.lon}, {u"rawAlt"_s, s.rawAlt}, {u"offsetAlt"_s, s.offsetAlt},
         {u"subSurfaceAlt"_s, opt(s.subSurfaceAlt)}, {u"rangefinder"_s, opt(s.rangefinderDist)},
+        {u"rangefinderNoContact"_s, s.rangefinderNoContact},
         {u"as"_s, s.as}, {u"gs"_s, s.gs}, {u"vs"_s, s.vs}, {u"vn"_s, s.vn}, {u"ve"_s, s.ve}, {u"vd"_s, s.vd},
         {u"ax"_s, s.ax}, {u"ay"_s, s.ay}, {u"az"_s, s.az},
         {u"homeLat"_s, opt(s.homeLat)}, {u"homeLon"_s, opt(s.homeLon)}, {u"homeAlt"_s, opt(s.homeAlt)},
@@ -339,11 +356,7 @@ void TestDriver::recordEvents()
         QObject::connect(hub, &DialogHub::confirmRequested, &m_context, confirm);
         QObject::connect(hub, &DialogHub::promptRequested, &m_context, prompt);
     }
-    if (auto *plan = PlanController::s_instance) {
-        QObject::connect(plan, &PlanController::toast, &m_context, toast);
-        QObject::connect(plan, &PlanController::confirmRequested, &m_context, confirm);
-        QObject::connect(plan, &PlanController::promptRequested, &m_context, prompt);
-    }
+    if (auto *plan = PlanController::s_instance) QObject::connect(plan, &PlanController::toast, &m_context, toast);
     if (auto *sys = SysConfig::s_instance) QObject::connect(sys, &SysConfig::toast, &m_context, toast);
     if (auto *gcs = GcsController::s_instance)
         QObject::connect(gcs, &GcsController::hudMessage, &m_context,

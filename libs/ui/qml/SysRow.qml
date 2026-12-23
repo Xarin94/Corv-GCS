@@ -72,7 +72,7 @@ Item {
             font.family: Theme.fontUi
             font.pixelSize: Theme.px(10)
             font.weight: Font.Bold
-            font.letterSpacing: 1.5
+            font.letterSpacing: 0.8
         }
     }
 

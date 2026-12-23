@@ -605,10 +605,13 @@ void GeoZoneStore::fetchEnaire(const Box &box, Done done)
                     if (name.isEmpty()) name = s(p, "otherReasonInfo");
                     const QString other = s(p, "otherReasonInfo");
                     const QString uom = s(p, "uom");
+                    auto polys = geozone::geojsonPolys(f.value(u"geometry"_s).toObject());
+                    const auto low = geozone::fromReference(geozone::toMetres(p.value(u"lower"_s), uom), s(p, "lowerReference"), polys);
+                    const auto up = geozone::fromReference(geozone::toMetres(p.value(u"upper"_s), uom), s(p, "upperReference"), polys);
                     auto z = geozone::makeZone(u"enaire"_s, u"%1-%2"_s.arg(layer).arg(id), name, geozone::restrictionKind(s(p, "type")),
-                                               geozone::toMetres(p.value(u"lower"_s), uom).value_or(0), geozone::isAgl(s(p, "lowerReference")),
-                                               geozone::toMetres(p.value(u"upper"_s), uom), geozone::isAgl(s(p, "upperReference")),
-                                               geozone::geojsonPolys(f.value(u"geometry"_s).toObject()),
+                                               low.value_or(0), geozone::isAgl(s(p, "lowerReference")),
+                                               up, geozone::isAgl(s(p, "upperReference")),
+                                               std::move(polys),
                                                other.isEmpty() ? s(p, "message") : other + u". "_s + s(p, "message"));
                     if (z) zones->push_back(std::move(*z));
                 }

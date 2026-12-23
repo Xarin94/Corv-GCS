@@ -29,7 +29,6 @@ extern const char *const kPlane[];
 extern const char *const kCopter[];
 extern const char *const kRover[];
 extern const char *const kSub[];
-extern const Pair kDescriptions[];
 extern const Pair kGroupHints[];
 } // namespace paramdata
 

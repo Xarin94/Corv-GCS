@@ -30,6 +30,7 @@
 #pragma once
 
 #include "scene/GeoZoneRaster.h"
+#include "scene/SarOverlay.h"
 #include "scene/TerrainData.h"
 #include "terrain/SatelliteDetail.h"
 
@@ -53,12 +54,15 @@ struct TerrainFrame {
     float fogDensity = 0.00005f;
     float brightness = 0.85f;
     bool schematic = true;
+    bool linesOnly = false;          // AR, with schematic: the isolines, for the outline pass over the camera image
     float schematicRadius = 30000;
     float triGrid = 0;            // 0..1
     QVector3D triCenter;          // x, z used
     bool lightTheme = false;
     bool zonesOn = false;         // UAS geographical zones painted
     QVector4D zoneMap;            // world x, z of the zones window's north-west corner; 1 / width, 1 / height
+    bool sarOn = false;           // SAR SURVEY: the ground checked, in green bands
+    QVector4D sarMap;             // as zoneMap, of its window
     DetailFrame detail;           // satellite imagery at zoom 17..20 around the aircraft
     // SYS CONFIG -> TERRAIN DETAIL LIGHT (the default on Android): at most a vertex per
     // elevation sample, ~30 m, never the 2x / 4x subdivision near the camera; the
@@ -82,6 +86,10 @@ public:
     void applyDetail(const std::vector<DetailOp> &ops, QRhiResourceUpdateBatch *u);
     /// The UAS zones raster (GeoZoneRaster), uploaded now.
     void setGeoZones(const std::shared_ptr<const GeoZoneRaster> &raster, QRhiResourceUpdateBatch *u);
+    /// SAR SURVEY around the vehicle: the window of sarOverlay to show and what is new in it (GUI blocked)...
+    void syncSar(double lat, double lon, LatLon sceneOrigin, TerrainFrame &f);
+    /// ... uploaded now.
+    void applySar(QRhiResourceUpdateBatch *u);
 
     bool bc1Supported() const { return m_bc1; }
     int chunkCount() const { return int(m_chunks.size()); }
@@ -165,6 +173,13 @@ private:
     std::unique_ptr<QRhiTexture> m_zoneCov, m_zoneFloor;   // UAS zones (GeoZoneRaster)
     std::unique_ptr<QRhiSampler> m_zoneSampler;
     bool m_zonesReady = false;
+    // SAR SURVEY: 64 x 64 tiles of cells, 8 km, moved when the vehicle leaves its middle; made at the first use
+    static constexpr int kSarTiles = 64, kSarSize = kSarTiles * sarOverlay::kTile, kSarMoveTiles = 16;
+    std::unique_ptr<QRhiTexture> m_sar, m_noSar;
+    int m_sarGeneration = -1, m_sarTx = 0, m_sarTy = 0;   // its south-west tile
+    std::uint64_t m_sarSerial = 0;
+    bool m_sarClear = false;
+    std::vector<sarOverlay::PatchPtr> m_sarPending;
     std::unique_ptr<QRhiTexture> m_detail[SatelliteDetail::kLevels];   // created when a level is first used
     bool m_mipsDirty[SatelliteDetail::kLevels] = {};
     int m_nextMips = 0;

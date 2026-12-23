@@ -1,5 +1,5 @@
 // Left slide-out telemetry drawer shell (EKF STATUS & VIBRATION FFT):
-// obsidian surface, Space Grotesk header, and clean time-window pill badge.
+// obsidian surface, IBM Plex Sans header, and clean time-window pill badge.
 import QtQuick
 import QtQuick.Layouts
 
@@ -27,7 +27,7 @@ Rectangle {
                 font.family: Theme.fontDisplay
                 font.pixelSize: Theme.px(13)
                 font.weight: Font.Bold
-                font.letterSpacing: 1.6
+                font.letterSpacing: 0.8
             }
             Item { Layout.fillWidth: true }
             Rectangle {

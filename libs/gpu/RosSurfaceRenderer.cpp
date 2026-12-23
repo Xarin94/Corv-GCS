@@ -1,4 +1,5 @@
 #include "gpu/RosSurfaceRenderer.h"
+#include "gpu/RhiUtil.h"
 
 #include "core/DebugLog.h"
 #include "scene/SurfaceRaster.h"
@@ -40,23 +41,11 @@ struct VolUbuf {
     float params[4];
     float spread[4];
     float cam[4];
+    float height[4];
 };
 
-QShader loadShader(const QString &name)
-{
-    QFile f(name);
-    if (!f.open(QIODevice::ReadOnly)) {
-        LOG_E("gpu") << "shader missing:" << name;
-        return {};
-    }
-    return QShader::fromSerialized(f.readAll());
-}
-
-template <class T>
-void retire(std::unique_ptr<T> &p)
-{
-    if (p) p.release()->deleteLater();
-}
+using rhi::loadShader;
+using rhi::retire;
 
 // Is a box (8 world corners) wholly outside one side of the view?
 bool outsideFrustum(const QMatrix4x4 &vp, const QVector3D *c)
@@ -99,11 +88,15 @@ RosSurfaceRenderer::RosSurfaceRenderer(QRhi *rhi) : m_rhi(rhi)
     m_layoutSrb->setBindings({QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage, m_dummyUbuf.get()),
                               QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::VertexStage, m_dummyTex.get(), m_sampler.get())});
     m_layoutSrb->create();
-    m_volUbuf.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, m_rhi->ubufAligned(sizeof(VolUbuf))));
-    m_volUbuf->create();
-    m_volSrb.reset(m_rhi->newShaderResourceBindings());
-    m_volSrb->setBindings({QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage, m_volUbuf.get())});
-    m_volSrb->create();
+    const auto volume = [&](std::unique_ptr<QRhiBuffer> &buf, std::unique_ptr<QRhiShaderResourceBindings> &srb) {
+        buf.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, m_rhi->ubufAligned(sizeof(VolUbuf))));
+        buf->create();
+        srb.reset(m_rhi->newShaderResourceBindings());
+        srb->setBindings({QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage, buf.get())});
+        srb->create();
+    };
+    volume(m_volUbuf, m_volSrb);
+    volume(m_volMaskUbuf, m_volMaskSrb);
 }
 
 RosSurfaceRenderer::~RosSurfaceRenderer() = default;
@@ -281,14 +274,7 @@ std::unique_ptr<QRhiGraphicsPipeline> RosSurfaceRenderer::pipeline(const QShader
     p->setDepthTest(depthTest);
     p->setDepthWrite(depthWrite);
     p->setDepthOp(op);
-    QRhiGraphicsPipeline::TargetBlend b;
-    if (blend) {
-        b.enable = true;
-        b.srcColor = QRhiGraphicsPipeline::One;   // premultiplied
-        b.dstColor = QRhiGraphicsPipeline::OneMinusSrcAlpha;
-        b.srcAlpha = QRhiGraphicsPipeline::One;
-        b.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
-    }
+    QRhiGraphicsPipeline::TargetBlend b = blend ? rhi::premulBlend() : QRhiGraphicsPipeline::TargetBlend{};
     if (!colorWrite) b.colorWrite = {};
     p->setTargetBlends({b});
     p->create();
@@ -300,7 +286,7 @@ void RosSurfaceRenderer::ensurePipelines(QRhiRenderPassDescriptor *rp, int sampl
     if (m_solid && rp == m_rp && sampleCount == m_sampleCount) return;
     m_rp = rp;
     m_sampleCount = sampleCount;
-    for (auto *p : {&m_linesOver, &m_linesDepth, &m_ghost, &m_solid, &m_mask, &m_volLinesOver, &m_volLinesDepth, &m_volSolid}) retire(*p);
+    for (auto *p : {&m_linesOver, &m_linesDepth, &m_ghost, &m_solid, &m_mask, &m_volLinesOver, &m_volLinesDepth, &m_volSolid, &m_volMask}) retire(*p);
     const QRhiVertexInputLayout none;
     using C = QRhiGraphicsPipeline;
     m_linesOver = pipeline(m_meshVs, m_meshFs, none, m_layoutSrb.get(), true, false, false, C::LessOrEqual, true);
@@ -317,6 +303,7 @@ void RosSurfaceRenderer::ensurePipelines(QRhiRenderPassDescriptor *rp, int sampl
     m_volLinesOver = pipeline(m_volVs, m_volFs, vol, m_volSrb.get(), true, false, false, C::LessOrEqual, true);
     m_volLinesDepth = pipeline(m_volVs, m_volFs, vol, m_volSrb.get(), true, true, false, C::LessOrEqual, true);
     m_volSolid = pipeline(m_volVs, m_volFs, vol, m_volSrb.get(), false, true, true, C::LessOrEqual, true);
+    m_volMask = pipeline(m_volVs, m_volFs, vol, m_volMaskSrb.get(), false, true, true, C::Always, false);
 }
 
 void RosSurfaceRenderer::initBlock(GpuBlock &b)
@@ -404,7 +391,10 @@ void RosSurfaceRenderer::prepare(const QMatrix4x4 &viewProj, QRhiRenderPassDescr
         vb.params[0] = float(m_view.mode); vb.params[1] = m_view.nearM; vb.params[2] = m_view.farM;
         vb.spread[0] = m_view.spreadMean; vb.spread[1] = m_view.spreadFull;
         vb.cam[0] = m_cam.x(); vb.cam[1] = m_cam.y(); vb.cam[2] = m_cam.z();
+        vb.height[0] = m_view.heightLow; vb.height[1] = m_view.heightHigh;
         u->updateDynamicBuffer(m_volUbuf.get(), 0, sizeof(VolUbuf), &vb);
+        vb.height[2] = 1;   // the depth reset
+        u->updateDynamicBuffer(m_volMaskUbuf.get(), 0, sizeof(VolUbuf), &vb);
     }
 }
 
@@ -424,15 +414,20 @@ void RosSurfaceRenderer::drawOpaque(QRhiCommandBuffer *cb, const QSize &out)
     if (m_view.overTerrain) drawBlocks(m_mask.get(), true);
     drawBlocks(m_solid.get(), false);
     // A cave's surface: meant for the inside, depth-tested whenever solid
-    if (m_hasVolume) {
-        cb->setGraphicsPipeline(m_volSolid.get());
-        cb->setShaderResources(m_volSrb.get());
-        for (auto &[key, c] : m_chunks) {
-            if (!c.vbuf || !c.vertices) continue;
-            const QRhiCommandBuffer::VertexInput in(c.vbuf.get(), 0);
-            cb->setVertexInput(0, 1, &in);
-            cb->draw(quint32(c.vertices));
-        }
+    if (!m_hasVolume) return;
+    if (m_view.solidOverTerrain) drawVolume(cb, m_volMask.get(), m_volMaskSrb.get());
+    drawVolume(cb, m_volSolid.get(), m_volSrb.get());
+}
+
+void RosSurfaceRenderer::drawVolume(QRhiCommandBuffer *cb, QRhiGraphicsPipeline *p, QRhiShaderResourceBindings *srb)
+{
+    cb->setGraphicsPipeline(p);
+    cb->setShaderResources(srb);
+    for (auto &[key, c] : m_chunks) {
+        if (!c.vbuf || !c.vertices) continue;
+        const QRhiCommandBuffer::VertexInput in(c.vbuf.get(), 0);
+        cb->setVertexInput(0, 1, &in);
+        cb->draw(quint32(c.vertices));
     }
 }
 
@@ -451,16 +446,7 @@ void RosSurfaceRenderer::drawTranslucent(QRhiCommandBuffer *cb, const QSize &out
     };
     if (!m_view.overTerrain) drawBlocks(m_ghost.get(), true);
     drawBlocks(m_view.overTerrain ? m_linesOver.get() : m_linesDepth.get(), false);
-    if (m_hasVolume) {
-        cb->setGraphicsPipeline(m_view.overTerrain ? m_volLinesOver.get() : m_volLinesDepth.get());
-        cb->setShaderResources(m_volSrb.get());
-        for (auto &[key, c] : m_chunks) {
-            if (!c.vbuf || !c.vertices) continue;
-            const QRhiCommandBuffer::VertexInput in(c.vbuf.get(), 0);
-            cb->setVertexInput(0, 1, &in);
-            cb->draw(quint32(c.vertices));
-        }
-    }
+    if (m_hasVolume) drawVolume(cb, m_view.overTerrain ? m_volLinesOver.get() : m_volLinesDepth.get(), m_volSrb.get());
 }
 
 } // namespace corv

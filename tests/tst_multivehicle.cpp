@@ -218,7 +218,7 @@ private slots:
         VehicleHub hub(&link);
         QSignalSpy warnSpy(&link, &LinkManager::linkWarning);
 
-        link.connectUdp(u"127.0.0.1"_s, gcsPort);
+        link.open(QLatin1String(LinkManager::kMavlinkUdp), {}, gcsPort);
         QTRY_VERIFY(!link.activeLinks().isEmpty());
 
         QUdpSocket peer1, peer2, roguePeer;
@@ -326,6 +326,53 @@ private slots:
         // Switching back to SYS 1 restores SYS 1's cached parameters
         hub.selectVehicle(1);
         QTRY_VERIFY(store.find(u"RTL_ALT"_s) != nullptr && store.find(u"RTL_ALT"_s)->value == 12000.0);
+    }
+
+    // LOG REPLAY: the whole flight is there from the load on, and a seek (resetTelemetry) leaves it alone
+    void recordedTrailOutlivesSeek()
+    {
+        MessageBus bus;
+        LinkManager link(&bus);
+        VehicleHub hub(&link);
+        const auto replay = [&](const mavlink_message_t &msg) {
+            MavMessage mm;
+            mm.msg = msg;
+            mm.replay = true;
+            link.injectReplay(mm);
+        };
+        std::vector<TrailPoint> flight;
+        for (int i = 0; i < 100; ++i) flight.push_back({47.0 + i * 1e-4, 11.0, 600.f});
+        flight.push_back(flight.back());   // parked: thinned out but for the last
+
+        link.setReplayActive(true);
+        hub.setMode(u"REPLAY"_s);
+        hub.setRecordedTrails({{1, flight}, {2, {{47.0, 11.1, 700.f}, {47.1, 11.1, 700.f}}}});
+        hub.resetTelemetry();
+        QVERIFY(hub.fleetSnapshot()->empty());
+        const auto whole = hub.snapshot()->recordedTrail;
+        QVERIFY(whole);
+        QCOMPARE(int(whole->size()), 101);
+
+        for (int seek = 0; seek < 3; ++seek) {
+            replay(makeHeartbeat(1));
+            replay(makeGlobalPos(1, 47.0 + seek * 3e-3, 11.0, 600.0));
+            QCOMPARE(int(hub.fleetSnapshot()->size()), 1);
+            QCOMPARE(hub.snapshot()->recordedTrail, whole);
+            QCOMPARE(hub.fleetSnapshot()->front().trail, whole);
+            hub.resetTelemetry();
+            QCOMPARE(hub.snapshot()->recordedTrail, whole);
+        }
+
+        // The second vehicle of the log has its own
+        replay(makeHeartbeat(1));
+        replay(makeHeartbeat(2));
+        hub.selectVehicle(2);
+        QCOMPARE(int(hub.snapshot()->recordedTrail->size()), 2);
+
+        hub.setMode(u"LIVE"_s);
+        QVERIFY(!hub.snapshot()->recordedTrail);
+        hub.setMode(u"REPLAY"_s);
+        QVERIFY(!hub.snapshot()->recordedTrail);
     }
 };
 

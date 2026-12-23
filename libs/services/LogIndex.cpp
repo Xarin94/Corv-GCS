@@ -62,7 +62,7 @@ ParsedLog indexTlog(const std::uint8_t *buf, qint64 size)
     };
     std::vector<Raw> raw;
     std::vector<double> firstValid;   // for the median baseline
-    std::vector<TrackPoint> track;    // GLOBAL_POSITION_INT positions
+    std::map<int, std::vector<TrackPoint>> tracks;   // GLOBAL_POSITION_INT positions by SYS ID
     // Garbage timestamps (pre-clock frames, a never-synced ~2001 clock,
     // corrupted blocks) are left out: ≈ 2017 … 2096
     constexpr double kTsMin = 1.5e15, kTsMax = 4e18;
@@ -72,7 +72,7 @@ ParsedLog indexTlog(const std::uint8_t *buf, qint64 size)
         const double tsUs = double(qFromLittleEndian<std::uint64_t>(buf + offset));
         const qint64 stx = offset + kTlogTsBytes;
         std::uint32_t pktLen = 0, payloadLen = 0;
-        int msgId = 0;
+        int msgId = 0, sysId = 0;
         qint64 payloadStart = 0;
         if (buf[stx] == kV2Stx) {
             if (stx + 10 > size) break;
@@ -80,12 +80,14 @@ ParsedLog indexTlog(const std::uint8_t *buf, qint64 size)
             const int signedLen = (buf[stx + 2] & 0x01) ? 13 : 0;
             pktLen = 10 + payloadLen + 2 + std::uint32_t(signedLen);
             msgId = int(buf[stx + 7] | (buf[stx + 8] << 8) | (buf[stx + 9] << 16));
+            sysId = buf[stx + 5];
             payloadStart = stx + 10;
         } else if (buf[stx] == kV1Stx) {
             if (stx + 6 > size) break;
             payloadLen = buf[stx + 1];
             pktLen = 6 + payloadLen + 2;
             msgId = buf[stx + 5];
+            sysId = buf[stx + 3];
             payloadStart = stx + 6;
         } else {
             ++offset;   // not a valid STX: resync by one byte
@@ -102,7 +104,7 @@ ParsedLog indexTlog(const std::uint8_t *buf, qint64 size)
             std::memcpy(p, buf + payloadStart, std::min<std::uint32_t>(payloadLen, 16));
             const std::int32_t latE7 = qFromLittleEndian<std::int32_t>(p + 4), lonE7 = qFromLittleEndian<std::int32_t>(p + 8);
             const std::int32_t altMm = qFromLittleEndian<std::int32_t>(p + 12);
-            if (latE7 != 0 || lonE7 != 0) track.push_back({latE7 / 1e7, lonE7 / 1e7, altMm / 1000.0});
+            if (latE7 != 0 || lonE7 != 0) tracks[sysId].push_back({latE7 / 1e7, lonE7 / 1e7, altMm / 1000.0});
         }
         offset = stx + pktLen;
     }
@@ -152,7 +154,7 @@ ParsedLog indexTlog(const std::uint8_t *buf, qint64 size)
     for (std::size_t i = 0; i < raw.size(); ++i)
         out.index.push_back({raw[i].offset, std::uint32_t(std::max<std::int64_t>(0, shifted[i])), raw[i].len});
     out.totalMs = out.index.empty() ? 0 : out.index.back().tsMs;
-    out.gpsTrack = smoothTrack(track);
+    for (const auto &[id, track] : tracks) out.tracks[id] = smoothTrack(track);
     return out;
 }
 
@@ -217,10 +219,13 @@ df::Format parseFmt(const std::uint8_t *p)
     f.format = cstr(p + 6, 16);
     const QByteArray labels = cstr(p + 22, 64);
     const QList<QByteArray> names = labels.isEmpty() ? QList<QByteArray>() : labels.split(',');
+    const int payloadLen = std::max(0, f.length - 3);
     int off = 0;
     for (int i = 0; i < names.size() && i < f.format.size(); ++i) {
+        const int sz = df::typeSize(f.format[i]);
+        if (sz <= 0 || off > payloadLen - sz) break;
         f.fields.push_back({names[i], f.format[i], off});
-        off += df::typeSize(f.format[i]);
+        off += sz;
     }
     return f;
 }
@@ -499,13 +504,14 @@ ParsedLog BinConverter::finish()
     m_heartbeats.push_back(m_firstMode.value_or(0));
 
     // Smoothed positions, written back into the replayed GLOBAL_POSITION_INT
-    out.gpsTrack = smoothTrack(m_trackRaw);
-    for (std::size_t i = 0; i < out.gpsTrack.size() && i < m_gpis.size(); ++i) {
+    const std::vector<TrackPoint> track = smoothTrack(m_trackRaw);
+    for (std::size_t i = 0; i < track.size() && i < m_gpis.size(); ++i) {
         Gpi &g = m_gpis[i];
-        g.lat = std::int32_t(std::lround(out.gpsTrack[i].lat * 1e7));
-        g.lon = std::int32_t(std::lround(out.gpsTrack[i].lon * 1e7));
-        g.alt = g.relAlt = std::int32_t(std::lround(out.gpsTrack[i].alt * 1000));
+        g.lat = std::int32_t(std::lround(track[i].lat * 1e7));
+        g.lon = std::int32_t(std::lround(track[i].lon * 1e7));
+        g.alt = g.relAlt = std::int32_t(std::lround(track[i].alt * 1000));
     }
+    if (!track.empty()) out.tracks[1] = track;   // the frames are packed as SYS ID 1
 
     // From 0, stable by ms
     const auto msOf = [&](double tsUs) { return std::uint32_t(std::max(0.0, std::floor((tsUs - t0) / 1000))); };

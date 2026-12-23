@@ -1,5 +1,7 @@
 #include "mission/RouteGeo.h"
 
+#include "core/Geo.h"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -9,17 +11,10 @@ using namespace Qt::StringLiterals;
 namespace corv::mission {
 
 namespace {
-constexpr double kD2R = M_PI / 180.0;
-constexpr double kEarthR = 6371000.0;
+constexpr double kD2R = kDeg;
 } // namespace
 
-double haversine(const LL &a, const LL &b)
-{
-    const double dLat = (b.lat - a.lat) * kD2R;
-    const double dLon = (b.lng - a.lng) * kD2R;
-    const double h = std::pow(std::sin(dLat / 2), 2) + std::cos(a.lat * kD2R) * std::cos(b.lat * kD2R) * std::pow(std::sin(dLon / 2), 2);
-    return 2 * kEarthR * std::asin(std::sqrt(std::min(1.0, h)));
-}
+double haversine(const LL &a, const LL &b) { return corv::haversine(a.lat, a.lng, b.lat, b.lng); }
 
 double bearing(const LL &a, const LL &b)
 {

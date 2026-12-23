@@ -11,11 +11,18 @@
 // was heard; broadcast messages (1 Hz GCS HEARTBEAT, GPS_RTCM_DATA) go out on
 // every active MAVLink link and peer.
 //
+// A vehicle that speaks another protocol is behind a ProtocolSession (MSP: INAV and
+// Betaflight; DJI), which makes MAVLink of it: from there on it is a vehicle like the
+// others. One that can only be listened to (DJI) is never written to, and a command for it
+// is refused with a warning. DJI aircraft have no system id: each gets the first one free
+// from dji::kFirstSystemId, also when several controllers send to the same UDP port.
+//
 // Every public method is safe to call from any thread: the call is posted to
 // the link thread.
 #pragma once
 
 #include "link/LinkTrace.h"
+#include "link/LinkTypes.h"
 #include "link/MavMessage.h"
 #include "link/MspSession.h"
 #include "link/TlogWriter.h"
@@ -23,6 +30,7 @@
 #include <QHash>
 #include <QMutex>
 #include <QObject>
+#include <QPointer>
 #include <QPointer>
 #include <QTimer>
 #include <QVariantList>
@@ -44,22 +52,23 @@ public:
     explicit LinkManager(MessageBus *bus, QObject *parent = nullptr);
     ~LinkManager() override;
 
-    /// Connection types, as ConnectionManager.js named them.
+    /// Connection types, as ConnectionManager.js named them (the table is in LinkTypes.cpp).
     static constexpr const char *kMavlinkSerial = "mavlink-serial";
     static constexpr const char *kMavlinkUdp = "mavlink-udp";
     static constexpr const char *kMavlinkTcp = "mavlink-tcp";
     static constexpr const char *kMavlinkLte = "mavlink-lte";
     static constexpr const char *kMspSerial = "msp-serial";
     static constexpr const char *kMspTcp = "msp-tcp";
+    static constexpr const char *kDjiSerial = "dji-serial";
+    static constexpr const char *kDjiTcp = "dji-tcp";
+    static constexpr const char *kDjiUdp = "dji-udp";
+    static bool speaksMavlink(const QString &type) { return linktype::speaksMavlink(type); }
 
-    void connectSerial(const QString &port, int baud);
-    void connectUdp(const QString &host, int port);
-    void connectTcp(const QString &host, int port);
+    /// Open a link of the table (not the relay): the address and the port or baud rate, "" and 0 for what the table proposes.
+    /// `profile` is the polling of MSP: "normal", or "slow" for a long-range radio.
+    void open(const QString &type, const QString &address, int portOrBaud, const QString &profile = {});
     /// Cellular link through a relay: {moduleId, keyHex, host, port, certSha256}
     void connectLte(const QVariantMap &options);
-    /// MSP (INAV, Betaflight): profile "normal" or "slow" (long-range radio)
-    void connectMspSerial(const QString &port, int baud, const QString &profile);
-    void connectMspTcp(const QString &host, int port, const QString &profile);
     /// INAV waypoint missions over the MSP link (results in mspMissionDone)
     void mspMissionUpload(const QList<MspWaypoint> &wps, bool save);
     void mspMissionDownload();
@@ -75,8 +84,6 @@ public:
     void sendTo(uint8_t targetSys, const mavlink_message_t &msg);
     /// Broadcast a message (HEARTBEAT, GPS_RTCM_DATA) to every active MAVLink link and UDP peer.
     void sendBroadcast(const mavlink_message_t &msg);
-    /// Send a message on a specific link session (e.g. TERRAIN_DATA reply).
-    void sendOnLink(int linkId, const mavlink_message_t &msg);
     /// Raw bytes to all open MAVLink links (telemetry forward write-access); dropped while muted.
     void sendRaw(const QByteArray &bytes);
 
@@ -101,7 +108,6 @@ signals:
     void linkClosed(int linkId);
     void linksChanged(const QVariantList &links);
     void connectFailed(const QString &type, const QString &error);
-    void linkStats(const QString &kind, double kbps, qint64 bytesRx);
     void linkStatsFor(int linkId, const QString &type, const QString &kind, double kbps, qint64 bytesRx);
     /// Every accepted message, on the link thread (VehicleHub listens with a direct connection).
     void message(const corv::MavMessage &m);
@@ -120,15 +126,19 @@ private:
         QString type;
         QString mspProfile;
         Transport *transport = nullptr;
-        std::unique_ptr<MavlinkParser> parser;
-        std::map<QString, std::unique_ptr<MavlinkParser>> peerParsers;
-        std::unique_ptr<MspSession> msp;
+        std::map<QString, std::unique_ptr<MavlinkParser>> parsers;   // by peer ("" on a serial or TCP link)
+        /// The vehicles of a link that is not MAVLink, by sender ("" for the only one of a serial or TCP link)
+        std::map<QString, std::unique_ptr<ProtocolSession>> protocols;
+        std::map<QString, qint64> peerLastSeen;   // UDP peer TTL tracking for parsers/protocols
+        QList<int> givenSystemIds;   // to vehicles without one of their own
         qint64 bytesRx = 0, bytesAtTick = 0;
         double kbps = 0;
         qint64 connectedAt = 0, lastDiag = 0;
         quint64 decodedPackets = 0;
         bool warnedNoData = false, warnedNoFrames = false;
         bool heartbeatReady = true;
+
+        bool mavlink() const { return linktype::speaksMavlink(type); }
     };
 
     struct SysRoute {
@@ -139,12 +149,22 @@ private:
         qint64 lastSeenMs = 0;
     };
 
+    void closeEndpoint(const QString &endpointKey);
+    void accept(int linkId, const QString &peerKey, const QString &sender, const mavlink_message_t &msg, const QByteArray &raw, bool synthetic);
+    void notSent(const QString &key, const QString &why, const mavlink_message_t &msg);
+    QByteArray packForSend(mavlink_message_t &msg);
     void openTransport(Transport *t, const QString &type, const QString &endpointKey, const QString &mspProfile = {});
     void closeSession(int linkId, const QString &why, bool notify);
     void closeAll(const QString &why, bool notify);
     LinkSession *findSession(int linkId);
     const LinkSession *findSession(int linkId) const;
     MavlinkParser *parserFor(LinkSession &s, const QString &peerKey);
+    ProtocolSession *protocolFor(LinkSession &s, const QString &sender);
+    std::unique_ptr<ProtocolSession> makeProtocol(LinkSession &s, const QString &sender);
+    int freeSystemId() const;
+    MspSession *mspSession() const;
+    void deliverDecoded(int linkId, const QString &sender, const mavlink_message_t &msg);
+    void refuse(const LinkSession &s, const mavlink_message_t &msg);
     void onBytes(int linkId, const QByteArray &b);
     bool registerAndCheckRoute(const mavlink_message_t &msg, int linkId, const QString &peerKey,
                                const QString &endpointTag, const QString &describe, qint64 now);
@@ -162,13 +182,14 @@ private:
 
     MessageBus *m_bus;
     std::map<int, std::unique_ptr<LinkSession>> m_sessions;
+    QList<QPointer<Transport>> m_opening;   // transports currently inside open(), aborted on disconnect/shutdown
     int m_nextLinkId = 1;
+    int m_disconnects = 0;   // asked by the operator: one may come while a link opens
     QHash<int, SysRoute> m_routes;
     QHash<QString, qint64> m_conflictWarnedAt;
     bool m_anyConnected = false;
 
     TlogWriter m_tlog;
-    bool m_tlogAuto = false;
     LinkTrace m_trace;
     QTimer *m_heartbeat = nullptr;
     QTimer *m_stats = nullptr;

@@ -6,7 +6,6 @@
 #include "core/Settings.h"
 #include "ui/DialogHub.h"
 #include "ui/FftController.h"
-#include "ui/MapItem.h"
 
 #include <QDir>
 #include <QFile>
@@ -27,9 +26,7 @@ const char *const kFolderKey = "dialog-dir.log-replay";
 /// log-fft-cfg as an object, whether stored as JSON or as the string localStorage kept
 QJsonObject fftConfig()
 {
-    const QJsonValue v = Settings::instance().json(u"log-fft-cfg"_s);
-    if (v.isObject()) return v.toObject();
-    return QJsonDocument::fromJson(v.toString().toUtf8()).object();
+    return Settings::instance().jsonObject(u"log-fft-cfg"_s);
 }
 }
 
@@ -52,20 +49,11 @@ ReplayController::ReplayController(LogReplay *engine, FftController *fft, QObjec
             m_format.clear();
             m_totalMs = m_currentMs = 0;
             m_messages = 0;
-            // The live trail resumes
-            MapItem::setFrozenTrail({});
         }
         if (m_fft) m_fft->replayState(state, format);
         emit stateChanged();
         emit tickChanged();
         emit linkChanged();
-    });
-    connect(m_engine, &LogReplay::loaded, this, [](const TrackList &track) {
-        // The whole recorded flight as a static trail on the mini-map
-        std::vector<LatLon> pts;
-        pts.reserve(std::size_t(track.size()));
-        for (const TrackPoint &p : track) pts.push_back({p.lat, p.lon});
-        MapItem::setFrozenTrail(pts);
     });
     connect(m_engine, &LogReplay::loadFailed, this, [this](const QString &e) {
         m_loading = false;

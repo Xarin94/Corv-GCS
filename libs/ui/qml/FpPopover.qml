@@ -42,7 +42,7 @@ Rectangle {
             font.family: Theme.fontDisplay
             font.pixelSize: Theme.px(12)
             font.weight: Font.Bold
-            font.letterSpacing: 1.6
+            font.letterSpacing: 0.8
         }
         FpIconButton {
             anchors.right: parent.right

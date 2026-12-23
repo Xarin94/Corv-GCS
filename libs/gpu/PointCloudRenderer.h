@@ -69,7 +69,7 @@ private:
     std::unique_ptr<QRhiBuffer> m_livePts, m_liveBirth;
 
     // From sync()
-    bool m_visible = false;
+    bool m_visible = false, m_mapShown = true;
     int m_generation = -1;
     std::vector<int> m_blockCounts;
     std::vector<BlockUpload> m_blockUploads;

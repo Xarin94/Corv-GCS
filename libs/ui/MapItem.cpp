@@ -1,6 +1,11 @@
 #include "ui/MapItem.h"
+#include "ui/MapDraw.h"
 
+#include "core/Clock.h"
+#include "scene/CameraFootprint.h"
+#include "scene/CameraMarks.h"
 #include "scene/CellOverlay.h"
+#include "scene/GroundContacts.h"
 #include "terrain/TileStore.h"
 #include "ui/GeoZoneController.h"
 #include "ui/GeoZonePainter.h"
@@ -18,16 +23,8 @@ using namespace Qt::StringLiterals;
 namespace corv {
 
 VehicleHub *MapItem::s_hub = nullptr;
-std::vector<LatLon> MapItem::s_frozen;
-int MapItem::s_frozenEpoch = 0;
 std::vector<MapItem::MissionPoint> MapItem::s_mission;
 std::optional<LatLon> MapItem::s_target;
-
-void MapItem::setFrozenTrail(std::vector<LatLon> points)
-{
-    s_frozen = std::move(points);
-    ++s_frozenEpoch;
-}
 
 void MapItem::setMission(std::vector<MissionPoint> points) { s_mission = std::move(points); }
 void MapItem::setTarget(std::optional<LatLon> target) { s_target = target; }
@@ -107,20 +104,9 @@ void MapItem::setPanEnabled(bool on)
     emit panEnabledChanged();
 }
 
-QPointF MapItem::project(double lat, double lon) const
-{
-    const double n = kTile * std::pow(2.0, m_zoom);
-    const double s = std::sin(std::clamp(lat, -85.0511, 85.0511) * kDeg);
-    return {(lon + 180.0) / 360.0 * n, (0.5 - std::log((1 + s) / (1 - s)) / (4 * kPi)) * n};
-}
+QPointF MapItem::project(double lat, double lon) const { return mapdraw::project(lat, lon, m_zoom); }
 
-LatLon MapItem::unproject(QPointF w) const
-{
-    const double n = kTile * std::pow(2.0, m_zoom);
-    const double lon = w.x() / n * 360.0 - 180.0;
-    const double lat = std::atan(std::sinh(kPi * (1 - 2 * w.y() / n))) * kRad;
-    return {lat, lon};
-}
+LatLon MapItem::unproject(QPointF w) const { return mapdraw::unproject(w, m_zoom); }
 
 void MapItem::sample()
 {
@@ -132,15 +118,10 @@ void MapItem::sample()
         m_wasRelative = s->relativeMode;
         m_trail.clear();
     }
-    // LOG REPLAY: the recorded flight replaces the trail; unloaded, it starts again
-    if (m_frozenEpoch != s_frozenEpoch) {
-        m_frozenEpoch = s_frozenEpoch;
-        m_trail.assign(s_frozen.begin(), s_frozen.end());
-    }
     // A jump is no flight: a new connection after the demo, another vehicle
-    if (s_frozen.empty() && !m_trail.empty() && flatDistance(m_trail.back().lat, m_trail.back().lon, here.lat, here.lon) > kTrailMaxJumpM) m_trail.clear();
-    if (!s_frozen.empty()) {
-        // frozen: the live samples do not add to it
+    if (!m_trail.empty() && flatDistance(m_trail.back().lat, m_trail.back().lon, here.lat, here.lon) > kTrailMaxJumpM) m_trail.clear();
+    if (s->recordedTrail) {
+        m_trail.clear();   // LOG REPLAY draws the recorded flight; unloaded, this one starts again
     } else if (m_trail.empty() || flatDistance(m_trail.back().lat, m_trail.back().lon, here.lat, here.lon) > 2) {
         m_trail.push_back(here);
         if (m_trail.size() > kTrailMax) m_trail.pop_front();
@@ -169,7 +150,7 @@ void MapItem::paint(QPainter *p)
     if (!relative) drawMission(p, toScreen);
 
     const auto fleet = s_hub ? s_hub->fleetSnapshot() : nullptr;
-    const bool useFleetTrails = fleet && !fleet->empty() && s_frozen.empty() && !s->isDemo();
+    const bool useFleetTrails = fleet && !fleet->empty() && !s->isDemo();
 
     // Unselected controlled vehicles: trail + square in assigned list color + ΔH & 3D distance label
     if (useFleetTrails) drawOtherVehicles(p, *s, *fleet, toScreen);
@@ -180,23 +161,21 @@ void MapItem::paint(QPainter *p)
         for (const FleetVehicle &fv : *fleet)
             if (fv.selected) { selectedFv = &fv; break; }
     }
-    if (selectedFv && selectedFv->trail && !selectedFv->trail->empty()) {
-        const auto &tr = *selectedFv->trail;
-        QPainterPath path;
+    QPainterPath path;
+    const auto addPoints = [&](const auto &tr) {
+        if (tr.empty()) return;
         path.moveTo(toScreen(tr.front().lat, tr.front().lon));
         for (std::size_t i = 1; i < tr.size(); ++i) path.lineTo(toScreen(tr[i].lat, tr[i].lon));
+    };
+    if (s->recordedTrail) {
+        addPoints(*s->recordedTrail);   // LOG REPLAY: the whole flight, wherever the cursor is
+    } else if (selectedFv && selectedFv->trail && !selectedFv->trail->empty()) {
+        addPoints(*selectedFv->trail);
         if (s->hasPosition) path.lineTo(toScreen(s->lat, s->lon));
-        if (tr.size() > 1 || s->hasPosition) {
-            p->setBrush(Qt::NoBrush);
-            p->setPen(QPen(QColor(0, 0, 0, 155), 3.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            p->drawPath(path);
-            p->setPen(QPen(QColor(255, 59, 48, 240), 2.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-            p->drawPath(path);
-        }
-    } else if (m_trail.size() > 1) {
-        QPainterPath path;
-        path.moveTo(toScreen(m_trail.front().lat, m_trail.front().lon));
-        for (std::size_t i = 1; i < m_trail.size(); ++i) path.lineTo(toScreen(m_trail[i].lat, m_trail[i].lon));
+    } else {
+        addPoints(m_trail);
+    }
+    if (path.elementCount() > 1) {
         p->setBrush(Qt::NoBrush);
         p->setPen(QPen(QColor(0, 0, 0, 155), 3.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         p->drawPath(path);
@@ -226,6 +205,9 @@ void MapItem::paint(QPainter *p)
         p->setBrush(QColor(245, 158, 11, 240));
         p->drawEllipse(t, 5, 5);
     }
+    if (!relative) drawFootprint(p, toScreen);
+    if (!relative) drawCameraMarks(p, toScreen);
+    if (!relative) drawContacts(p, *s, toScreen);
     if (!relative) drawTraffic(p, *s, toScreen);
     drawVehicle(p, toScreen(s->lat, s->lon), s->yaw);
 
@@ -241,30 +223,7 @@ void MapItem::paint(QPainter *p)
 
 void MapItem::drawTiles(QPainter *p, QPointF origin)
 {
-    // Tiles at 0.6 opacity over black, as the satellite layer of MapEngine.js;
-    // a missing one borrows its parent at one zoom less, scaled
-    // (between two zoom levels, the nearest one's tiles scaled)
-    const int z = std::clamp(int(std::lround(m_zoom)), int(kMinZoom), kMaxTileZoom);
-    const double ts = kTile * std::pow(2.0, m_zoom - z);
-    const int maxIndex = (1 << z) - 1;
-    // Edges on whole device pixels: no seams between scaled tiles
-    const double dpr = p->device() ? p->device()->devicePixelRatioF() * p->worldTransform().m11() : 1.0;
-    auto snap = [dpr](double v) { return std::round(v * dpr) / dpr; };
-    p->setRenderHint(QPainter::SmoothPixmapTransform, ts != kTile);
-    p->setOpacity(0.6);
-    const int tx0 = int(std::floor(origin.x() / ts)), ty0 = int(std::floor(origin.y() / ts));
-    const int tx1 = int(std::floor((origin.x() + width()) / ts)), ty1 = int(std::floor((origin.y() + height()) / ts));
-    for (int ty = std::max(ty0, 0); ty <= std::min(ty1, maxIndex); ++ty) {
-        for (int tx = tx0; tx <= tx1; ++tx) {
-            const int x = ((tx % (maxIndex + 1)) + maxIndex + 1) % (maxIndex + 1);
-            const QRectF dst(QPointF(snap(tx * ts - origin.x()), snap(ty * ts - origin.y())),
-                             QPointF(snap((tx + 1) * ts - origin.x()), snap((ty + 1) * ts - origin.y())));
-            if (const QImage img = TileStore::instance().tile(kProvider, z, x, ty); !img.isNull()) p->drawImage(dst, img);
-            else if (const QImage parent = TileStore::instance().tile(kProvider, z - 1, x / 2, ty / 2); !parent.isNull())
-                p->drawImage(dst, parent, QRectF((x % 2) * 128, (ty % 2) * 128, 128, 128));
-        }
-    }
-    p->setOpacity(1.0);
+    mapdraw::drawTiles(p, origin, {width(), height()}, m_zoom, kProvider, int(kMinZoom), kMaxTileZoom, 1, 0.6);
 }
 
 void MapItem::drawCells(QPainter *p, const VehicleState &s, const std::function<QPointF(double, double)> &toScreen)
@@ -429,6 +388,233 @@ void MapItem::drawOtherVehicles(QPainter *p, const VehicleState &sel, const std:
         p->setPen(fv.color.lighter(120));
         p->drawText(pill, Qt::AlignCenter, label);
     }
+}
+
+// CAMERA GEOLOCATION: each point a yellow dot (cyan when picked in the list) with its
+// label, in the circle of its estimated error when that is larger than the dot
+void MapItem::drawCameraMarks(QPainter *p, const std::function<QPointF(double, double)> &toScreen)
+{
+    const CameraMarksPtr marks = cameraMarks::get();
+    if (marks->empty()) return;
+    QFont f = p->font();
+    f.setPixelSize(10);
+    f.setBold(true);
+    p->setFont(f);
+    for (const CameraMark &m : *marks) {
+        const QColor c = m.selected ? QColor(0, 229, 255) : QColor(255, 212, 0);
+        const QPointF at = toScreen(m.lat, m.lon);
+        if (std::isfinite(m.errorM) && m.errorM > 0) {
+            const double r = std::abs(toScreen(m.lat + m.errorM / kMetersPerDegLat, m.lon).y() - at.y());
+            if (r > 6 && r < 4 * std::max(width(), height())) {
+                QColor fill = c;
+                fill.setAlpha(28);
+                QColor edge = c;
+                edge.setAlpha(150);
+                p->setPen(QPen(edge, 1.2, Qt::DashLine));
+                p->setBrush(fill);
+                p->drawEllipse(at, r, r);
+            }
+        }
+        p->setPen(QPen(Qt::black, 1.5));
+        p->setBrush(c);
+        p->drawEllipse(at, m.selected ? 5.5 : 4.5, m.selected ? 5.5 : 4.5);
+        // The label beside it, on a dark halo
+        const QPointF t = at + QPointF(8, 4);
+        QPainterPath path;
+        path.addText(t, f, m.label);
+        p->setPen(QPen(QColor(0, 0, 0, 200), 3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p->setBrush(Qt::NoBrush);
+        p->drawPath(path);
+        p->setPen(Qt::NoPen);
+        p->setBrush(c);
+        p->drawPath(path);
+    }
+}
+
+// PEOPLE AND VEHICLES: distance-adaptive square markers, horizontal velocity vector with arrowhead,
+// and side label (ΔH, 3D distance, estimated speed in m/s)
+void MapItem::drawContacts(QPainter *p, const VehicleState &s, const std::function<QPointF(double, double)> &toScreen)
+{
+    const GroundContactsPtr contacts = groundContacts::get();
+    if (!contacts || contacts->empty()) return;
+
+    const std::int64_t now = wallMs();
+    const double ownAlt = s.rawAlt + s.offsetAlt;
+    const bool ownPos = s.hasPosition || s.lat != 0 || s.lon != 0;
+
+    struct Item {
+        const GroundContact *c;
+        QPointF at;
+        double range;
+        double dh;
+        double speed;
+        double half;
+        double age;
+        QColor col;
+    };
+    const QRectF view(-100, -100, width() + 200, height() + 200);
+    std::vector<Item> items;
+    items.reserve(contacts->size());
+
+    constexpr double kNearM = 20.0, kFarM = 1500.0;
+    for (const GroundContact &c : *contacts) {
+        const double age = std::max(0.0, double(now - c.seenMs) / 1000.0);
+        const double ahead = c.live ? std::min(age, 2.0) : 0.0;
+        const double lat = c.lat + c.vn * ahead / kMetersPerDegLat;
+        const double lon = c.lon + c.ve * ahead / (kMetersPerDegLat * std::cos(c.lat * kDeg));
+        const QPointF at = toScreen(lat, lon);
+        if (!view.contains(at)) continue;
+
+        const double dh = c.alt - ownAlt;
+        const double range = ownPos ? std::hypot(flatDistance(s.lat, s.lon, lat, lon), dh) : 200.0;
+        const double speed = std::hypot(c.vn, c.ve);
+        const double dLog = std::clamp(range, kNearM, kFarM);
+        const double t = std::log(dLog / kNearM) / std::log(kFarM / kNearM);
+        const double nearPx = c.person ? 7.5 : 9.0;
+        const double farPx = c.person ? 4.0 : 4.5;
+        const double half = nearPx + (farPx - nearPx) * t;
+
+        QColor col = c.person ? QColor(0xFF, 0xE1, 0x4A) : QColor(0x4A, 0xD8, 0xFF);
+        if (!c.live) col = col.darker(165);
+        items.push_back({&c, at, range, dh, speed, half, age, col});
+    }
+    if (items.empty()) return;
+
+    std::sort(items.begin(), items.end(), [](const Item &a, const Item &b) { return a.range < b.range; });
+    if (items.size() > 60) items.resize(60);
+
+    // First pass: horizontal velocity vectors with arrowheads
+    for (const Item &it : items) {
+        if (!it.c->live || it.speed <= 0.05) continue;
+        const double dx = it.c->ve / it.speed;
+        const double dy = -it.c->vn / it.speed;   // north is up (-y) on screen
+        const double aheadLat = it.c->lat + (it.c->vn * 5.0) / kMetersPerDegLat;
+        const double aheadLon = it.c->lon + (it.c->ve * 5.0) / (kMetersPerDegLat * std::cos(it.c->lat * kDeg));
+        const QPointF worldTip = toScreen(aheadLat, aheadLon);
+        const double worldPx = std::hypot(worldTip.x() - it.at.x(), worldTip.y() - it.at.y());
+        const double scalarPx = std::clamp(12.0 + it.speed * 3.0, 14.0, 60.0);
+        const double len = std::clamp(std::max(worldPx, scalarPx), 14.0, 90.0);
+
+        const QPointF start(it.at.x() + dx * it.half, it.at.y() + dy * it.half);
+        const QPointF tip(it.at.x() + dx * (it.half + len), it.at.y() + dy * (it.half + len));
+        const double headLen = std::clamp(len * 0.28, 6.0, 11.0);
+        const double headHalfW = headLen * 0.5;
+        const QPointF px(-dy, dx);
+        const QPointF wL = tip - QPointF(dx * headLen, dy * headLen) + px * headHalfW;
+        const QPointF wR = tip - QPointF(dx * headLen, dy * headLen) - px * headHalfW;
+
+        // Dark casing for readability over satellite tiles
+        p->setPen(QPen(QColor(0, 0, 0, 200), 3.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p->drawLine(start, tip);
+        p->setPen(QPen(it.col, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p->drawLine(start, tip);
+
+        QPolygonF head;
+        head << tip << wL << wR;
+        p->setPen(QPen(QColor(0, 0, 0, 200), 1.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p->setBrush(it.col);
+        p->drawPolygon(head);
+    }
+
+    // Second pass: adaptive squares + center dots
+    const Item *hovered = nullptr;
+    double bestHover = 16.0;
+    for (const Item &it : items) {
+        const QRectF sq(it.at.x() - it.half, it.at.y() - it.half, it.half * 2.0, it.half * 2.0);
+        QColor fill = it.col;
+        fill.setAlpha(it.c->live ? 48 : 24);
+        p->setPen(QPen(QColor(0, 0, 0, 200), it.c->live ? 3.2 : 2.4, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+        p->setBrush(Qt::NoBrush);
+        p->drawRect(sq);
+        p->setPen(QPen(it.col, it.c->live ? 1.6 : 1.2, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+        p->setBrush(fill);
+        p->drawRect(sq);
+        p->setPen(Qt::NoPen);
+        p->setBrush(it.col);
+        p->drawEllipse(it.at, 1.6, 1.6);
+
+        if (m_hover) {
+            const double d = std::hypot(it.at.x() - m_hover->x(), it.at.y() - m_hover->y());
+            if (d < bestHover) {
+                bestHover = d;
+                hovered = &it;
+            }
+        }
+    }
+
+    // Third pass: side labels (avoiding overlap; hovered contact always shown on top)
+    QFont labelFont(u"IBM Plex Mono"_s);
+    labelFont.setPixelSize(9);
+    labelFont.setBold(true);
+    const QFontMetricsF fm(labelFont);
+    p->setFont(labelFont);
+
+    auto makeLabel = [&](const Item &it) {
+        QString label = u"%1%2"_s.arg(it.c->person ? u"P"_s : u"V"_s).arg(it.c->id);
+        if (ownPos) label += u" \u00B7 \u0394H %1 \u00B7 %2"_s.arg(formatDeltaH(it.dh), formatAbsDistance(it.range));
+        if (it.c->live && it.speed > 0.05) label += u" \u00B7 %1m/s"_s.arg(it.speed, 0, 'f', 1);
+        else if (!it.c->live) label += u" \u00B7 %1s"_s.arg(int(it.age));
+        return label;
+    };
+
+    auto paintPill = [&](const Item &it, const QRectF &pill, const QString &text) {
+        QColor border = it.col;
+        border.setAlpha(it.c->live ? 190 : 120);
+        p->setPen(QPen(border, 1.0));
+        p->setBrush(QColor(7, 10, 15, 218));
+        p->drawRoundedRect(pill, 3.0, 3.0);
+        p->setPen(it.col.lighter(115));
+        p->drawText(pill, Qt::AlignCenter, text);
+    };
+
+    std::vector<QRectF> placed;
+    constexpr std::size_t kMaxMapLabels = 16;
+    for (const Item &it : items) {
+        if (&it == hovered) continue;
+        if (placed.size() >= kMaxMapLabels) break;
+        const QString text = makeLabel(it);
+        const double tw = fm.horizontalAdvance(text) + 10.0;
+        const double th = 16.0;
+        double lx = it.at.x() + it.half + 6.0;
+        if (lx + tw > width() - 2.0 && it.at.x() - it.half - 6.0 - tw >= 2.0)
+            lx = it.at.x() - it.half - 6.0 - tw;
+        const double ly = std::clamp(it.at.y() - th / 2.0, 2.0, std::max(2.0, height() - th - 2.0));
+        const QRectF pill(lx, ly, tw, th);
+        const bool overlaps = std::any_of(placed.begin(), placed.end(), [&](const QRectF &r) { return r.intersects(pill.adjusted(-2, -2, 2, 2)); });
+        if (overlaps) continue;
+        placed.push_back(pill);
+        paintPill(it, pill, text);
+    }
+    if (hovered) {
+        const QString text = makeLabel(*hovered);
+        const double tw = fm.horizontalAdvance(text) + 10.0;
+        const double th = 16.0;
+        double lx = hovered->at.x() + hovered->half + 6.0;
+        if (lx + tw > width() - 2.0 && hovered->at.x() - hovered->half - 6.0 - tw >= 2.0)
+            lx = hovered->at.x() - hovered->half - 6.0 - tw;
+        const double ly = std::clamp(hovered->at.y() - th / 2.0, 2.0, std::max(2.0, height() - th - 2.0));
+        paintPill(*hovered, QRectF(lx, ly, tw, th), text);
+    }
+}
+
+// FRAME PREVIEW: the edge of the camera's picture on the ground, filled when all of it is there
+void MapItem::drawFootprint(QPainter *p, const std::function<QPointF(double, double)> &toScreen)
+{
+    const CameraFootprintPtr f = groundPicture::get();
+    if (!f || f->border.empty()) return;
+    QPainterPath path;
+    for (const CameraFootprint::Point &pt : f->border) {
+        const QPointF at = toScreen(pt.lat, pt.lon);
+        if (pt.joined) path.lineTo(at);
+        else path.moveTo(at);
+    }
+    const QColor c(0, 229, 255);
+    if (f->closed) p->fillPath(path, QColor(c.red(), c.green(), c.blue(), 40));
+    p->setBrush(Qt::NoBrush);
+    p->setPen(QPen(QColor(0, 0, 0, 150), 3.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p->drawPath(path);
+    p->setPen(QPen(c, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p->drawPath(path);
 }
 
 void MapItem::drawVehicle(QPainter *p, QPointF at, double yaw)

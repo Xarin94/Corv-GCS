@@ -1,5 +1,5 @@
 // Bento card container inside SYS CONFIG: matte graphite surface,
-// crisp Space Grotesk header, and clean row spacing.
+// crisp IBM Plex Sans header, and clean row spacing.
 import QtQuick
 
 Rectangle {
@@ -25,7 +25,7 @@ Rectangle {
             font.family: Theme.fontDisplay
             font.pixelSize: Theme.px(12)
             font.weight: Font.Bold
-            font.letterSpacing: 1.6
+            font.letterSpacing: 0.8
         }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Theme.hairline; color: Theme.borderSubtle }
     }

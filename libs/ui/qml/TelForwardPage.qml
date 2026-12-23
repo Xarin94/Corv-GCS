@@ -69,6 +69,7 @@ Flickable {
                 id: rwChk
                 visible: page.protocol === "mavlink"
                 text: "WRITE ACCESS (BIDIRECTIONAL)"
+                onToggled: (v) => checked = v
                 tip: "Packets received from this endpoint are injected into the vehicle link (a secondary GCS can send commands)"
             }
             GcsButton {
@@ -85,7 +86,7 @@ Flickable {
                 width: parent.width
                 horizontalAlignment: Text.AlignLeft
                 text: Theme.tr(TelForward.addStatus)
-                color: TelForward.addError ? "#ff3333" : Theme.accentCyan
+                color: TelForward.addError ? Theme.statusRed : Theme.accentCyan
                 visible: text.length > 0
             }
         }

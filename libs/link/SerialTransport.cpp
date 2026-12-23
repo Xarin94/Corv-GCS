@@ -96,7 +96,7 @@ qint64 SerialTransport::write(const QByteArray &bytes)
 
 QString SerialTransport::describe() const
 {
-    return u"%1 serial %2 @ %3"_s.arg(m_label == "MSP"_L1 ? u"MSP"_s : u"MAVLink"_s, m_name).arg(m_baud);
+    return u"%1 serial %2 @ %3"_s.arg(m_label == "SERIAL"_L1 ? u"MAVLink"_s : m_label, m_name).arg(m_baud);
 }
 
 QList<SerialPortInfo> SerialTransport::listPorts()

@@ -75,7 +75,11 @@ private:
     void heartbeat(const mavlink_message_t &m, VehicleState &s);
     void sysStatus(const mavlink_message_t &m, VehicleState &s, std::int64_t now);
     void gpsRaw(const MavMessage &mm, VehicleState &s, std::int64_t now);
-    void batteryStatus(const mavlink_message_t &m, VehicleState &s);
+    void batteryStatus(const mavlink_message_t &m, VehicleState &s, std::int64_t now);
+    void batteryInfo(const mavlink_message_t &m, VehicleState &s);
+    void camera(const mavlink_message_t &m, VehicleState &s, std::int64_t now);
+    /// Ecosystem::heightFromTakeoff: the height above the take-off point, on the elevation data there.
+    double heightOnElevation(VehicleState &s, double relative, double reported);
     void batteryCells(VehicleState &s);
     void scaledImu(const mavlink_message_t &m, VehicleState &s, bool primary, std::int64_t now);
     void attitude(const MavMessage &mm, VehicleState &s, std::int64_t now);
@@ -104,8 +108,10 @@ private:
     std::int64_t m_lastGlobalPosTs = 0;
     bool m_imuPrimaryActive = false;
     std::int64_t m_imuPrimaryLastTime = 0;
-    std::int64_t m_lastTrafficPurge = 0;
     QString m_subSurfaceKey;
+    std::int64_t m_gimbalDeviceTime = 0;     // last GIMBAL_DEVICE_ATTITUDE_STATUS: better than the old messages
+    std::optional<LatLon> m_takeoff;         // heightOnElevation: where it is counted from
+    std::optional<double> m_takeoffGround;   // m AMSL
     std::int64_t m_subSurfaceTried = 0;
 };
 

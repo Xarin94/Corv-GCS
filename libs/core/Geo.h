@@ -5,6 +5,7 @@
 // version, so terrain, trail and route line up the same way).
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 
 namespace corv {
@@ -39,5 +40,18 @@ double haversine(double lat1, double lon1, double lat2, double lon2);
 
 inline double wrapPi(double a) { return std::atan2(std::sin(a), std::cos(a)); }
 inline double wrapDeg180(double a) { return std::fmod(std::fmod(a + 540.0, 360.0) + 360.0, 360.0) - 180.0; }
+
+// Web Mercator (normalised [0, 1] world coordinates and Slippy-map tile indices)
+constexpr double kMercatorMaxLat = 85.05112878;
+inline double mercatorX(double lonDeg) { return (lonDeg + 180.0) / 360.0; }
+inline double mercatorY(double latDeg)
+{
+    const double r = std::clamp(latDeg, -kMercatorMaxLat, kMercatorMaxLat) * kDeg;
+    return (1.0 - std::asinh(std::tan(r)) / kPi) * 0.5;
+}
+inline double unmercatorLon(double normX) { return normX * 360.0 - 180.0; }
+inline double unmercatorLat(double normY) { return std::atan(std::sinh(kPi * (1.0 - 2.0 * normY))) * kRad; }
+inline int mercatorTileX(double lonDeg, int z) { return int(std::floor(mercatorX(lonDeg) * (1 << z))); }
+inline int mercatorTileY(double latDeg, int z) { return int(std::floor(mercatorY(latDeg) * (1 << z))); }
 
 } // namespace corv

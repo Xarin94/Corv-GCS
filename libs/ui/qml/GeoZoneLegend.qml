@@ -7,7 +7,7 @@ Rectangle {
     width: col.implicitWidth + 20
     height: col.implicitHeight + 16
     radius: Theme.radiusMd
-    color: Qt.rgba(10 / 255, 13 / 255, 19 / 255, 0.88)
+    color: Theme.glassHudStrong
     border.color: Theme.borderInput
     border.width: 1
 
@@ -36,7 +36,7 @@ Rectangle {
         id: col
         x: 10; y: 8
         spacing: 5
-        Text { text: qsTr("UAS ZONES"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.2 }
+        Text { text: qsTr("UAS ZONES"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 0.8 }
         Row { spacing: 7; Banded { tone: "#EF4444" } Lbl { text: qsTr("No-fly / authorisation") } }
         Row { spacing: 7; Banded { tone: "#A855F7" } Lbl { text: qsTr("Conditions apply") } }
         Row {

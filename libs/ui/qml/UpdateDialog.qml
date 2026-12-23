@@ -25,7 +25,7 @@ Rectangle {
         height: 30
         radius: Theme.radiusSm
         opacity: enabledState ? 1 : 0.4
-        color: primary ? (bh.hovered ? "#5CA5FF" : Theme.accentBlue)
+        color: primary ? (bh.hovered ? Qt.lighter(Theme.accentBlue, 1.12) : Theme.accentBlue)
                        : (bh.hovered ? Theme.gcsButtonHover : Theme.gcsButton)
         border.color: primary ? Theme.accentBlue : (bh.hovered ? Theme.borderHover : Theme.borderInput)
         border.width: 1
@@ -67,7 +67,7 @@ Rectangle {
                 font.family: Theme.fontDisplay
                 font.pixelSize: Theme.px(16)
                 font.weight: Font.Bold
-                font.letterSpacing: 1.8
+                font.letterSpacing: 0.8
             }
             Text {
                 width: parent.width
@@ -97,7 +97,7 @@ Rectangle {
                     ScrollBar.vertical: ScrollBar {
                         width: 4
                         policy: flick.contentHeight > flick.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-                        contentItem: Rectangle { radius: 2; color: Qt.rgba(1, 1, 1, 0.18) }
+                        contentItem: Rectangle { radius: 2; color: Theme.veil(0.18) }
                         background: Item {}
                     }
                     Text {

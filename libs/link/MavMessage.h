@@ -1,6 +1,6 @@
 // MavMessage.h - the one shape every source hands on (ARCHITECTURE.md 5.8).
 //
-// Live MAVLink, MSP and log replay all produce MavMessage: a real
+// Live MAVLink, MSP, DJI and log replay all produce MavMessage: a real
 // mavlink_message_t (packed with the generated pack functions when the source
 // is not MAVLink) plus when it arrived. Consumers decode it with the generated
 // mavlink_msg_<name>_decode of the message they want.
@@ -20,7 +20,7 @@ namespace corv {
 struct MavMessage {
     mavlink_message_t msg{};
     std::int64_t arrivalMs = 0;   // wall clock (Date.now() of the old version)
-    bool synthetic = false;       // built by MSP / .bin replay, never on the wire
+    bool synthetic = false;       // built by MSP / DJI / .bin replay, never on the wire
     bool replay = false;          // comes from a log being replayed
     int linkId = 0;               // LinkManager session id (0 = replay / synthetic test)
 

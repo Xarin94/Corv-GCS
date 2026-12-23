@@ -6,22 +6,22 @@ SetupPanel {
     id: panel
     title: "CONNECTION"
 
-    readonly property var types: [
-        ["mavlink-serial", "MAVLink Serial"], ["mavlink-udp", "MAVLink UDP"], ["mavlink-tcp", "MAVLink TCP"],
-        ["msp-serial", "MSP Serial (INAV / Betaflight)"], ["msp-tcp", "MSP TCP (INAV SITL)"]
-    ]
+    /// The kinds of link there are (LinkTypes.cpp)
+    readonly property var types: Gcs.linkTypes()
 
     function suggest() {
         if (Vehicle.connected) return
-        const i = types.findIndex(t => t[0] === Plan.platformConnType)
-        if (i >= 0) { typeBox.currentIndex = i; Gcs.setSetting("conn-type", types[i][0]) }
+        const i = types.findIndex(t => t.id === Plan.platformConnType)
+        if (i >= 0) { typeBox.currentIndex = i; Gcs.setSetting("conn-type", types[i].id) }
         const b = baudBox.model.indexOf(String(Plan.platformBaud))
         if (b >= 0) baudBox.currentIndex = b
     }
     Connections { target: Plan; function onPlatformChanged() { panel.suggest() } }
 
-    readonly property string type: types[typeBox.currentIndex][0]
-    readonly property bool serial: type === "mavlink-serial" || type === "msp-serial"
+    readonly property var kind: types[typeBox.currentIndex]
+    readonly property string type: kind.id
+    readonly property bool dji: kind.protocol === "dji"
+    readonly property bool serial: kind.serial
     property var ports: []
 
     component ConnCombo: DarkCombo {
@@ -38,7 +38,7 @@ SetupPanel {
         rightPadding: 10
         color: Theme.textMain
         placeholderTextColor: Theme.textDim
-        selectionColor: Qt.rgba(76 / 255, 154 / 255, 1, 0.32)
+        selectionColor: Theme.accentA(0.32)
         selectedTextColor: Theme.textMain
         selectByMouse: true
         font.family: Theme.fontData
@@ -50,30 +50,13 @@ SetupPanel {
             border.width: Theme.hairline
         }
     }
-    component ConnBtn: Rectangle {
-        id: gb
-        property string text
+    component ConnBtn: GcsButton {
         property bool connect: false
-        signal clicked()
         width: 324
         height: 32
-        radius: Theme.radiusSm
-        color: connect ? Qt.rgba(34 / 255, 197 / 255, 94 / 255, gm.containsMouse ? 0.24 : 0.15)
-                       : (gm.containsMouse ? Theme.gcsButtonHover : Theme.gcsButton)
-        border.width: Theme.hairline
-        border.color: connect ? (gm.containsMouse ? Theme.accentGreen : Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.55))
-                              : (gm.containsMouse ? Theme.borderHover : Theme.borderInput)
-        Behavior on color { ColorAnimation { duration: 120 } }
-        Text {
-            anchors.centerIn: parent
-            text: Theme.tr(gb.text)
-            color: gb.connect ? "#4ADE80" : Theme.textMain
-            font.family: Theme.fontUi
-            font.pixelSize: Theme.px(12)
-            font.weight: Font.DemiBold
-            font.letterSpacing: 1
-        }
-        MouseArea { id: gm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: gb.clicked() }
+        fontSize: Theme.px(12)
+        spacing: 1
+        primary: connect
     }
 
     Column {
@@ -81,8 +64,8 @@ SetupPanel {
         CfgLabel { text: qsTr("CONNECTION TYPE") }
         ConnCombo {
             id: typeBox
-            model: panel.types.map(t => t[1])
-            currentIndex: Math.max(0, panel.types.findIndex(t => t[0] === Gcs.setting("conn-type", "mavlink-serial")))
+            model: panel.types.map(t => Theme.tr(t.label))
+            currentIndex: Math.max(0, panel.types.findIndex(t => t.id === Gcs.setting("conn-type", "mavlink-serial")))
             onActivated: {
                 Gcs.setSetting("conn-type", panel.type)
                 if (panel.serial) panel.ports = Gcs.serialPorts()
@@ -93,8 +76,9 @@ SetupPanel {
             wrapMode: Text.Wrap
             text: Vehicle.connected
                   ? qsTr("Link active — you can connect additional links simultaneously (each vehicle must have a unique SYS ID).")
-                  : Plan.platformLabel + ": " + Theme.tr(Plan.platformConnLabel) + qsTr(" at ") + Plan.platformBaud
-                    + qsTr(" baud (pre-selected — change it if your setup differs).")
+                  : Plan.platformLabel + ": " + Theme.tr(Plan.platformConnLabel)
+                    + (Plan.platformBaud > 0 ? qsTr(" at ") + Plan.platformBaud + qsTr(" baud (pre-selected — change it if your setup differs).")
+                                             : qsTr(" (pre-selected — change it if your setup differs)."))
             color: Theme.textMuted
             font.family: Theme.fontUi
             font.pixelSize: Theme.px(11)
@@ -105,7 +89,7 @@ SetupPanel {
 
     Column {
         objectName: "mspProfile"
-        visible: panel.type === "msp-serial" || panel.type === "msp-tcp"
+        visible: panel.kind.protocol === "msp"
         spacing: 5
         CfgLabel { text: qsTr("POLL RATE") }
         ConnCombo {
@@ -128,7 +112,14 @@ SetupPanel {
         ConnBtn { text: "SCAN"; onClicked: panel.ports = Gcs.serialPorts() }
     }
     Column {
-        visible: panel.serial
+        // The PC side of the bridge makes a port the scan does not list (a pseudo-terminal)
+        visible: panel.type === "dji-serial"
+        spacing: 5
+        CfgLabel { text: qsTr("OR PORT PATH") }
+        ConnInput { id: djiPath; objectName: "djiPath"; text: Gcs.setting("dji-path", ""); placeholderText: "/tmp/ttyDUML0" }
+    }
+    Column {
+        visible: panel.serial && panel.kind.port > 0   // else the rate means nothing on that port
         spacing: 5
         CfgLabel { text: qsTr("BAUD RATE") }
         ConnCombo {
@@ -141,9 +132,7 @@ SetupPanel {
     Column {
         visible: panel.type === "mavlink-udp"
         spacing: 5
-        CfgLabel { text: qsTr("UDP HOST") }
-        ConnInput { id: udpHost; text: Gcs.setting("udp-host", "127.0.0.1") }
-        CfgLabel { text: qsTr("UDP PORT"); topPadding: 6 }
+        CfgLabel { text: qsTr("UDP PORT") }
         ConnInput { id: udpPort; text: Gcs.setting("udp-port", "14550") }
     }
     Column {
@@ -153,6 +142,31 @@ SetupPanel {
         ConnInput { id: tcpHost; text: Gcs.setting("tcp-host", "127.0.0.1"); placeholderText: qsTr("Simulator IP (e.g. 192.168.x.x)") }
         CfgLabel { text: qsTr("TCP PORT"); topPadding: 6 }
         ConnInput { id: tcpPort; text: Gcs.setting("tcp-port", "5760") }
+    }
+
+    Column {
+        visible: panel.type === "dji-tcp"
+        spacing: 5
+        CfgLabel { text: qsTr("TCP HOST") }
+        ConnInput { id: djiHost; text: Gcs.setting("dji-host", "127.0.0.1") }
+        CfgLabel { text: qsTr("TCP PORT"); topPadding: 6 }
+        ConnInput { id: djiTcpPort; text: Gcs.setting("dji-tcp-port", "14652") }
+    }
+    Column {
+        visible: panel.type === "dji-udp"
+        spacing: 5
+        CfgLabel { text: qsTr("UDP PORT") }
+        ConnInput { id: djiUdpPort; text: Gcs.setting("dji-udp-port", "14651") }
+    }
+    Text {
+        visible: panel.kind.note.length > 0
+        width: 324
+        wrapMode: Text.Wrap
+        text: Theme.tr(panel.kind.note)
+        color: Theme.textMuted
+        font.family: Theme.fontUi
+        font.pixelSize: Theme.px(11)
+        lineHeight: 1.35
     }
 
     Column {
@@ -166,11 +180,22 @@ SetupPanel {
             onClicked: {
                 const t = panel.type
                 if (t === "mavlink-udp") {
-                    Gcs.setSetting("udp-host", udpHost.text); Gcs.setSetting("udp-port", udpPort.text)
-                    Gcs.connectType(t, udpHost.text, parseInt(udpPort.text))
+                    Gcs.setSetting("udp-port", udpPort.text)
+                    Gcs.connectType(t, "", parseInt(udpPort.text))
                 } else if (t === "mavlink-tcp" || t === "msp-tcp") {
                     Gcs.setSetting("tcp-host", tcpHost.text); Gcs.setSetting("tcp-port", tcpPort.text)
                     Gcs.connectType(t, tcpHost.text, parseInt(tcpPort.text))
+                } else if (t === "dji-tcp") {
+                    Gcs.setSetting("dji-host", djiHost.text); Gcs.setSetting("dji-tcp-port", djiTcpPort.text)
+                    Gcs.connectType(t, djiHost.text, parseInt(djiTcpPort.text))
+                } else if (t === "dji-udp") {
+                    Gcs.setSetting("dji-udp-port", djiUdpPort.text)
+                    Gcs.connectType(t, "", parseInt(djiUdpPort.text))
+                } else if (t === "dji-serial") {
+                    const path = djiPath.text.trim()
+                    Gcs.setSetting("dji-path", path)
+                    const port = panel.ports[portBox.currentIndex]
+                    Gcs.connectType(t, path.length ? path : port ? port.path : "", 115200)
                 } else {
                     const p = panel.ports[portBox.currentIndex]
                     Gcs.connectType(t, p ? p.path : "", parseInt(baudBox.currentText))
@@ -200,7 +225,7 @@ SetupPanel {
                     border.width: 1
                     Text {
                         x: 10
-                        width: 196
+                        width: lkRate.x - x - 8
                         anchors.verticalCenter: parent.verticalCenter
                         text: lkRow.modelData.label
                         color: Theme.textMain
@@ -209,6 +234,7 @@ SetupPanel {
                         elide: Text.ElideMiddle
                     }
                     Text {
+                        id: lkRate
                         anchors.right: closeLkBtn.left
                         anchors.rightMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
@@ -225,7 +251,7 @@ SetupPanel {
                         width: 48
                         height: 20
                         radius: Theme.radiusXs
-                        color: closeLkMouse.containsMouse ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.22) : Theme.bgControl
+                        color: closeLkMouse.containsMouse ? Theme.redA(0.22) : Theme.bgControl
                         border.color: closeLkMouse.containsMouse ? Theme.statusRed : Theme.borderInput
                         border.width: 1
                         Text {

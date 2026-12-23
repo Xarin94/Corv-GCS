@@ -10,6 +10,7 @@ Rectangle {
     width: 282
     color: Theme.bgDrawer
     signal clearTrail()
+    signal closeRequested()
     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.borderAccent }
 
     component SectionHeader: Item {
@@ -26,7 +27,7 @@ Rectangle {
             font.family: Theme.fontUi
             font.pixelSize: Theme.px(11)
             font.weight: Font.Bold
-            font.letterSpacing: 1.5
+            font.letterSpacing: 0.8
         }
         SvgIcon {
             anchors.right: parent.right
@@ -44,9 +45,10 @@ Rectangle {
     component Section: Column {
         id: sec
         property string title
+        property bool defaultOpen: true
         default property alias body: inner.data
         width: parent ? parent.width : 258
-        SectionHeader { id: hdr; title: sec.title }
+        SectionHeader { id: hdr; title: sec.title; open: sec.defaultOpen }
         Column {
             id: inner
             visible: hdr.open
@@ -128,7 +130,7 @@ Rectangle {
                 Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
             }
         }
-        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { ck.checked = !ck.checked; ck.toggled(ck.checked) } }
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ck.toggled(!ck.checked) }
     }
 
     component Field: Item {
@@ -138,6 +140,7 @@ Rectangle {
         property alias placeholder: f.placeholderText
         property string tip: ""
         property real fieldWidth: 82
+        signal edited(string text)
         width: parent ? parent.width : 226
         height: 25
         opacity: enabled ? 1 : 0.4
@@ -158,6 +161,7 @@ Rectangle {
             color: Theme.textMain
             font.family: Theme.fontData
             font.pixelSize: Theme.px(11)
+            onEditingFinished: fld.edited(text)
             background: Rectangle {
                 radius: Theme.radiusSm
                 color: Theme.inputBg
@@ -179,7 +183,16 @@ Rectangle {
             font.family: Theme.fontDisplay
             font.pixelSize: Theme.px(13)
             font.weight: Font.Bold
-            font.letterSpacing: 1.6
+            font.letterSpacing: 0.8
+        }
+        Rectangle {
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            width: 24; height: 24; radius: Theme.radiusSm
+            color: closeMouse.containsMouse ? Theme.hoverWash : "transparent"
+            Text { anchors.centerIn: parent; text: "✕"; color: closeMouse.containsMouse ? Theme.textMain : Theme.textMuted; font.pixelSize: Theme.px(11) }
+            MouseArea { id: closeMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: side.closeRequested() }
         }
         Rectangle {
             anchors.bottom: parent.bottom
@@ -199,39 +212,77 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {
             width: 5
-            contentItem: Rectangle { radius: 2.5; color: Qt.rgba(1, 1, 1, 0.18) }
+            contentItem: Rectangle { radius: 2.5; color: Theme.veil(0.18) }
             background: Item {}
         }
 
         Column {
             id: content
             width: side.width - 8
-            topPadding: 6
+            topPadding: 8
 
-            Section {
-                title: "VEHICLE"
-                Kv { k: "TYPE"; v: Vehicle.connected ? Vehicle.vehicleTypeName : "--" }
-                Kv { k: "SYS ID"; v: Vehicle.connected ? Vehicle.systemId : "--" }
-                Kv { k: "FW"; v: Vehicle.connected && Vehicle.firmwareVersion.length > 0 ? Vehicle.firmwareVersion : "--" }
+            // Compact vehicle identity strip (always visible without taking a full section)
+            Rectangle {
+                x: 16
+                width: parent.width - 32
+                height: 44
+                radius: Theme.radiusSm
+                color: Theme.bgRecessed
+                border.color: Theme.borderSubtle
+                border.width: 1
+                Row {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    Repeater {
+                        model: [
+                            ["VEHICLE", Vehicle.connected ? Vehicle.vehicleTypeName : "--"],
+                            ["SYS ID", Vehicle.connected ? String(Vehicle.systemId) : "--"],
+                            ["FW", Vehicle.connected && Vehicle.firmwareVersion.length > 0 ? Vehicle.firmwareVersion : "--"]
+                        ]
+                        delegate: Column {
+                            required property var modelData
+                            width: parent.width / 3
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 1
+                            Text {
+                                width: parent.width
+                                elide: Text.ElideRight
+                                text: Theme.tr(parent.modelData[0])
+                                color: Theme.textDim
+                                font.family: Theme.fontUi; font.pixelSize: Theme.px(9); font.weight: Font.Bold; font.letterSpacing: 0.8
+                            }
+                            Text {
+                                width: parent.width
+                                elide: Text.ElideRight
+                                text: Theme.tr(parent.modelData[1])
+                                color: Theme.textMain
+                                font.family: Theme.fontData; font.pixelSize: Theme.px(11); font.weight: Font.Medium
+                            }
+                        }
+                    }
+                }
             }
+            Item { width: 1; height: 6 }
+
+            // 1. Operational flight & mission actions (most frequent)
             Section {
                 title: "ACTIONS"
-                SideBtn { text: "SET HOME"; onClicked: Gcs.setHomeHere() }
-                SideBtn { text: "REBOOT FC"; enabled: !Vehicle.armed; opacity: enabled ? 1 : 0.35; onClicked: Gcs.rebootAutopilot() }
-            }
-            Section {
-                title: "MISSION"
+                Row {
+                    width: parent.width
+                    spacing: 6
+                    SideBtn { width: (parent.width - 6) / 2; text: "SET HOME"; onClicked: Gcs.setHomeHere() }
+                    SideBtn { width: (parent.width - 6) / 2; text: "CLEAR TRAIL"; onClicked: { side.clearTrail(); Gcs.notify("Trail cleared") } }
+                }
                 SideBtn { text: Plan.readText === "READ" ? "READ MISSION" : Plan.readText; enabled: Vehicle.connected; opacity: enabled ? 1 : 0.4; onClicked: Plan.read() }
                 Kv { k: qsTr("WPT:"); v: Vehicle.missionSeq + "/" + Vehicle.missionCount }
+                SideBtn { text: "REBOOT FC"; accent: Theme.accentOrange; enabled: !Vehicle.armed; opacity: enabled ? 1 : 0.35; onClicked: Gcs.rebootAutopilot() }
             }
+
+            // 2. Display & HUD/map overlays
             Section {
                 title: "GCS OPTIONS"
-                Check { text: "MUTE GCS OUTPUT"; checked: Gcs.gcsMuted; onToggled: (on) => Gcs.gcsMuted = on }
-                Check {
-                    text: "SHOW ADS-B TRAFFIC"
-                    checked: SysConfig.adsbEnabled
-                    onToggled: (on) => SysConfig.adsbEnabled = on
-                }
+                Check { text: "SHOW ADS-B TRAFFIC"; checked: SysConfig.adsbEnabled; onToggled: (on) => SysConfig.adsbEnabled = on }
                 Check {
                     id: rotorChk
                     text: "SHOW ROTOR LOAD"
@@ -245,21 +296,120 @@ Rectangle {
                     }
                 }
                 Check {
-                    text: "LTE OVERLAY"
-                    tip: "LTE cell rows in the position panel, on the cellular link"
-                    checked: !!Lte.cellMap.table
-                    onToggled: (on) => Lte.setCellMap("table", on)
-                }
-                Check {
                     text: "RESTRICTED ZONES"
                     tip: "UAS geographical zones within 50 km of the vehicle and the mission, on the maps and the 3D terrain, with height warnings (120 m in Europe, 400 ft in the US)"
                     checked: GeoZones.enabled
                     onToggled: (on) => GeoZones.enabled = on
                 }
-                SideBtn { text: "CLEAR TRAIL"; onClicked: { side.clearTrail(); Gcs.notify("Trail cleared") } }
+                Check {
+                    objectName: "framePreviewCheck"
+                    text: "FRAME PREVIEW"
+                    tip: "The edge of the camera's picture drawn on the ground, in the 3D view and on the mini-map: from the gimbal when the vehicle sends it, else from the fixed camera of SYS CONFIG"
+                    checked: FramePreview.enabled
+                    onToggled: (on) => FramePreview.enabled = on
+                }
+                Field {
+                    visible: FramePreview.enabled && !FramePreview.reported
+                    k: "CAMERA ZOOM (×)"
+                    text: String(FramePreview.zoom)
+                    tip: "The zoom set on the camera: this vehicle does not report it"
+                    onEdited: (t) => { const z = parseFloat(t.replace(",", ".")); if (!isNaN(z)) FramePreview.zoom = z }
+                }
+                Text {
+                    visible: FramePreview.enabled && FramePreview.status.length > 0
+                    width: parent ? parent.width : 226
+                    wrapMode: Text.Wrap
+                    text: (FramePreview.camera ? FramePreview.camera + " · " : "") + Theme.tr(FramePreview.status) + " · FOV " + Math.round(FramePreview.hfov) + "° × " + Math.round(FramePreview.vfov) + "°"
+                    color: Theme.textDim
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.px(10)
+                }
+                Check {
+                    objectName: "contactsCheck"
+                    visible: Contacts.available
+                    text: "PEOPLE AND VEHICLES"
+                    tip: "Looks for people and vehicles in the FPV stream and puts them on the ground in the 3D view and 2D map, with distance, height difference and speed"
+                    checked: Contacts.enabled
+                    onToggled: (on) => Contacts.enabled = on
+                }
+                Text {
+                    visible: Contacts.enabled
+                    width: parent ? parent.width : 226
+                    wrapMode: Text.Wrap
+                    text: Theme.tr(Contacts.status) + (Contacts.people + Contacts.vehicles > 0 ? " · " + Contacts.people + " " + Theme.tr("people") + ", " + Contacts.vehicles + " " + Theme.tr("vehicles") : "")
+                    color: Theme.textDim
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.px(10)
+                }
+                Check {
+                    text: "LTE OVERLAY"
+                    tip: "LTE cell rows in the position panel, on the cellular link"
+                    checked: !!Lte.cellMap.table
+                    onToggled: (on) => Lte.setCellMap("table", on)
+                }
+                Check { text: "MUTE GCS OUTPUT"; checked: Gcs.gcsMuted; onToggled: (on) => Gcs.gcsMuted = on }
+            }
+
+            // 3. Secondary operational parameters (collapsed by default for clean scanning)
+            Section {
+                title: "TARGET"
+                defaultOpen: false
+                Field { id: targetLat; k: "LAT"; fieldWidth: 118; placeholder: "47.2603" }
+                Field { id: targetLon; k: "LON"; fieldWidth: 118; placeholder: "11.3439" }
+                Connections {
+                    target: Target
+                    function onChanged() {
+                        if (Target.active) {
+                            targetLat.text = Target.lat.toFixed(6)
+                            targetLon.text = Target.lon.toFixed(6)
+                        }
+                    }
+                }
+                SideBtn {
+                    text: Target.picking ? "CLICK ON 3D VIEW (CANCEL)" : "SELECT BY CLICK"
+                    accent: Target.picking ? Theme.accentBlue : Theme.textMain
+                    onClicked: Target.picking = !Target.picking
+                }
+                Row {
+                    width: parent.width
+                    spacing: 6
+                    SideBtn { width: (parent.width - 6) * 0.6; text: "SET TARGET"; onClicked: Target.set(targetLat.text, targetLon.text) }
+                    SideBtn { width: (parent.width - 6) * 0.4; text: "CLEAR"; enabled: Target.active; opacity: enabled ? 1 : 0.4; onClicked: Target.clear() }
+                }
+            }
+            Section {
+                title: "RTL OPTIONS"
+                defaultOpen: false
+                Repeater {
+                    id: rtlFields
+                    model: Rtl.fields
+                    delegate: Column {
+                        id: rf
+                        required property var modelData
+                        required property int index
+                        readonly property string key: modelData.key
+                        property alias text: rtlField.text
+                        width: parent ? parent.width : 226
+                        spacing: 6
+                        Text { visible: rf.index === 3; text: qsTr("SMART RTL"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 0.8; topPadding: 6 }
+                        Field { id: rtlField; k: rf.modelData.label; text: rf.modelData.text; tip: rf.modelData.param; enabled: rf.modelData.available }
+                    }
+                }
+                SideBtn { text: Rtl.reading ? "READING..." : "READ FROM VEHICLE"; enabled: Vehicle.connected && !Rtl.reading; opacity: enabled ? 1 : 0.4; onClicked: Rtl.read() }
+                SideBtn {
+                    text: "WRITE TO VEHICLE"
+                    enabled: Vehicle.connected
+                    opacity: enabled ? 1 : 0.4
+                    onClicked: {
+                        const v = {}
+                        for (let i = 0; i < rtlFields.count; ++i) v[rtlFields.itemAt(i).key] = rtlFields.itemAt(i).text
+                        Rtl.write(v)
+                    }
+                }
             }
             Section {
                 title: "BATTERY THRESHOLDS"
+                defaultOpen: false
                 Field { id: sideWarnV; k: "WARNING CELL (V)"; text: SysConfig.batCellVWarn; tip: "Orange warning voltage per cell" }
                 Field { id: sideCritV; k: "CRITICAL CELL (V)"; text: SysConfig.batCellVCrit; tip: "Red critical voltage per cell" }
                 Field { id: sideMinV; k: "EMPTY CELL (V)"; text: SysConfig.batCellVMin; tip: "0% voltage per cell" }
@@ -282,48 +432,11 @@ Rectangle {
                     }
                 }
             }
-            Section {
-                title: "RTL OPTIONS"
-                Repeater {
-                    id: rtlFields
-                    model: Rtl.fields
-                    delegate: Column {
-                        id: rf
-                        required property var modelData
-                        required property int index
-                        readonly property string key: modelData.key
-                        property alias text: rtlField.text
-                        width: parent ? parent.width : 226
-                        spacing: 6
-                        Text { visible: rf.index === 3; text: qsTr("SMART RTL"); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.Bold; font.letterSpacing: 1.2; topPadding: 6 }
-                        Field { id: rtlField; k: rf.modelData.label; text: rf.modelData.text; tip: rf.modelData.param; enabled: rf.modelData.available }
-                    }
-                }
-                SideBtn { text: Rtl.reading ? "READING..." : "READ FROM VEHICLE"; enabled: Vehicle.connected && !Rtl.reading; opacity: enabled ? 1 : 0.4; onClicked: Rtl.read() }
-                SideBtn {
-                    text: "WRITE TO VEHICLE"
-                    enabled: Vehicle.connected
-                    opacity: enabled ? 1 : 0.4
-                    onClicked: {
-                        const v = {}
-                        for (let i = 0; i < rtlFields.count; ++i) v[rtlFields.itemAt(i).key] = rtlFields.itemAt(i).text
-                        Rtl.write(v)
-                    }
-                }
-            }
-            Section {
-                title: "TARGET"
-                Field { id: targetLat; k: "LAT"; fieldWidth: 118; placeholder: "47.2603" }
-                Field { id: targetLon; k: "LON"; fieldWidth: 118; placeholder: "11.3439" }
-                Row {
-                    width: parent.width
-                    spacing: 6
-                    SideBtn { width: (parent.width - 6) * 0.6; text: "SET TARGET"; onClicked: Target.set(targetLat.text, targetLon.text) }
-                    SideBtn { width: (parent.width - 6) * 0.4; text: "CLEAR"; enabled: Target.active; opacity: enabled ? 1 : 0.4; onClicked: Target.clear() }
-                }
-            }
+
+            // 4. Diagnostics & replay (collapsed by default)
             Section {
                 title: "MESSAGE LOG"
+                defaultOpen: false
                 Rectangle {
                     width: parent.width
                     height: 176
@@ -364,6 +477,7 @@ Rectangle {
             }
             Section {
                 title: "LOG REPLAY"
+                defaultOpen: Replay.loaded
                 visible: Replay.sectionVisible
                 SideBtn {
                     text: Replay.loading ? "LOADING..." : "OPEN LOG FILE..."

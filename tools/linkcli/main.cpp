@@ -4,6 +4,7 @@
 //   corv-link-cli udp 0.0.0.0 14550         radio / MAVProxy output
 //   corv-link-cli serial COM5 57600
 //   corv-link-cli msp COM5 115200 [--slow]  INAV / Betaflight over MSP (msptcp HOST PORT: INAV SITL)
+//   corv-link-cli djitcp 127.0.0.1 14650    DJI telemetry from the bridge (dji PORT 0, djiudp - 14651)
 //   corv-link-cli lte relay.example 5765 --module ID --key HEX [--cert SHA256]
 //                                           LTEtelem module through the relay
 //   corv-link-cli ports                     list serial ports
@@ -38,7 +39,7 @@ int main(int argc, char **argv)
     QCommandLineParser p;
     p.setApplicationDescription(u"CORV GCS link and vehicle state, no interface"_s);
     p.addHelpOption();
-    p.addPositionalArgument(u"type"_s, u"tcp | udp | serial | msp | msptcp | lte | ports"_s);
+    p.addPositionalArgument(u"type"_s, u"tcp | udp | serial | msp | msptcp | dji | djitcp | djiudp | lte | ports"_s);
     p.addPositionalArgument(u"address"_s, u"host or serial port"_s);
     p.addPositionalArgument(u"port"_s, u"TCP/UDP port or baud rate"_s);
     QCommandLineOption seconds(u"seconds"_s, u"Stop after N seconds"_s, u"N"_s, u"0"_s);
@@ -88,27 +89,14 @@ int main(int argc, char **argv)
     });
 
     const QString type = args[0];
-    QVariantMap o;
-    if (type == "tcp"_L1 || type == "udp"_L1) {
-        o[u"host"_s] = args[1];
-        o[u"port"_s] = args[2].toInt();
-        conn.connectLink(type == "tcp"_L1 ? QLatin1String(LinkManager::kMavlinkTcp) : QLatin1String(LinkManager::kMavlinkUdp), o);
-    } else if (type == "serial"_L1) {
-        o[u"port"_s] = args[1];
-        o[u"baudRate"_s] = args[2].toInt();
-        conn.connectLink(QLatin1String(LinkManager::kMavlinkSerial), o);
-    } else if (type == "msp"_L1 || type == "msptcp"_L1) {
-        o[u"profile"_s] = p.isSet(slow) ? u"slow"_s : u"normal"_s;
-        if (type == "msp"_L1) {
-            o[u"port"_s] = args[1];
-            o[u"baudRate"_s] = args[2].toInt();
-            conn.connectLink(QLatin1String(LinkManager::kMspSerial), o);
-        } else {
-            o[u"host"_s] = args[1];
-            o[u"port"_s] = args[2].toInt();
-            conn.connectLink(QLatin1String(LinkManager::kMspTcp), o);
-        }
+    static const QHash<QString, const char *> direct{
+        {u"tcp"_s, LinkManager::kMavlinkTcp}, {u"udp"_s, LinkManager::kMavlinkUdp},  {u"serial"_s, LinkManager::kMavlinkSerial},
+        {u"msp"_s, LinkManager::kMspSerial},  {u"msptcp"_s, LinkManager::kMspTcp},   {u"dji"_s, LinkManager::kDjiSerial},
+        {u"djitcp"_s, LinkManager::kDjiTcp},  {u"djiudp"_s, LinkManager::kDjiUdp}};
+    if (const char *id = direct.value(type)) {
+        conn.connectLink(QLatin1String(id), args[1], args[2].toInt(), p.isSet(slow) ? u"slow"_s : u"normal"_s);
     } else if (type == "lte"_L1) {
+        QVariantMap o;
         o[u"host"_s] = args[1];
         o[u"port"_s] = args[2].toInt();
         o[u"moduleId"_s] = p.value(module);
@@ -123,7 +111,7 @@ int main(int argc, char **argv)
             if (line != last) out << line << Qt::endl;
             last = line;
         });
-        conn.connectLink(QLatin1String(LinkManager::kMavlinkLte), o);
+        conn.connectLte(o);
     } else {
         p.showHelp(1);
     }

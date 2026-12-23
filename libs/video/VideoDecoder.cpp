@@ -2,6 +2,7 @@
 
 #include "core/DebugLog.h"
 
+#include <QLibrary>
 #include <cstring>
 
 #ifdef CORV_HAVE_FFMPEG
@@ -38,6 +39,26 @@ const AVHWDeviceType kHardware[] = {
     AV_HWDEVICE_TYPE_VAAPI,
 #endif
 };
+
+/// Whether the hardware decoder can be asked for at all. The FFmpeg of the Linux package loads the
+/// VA libraries when it needs them and ends the program where one is missing: they are tried first.
+bool hardwareLibraries()
+{
+#ifdef Q_OS_LINUX
+    static const bool present = [] {
+        for (const QString &name : {u"va"_s, u"va-drm"_s, u"va-x11"_s}) {
+            if (QLibrary lib(name, 2); !lib.load()) {
+                LOG_I("fpv") << "VAAPI not used:" << lib.errorString();
+                return false;
+            }
+        }
+        return true;
+    }();
+    return present;
+#else
+    return true;
+#endif
+}
 
 /// Rows without the decoder's padding; 10-bit samples (little endian, in 16 bits) cut to 8.
 QByteArray plane(const std::uint8_t *data, int stride, int bytesPerRow, int rows, int depthShift)
@@ -156,7 +177,7 @@ bool VideoDecoder::open(VideoCodec codec, bool hardware, QString *error)
     d->ctx->thread_count = 0;
     d->ctx->opaque = d.get();
 
-    if (hardware && qEnvironmentVariable("CORV_VIDEO_HW") != "0"_L1) {
+    if (hardware && qEnvironmentVariable("CORV_VIDEO_HW") != "0"_L1 && hardwareLibraries()) {
         for (const AVHWDeviceType type : kHardware) {
             AVPixelFormat fmt = AV_PIX_FMT_NONE;
             for (int i = 0;; ++i) {

@@ -1,5 +1,6 @@
 #include "terrain/HgtDownloader.h"
 
+#include "core/Clock.h"
 #include "core/DataRoot.h"
 #include "core/DebugLog.h"
 #include "core/Inflate.h"
@@ -20,6 +21,7 @@ namespace corv {
 namespace {
 constexpr int kMaxConcurrent = 4;
 constexpr qint64 kSrtm1Bytes = 3601LL * 3601 * 2;
+constexpr qint64 kErrorRetryMs = 60000;
 } // namespace
 
 HgtDownloader &HgtDownloader::instance()
@@ -44,6 +46,7 @@ void HgtDownloader::ensure(int latBase, int lonBase)
 {
     const int k = key(latBase, lonBase);
     if (m_failed.contains(k) || m_queued.contains(k) || m_active.contains(k)) return;
+    if (const auto it = m_retryAfter.constFind(k); it != m_retryAfter.cend() && wallMs() < it.value()) return;
     if (HgtStore::hasGlo30(latBase, lonBase)) return;
     // No GLO-30 tile here: SRTM is all there is, and it may be on disk already
     if (m_noGlo30.contains(k) && !HgtStore::instance().find(latBase, lonBase).isEmpty()) return;
@@ -66,6 +69,7 @@ void HgtDownloader::downloadArea(double latSouth, double latNorth, double lonWes
             if (HgtStore::hasGlo30(la, lo)) { ++m_skip; continue; }
             m_area.insert(k);
             m_failed.remove(k);
+            m_retryAfter.remove(k);
             if (!m_queued.contains(k) && !m_active.contains(k)) {
                 m_queued.insert(k);
                 m_queue.enqueue({la, lo});
@@ -211,12 +215,15 @@ void HgtDownloader::finishOne(int latBase, int lonBase, Result r)
     const int k = key(latBase, lonBase);
     m_active.remove(k);
     if (r == Downloaded) {
+        m_retryAfter.remove(k);
         LOG_I("terrain") << "tile" << HgtTile::name(latBase, lonBase) << "downloaded";
         HgtStore::instance().forget(latBase, lonBase);
         // In memory from SRTM: read it again from the new file
         HgtStore::instance().reload(latBase, lonBase);
-    } else {
+    } else if (r == NotFound) {
         m_failed.insert(k);
+    } else if (r == Error) {
+        m_retryAfter.insert(k, wallMs() + kErrorRetryMs);
     }
     emit tileDone(latBase, lonBase, r);
     if (m_areaRunning && m_area.remove(k)) {

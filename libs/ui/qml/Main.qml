@@ -1,6 +1,6 @@
-// Main frameless application window: unified 52 px top bar, full-width 3D/workspace
-// viewport (FLIGHT DATA docks its telemetry rail on the right), and the solid 58 px
-// bottom bar: vehicle state & health on the left, commands and ARM on the right.
+// Main frameless application window: the top bar (tabs, system health, vehicle), the
+// workspace, and the bottom bar with the commands. FLIGHT DATA floats its instruments,
+// view tools and telemetry column over the 3D view.
 import QtQuick
 import QtQuick.Controls.Basic
 import Corv.Ui
@@ -66,22 +66,25 @@ Window {
             window: win
             width: parent.width
             z: 20
-            fps: flightView.scene.fps
-            satellite: !flightView.scene.schematic
-            horizonLock: flightView.hud.pitchLocked
-            firstPerson: !flightView.scene.thirdPerson
-            trajectory: flightView.scene.trajectory
-            onToggleCamera: flightView.scene.thirdPerson = !flightView.scene.thirdPerson
-            onToggleTrajectory: flightView.scene.trajectory = !flightView.scene.trajectory
-            mapView: flightView.swapped
-            onToggleMapView: flightView.swapped = !flightView.swapped
-            onToggleSatellite: flightView.scene.schematic = !flightView.scene.schematic
-            onToggleHorizonLock: flightView.hud.pitchLocked = !flightView.hud.pitchLocked
             onToggleTheme: {
                 Theme.light = !Theme.light
                 flightView.scene.lightTheme = Theme.light
             }
             onOpenUpdate: updateDialog.open = true
+            onLinkRequested: {
+                setupPage.current = Vehicle.linkType === "LTE" ? "CELLULAR LINK" : "CONNECTION"
+                header.currentTab = 2
+            }
+            onGnssRequested: {
+                setupPage.current = "RTK / GPS INJECT"
+                header.currentTab = 2
+            }
+            battOpen: batteryPanel.open
+            onBattRequested: batteryPanel.open = !batteryPanel.open
+            onEkfRequested: {
+                Ekf.enabled = !(header.currentTab === 0 && Ekf.enabled)
+                header.currentTab = 0
+            }
         }
 
         Item {
@@ -118,6 +121,21 @@ Window {
             }
         }
 
+        // The BATT menu, under the chip that opens it
+        BatteryPanel {
+            id: batteryPanel
+            objectName: "batteryPanel"
+            z: 21
+            x: Math.max(8, Math.min(parent.width - width - 8, header.battX - 12))
+            y: Theme.chromeTop + 8
+            onCloseRequested: open = false
+            onThresholdsRequested: {
+                open = false
+                header.currentTab = 0
+                flightView.sidebarOpen = true
+            }
+        }
+
         // Solid full-width bottom bar: flight state, system health, commands, safety
         CommandBar {
             id: commandBar
@@ -127,22 +145,6 @@ Window {
             height: Theme.cmdBarH
             z: 20
             onConfirmRequested: (action) => confirmSlider.show(action)
-            onLinkRequested: {
-                setupPage.current = Vehicle.linkType === "LTE" ? "CELLULAR LINK" : "CONNECTION"
-                header.currentTab = 2
-            }
-            onGnssRequested: {
-                setupPage.current = "RTK / GPS INJECT"
-                header.currentTab = 2
-            }
-            onBattRequested: {
-                flightView.sidebarOpen = !(header.currentTab === 0 && flightView.sidebarOpen)
-                header.currentTab = 0
-            }
-            onEkfRequested: {
-                Ekf.enabled = !(header.currentTab === 0 && Ekf.enabled)
-                header.currentTab = 0
-            }
             onArmRequested: armDialog.show(Vehicle.armed,
                                            !Vehicle.groundSpeedOnly && ((Vehicle.homeSet && Vehicle.altRel > 2) || Vehicle.groundspeed > 1.5 || Vehicle.airspeed > 1.5),
                                            Vehicle.preArm === 1)

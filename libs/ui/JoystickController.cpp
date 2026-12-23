@@ -4,6 +4,7 @@
 #include "core/DebugLog.h"
 #include "core/Settings.h"
 #include "gpu/SceneItem.h"
+#include "link/LinkTypes.h"
 #include "ui/DialogHub.h"
 #include "vehicle/CommandSender.h"
 #include "vehicle/VehicleHub.h"
@@ -31,15 +32,7 @@ constexpr qint64 kStaleMs = 500;      // no device data for this long: channels 
 constexpr int kPollMs = 10;           // 100 Hz, fast enough for RC control
 constexpr qint64 kPreviewMs = 40;     // the page needs 25 Hz at most
 
-QJsonObject loadJson(const QString &key)
-{
-    QJsonObject o = Settings::instance().json(key).toObject();
-    if (o.isEmpty()) {
-        const QString raw = Settings::instance().value(key).toString();
-        if (!raw.isEmpty()) o = QJsonDocument::fromJson(raw.toUtf8()).object();
-    }
-    return o;
-}
+QJsonObject loadJson(const QString &key) { return Settings::instance().jsonObject(key); }
 } // namespace
 
 JoystickController *JoystickController::s_instance = nullptr;
@@ -66,15 +59,10 @@ JoystickController::JoystickController(CommandSender *cmd, VehicleHub *hub, QObj
     if (m_hub) {
         connect(m_hub, &VehicleHub::selectedVehicleChanged, this, [this](int newSys) {
             if (m_enabled && m_overrideSysId > 0 && newSys != m_overrideSysId) {
-                // Release the previous vehicle's RC override before switching so it never stays latched
-                if (m_cmd) {
-                    std::array<uint16_t, kChannels> release{};
-                    m_cmd->sendRcChannelsOverrideFor(m_overrideSysId, m_overrideCompId, release);
-                }
-                m_saved.clear();   // do not write old vehicle's saved params onto the new vehicle
-                m_overrideSysId = 0;
+                // The channels are released and its failsafe parameters put back on the vehicle that had them
+                const int left = m_overrideSysId;
                 setEnabled(false);
-                DialogHub::toast(u"RC override disabled on vehicle switch (previous vehicle released)"_s);
+                DialogHub::toast(u"RC override disabled on vehicle switch (SYS ID %1 released)"_s.arg(left));
             }
         }, Qt::QueuedConnection);
     }
@@ -193,10 +181,10 @@ void JoystickController::setEnabled(bool on)
     ++m_paramSession;
     m_sendTimer.stop();
     if (was) releaseAll();
-    m_overrideSysId = 0;
     m_channels.fill(kRelease);
     if (!was) return;
     restoreParameters();
+    m_overrideSysId = 0;
     emit stateChanged();
 }
 
@@ -206,9 +194,10 @@ void JoystickController::applyParameters()
     // RC_OVERRIDE_TIME and without the ignore-override bit (2) of RC_OPTIONS; with no
     // receiver the RC throttle failsafe would trip. Each value is read first, to put back.
     const int session = ++m_paramSession;
+    const CommandSender::Target to{m_overrideSysId, m_overrideCompId};
     m_saved.clear();
     const auto s = m_hub->snapshot();
-    if (!s->connected || s->connectionType.startsWith("msp"_L1)) {
+    if (!s->connected || !linktype::speaksMavlink(s->connectionType)) {
         m_sendTimer.start(int(std::lround(1000.0 / m_sendRate)));
         return;
     }
@@ -234,7 +223,7 @@ void JoystickController::applyParameters()
     // The chain holds itself weakly; the request in flight keeps it alive
     auto next = std::make_shared<std::function<void(std::size_t)>>();
     std::weak_ptr<std::function<void(std::size_t)>> weak = next;
-    *next = [this, session, steps, weak](std::size_t i) {
+    *next = [this, session, to, steps, weak](std::size_t i) {
         if (session != m_paramSession || !m_enabled) return;   // switched off meanwhile
         if (i >= steps->size()) {
             m_sendTimer.start(int(std::lround(1000.0 / m_sendRate)));
@@ -244,7 +233,7 @@ void JoystickController::applyParameters()
         const Step step = (*steps)[i];
         const auto next = weak.lock();
         if (!next) return;
-        m_cmd->fetchParameter(step.id, 1500, 2, [this, session, step, steps, next, i](bool ok, float value, int type) {
+        m_cmd->fetchParameter(step.id, 1500, 2, [this, session, to, step, steps, next, i](bool ok, float value, int type) {
             if (session != m_paramSession) return;
             if (!ok && !step.otherId.isEmpty()) {
                 (*steps)[i].id = step.otherId;
@@ -267,17 +256,24 @@ void JoystickController::applyParameters()
                 if (ok) LOG_I("joystick") << step.id << value << "->" << *want;
                 else LOG_W("joystick") << "could not set" << step.id;
                 (*next)(i + 1);
-            });
-        });
+            }, to);
+        }, to);
     };
     (*next)(0);
 }
 
 void JoystickController::restoreParameters()
 {
+    const int sys = m_overrideSysId;
     for (const Saved &s : m_saved) {
-        LOG_I("joystick") << "restored" << s.id << "to" << s.value;
-        m_cmd->setParameter(s.id, s.value, s.type, [](bool, float) {});
+        m_cmd->setParameter(s.id, s.value, s.type, [s, sys](bool ok, float) {
+            if (ok) {
+                LOG_I("joystick") << "restored" << s.id << "to" << s.value << "on SYS ID" << sys;
+                return;
+            }
+            // FS_THR_ENABLE among them: a vehicle left without its throttle failsafe must be known
+            DialogHub::toast(u"SYS ID %1: %2 not restored to %3 — check it before flying"_s.arg(sys).arg(s.id).arg(s.value));
+        }, CommandSender::Target{sys, m_overrideCompId});
     }
     m_saved.clear();
 }
@@ -294,7 +290,7 @@ void JoystickController::releaseAll()
 {
     if (!m_hub->snapshot()->connected) return;
     std::array<uint16_t, kChannels> release{};
-    m_cmd->sendRcChannelsOverride(release);
+    m_cmd->sendRcChannelsOverrideFor(m_overrideSysId, m_overrideCompId, release);
 }
 
 void JoystickController::suspend(const QString &why)
@@ -326,7 +322,7 @@ void JoystickController::send()
         m_rcActive = true;
         emit stateChanged();
     }
-    m_cmd->sendRcChannelsOverride(m_channels);
+    m_cmd->sendRcChannelsOverrideFor(m_overrideSysId, m_overrideCompId, m_channels);
 }
 
 // ── Reading ──────────────────────────────────────────────────────────────────

@@ -67,6 +67,19 @@ class TestMissionTransfer : public QObject
 {
     Q_OBJECT
 private slots:
+    void speedAt()
+    {
+        auto change = [](int type, double v) { RawItem it; it.command = 178; it.param1 = type; it.param2 = v; return it; };
+        // home, wp, SPEED 8, wp, SPEED 0 (none), airspeed 20, wp
+        const QList<RawItem> items{RawItem(), RawItem(), change(1, 8), RawItem(), change(1, 0), change(0, 20), RawItem()};
+        QVERIFY(!missionSpeedAt(items, 1, false));
+        QCOMPARE(missionSpeedAt(items, 3, false).value(), 8.0);
+        QCOMPARE(missionSpeedAt(items, 6, false).value(), 8.0);
+        QCOMPARE(missionSpeedAt(items, 6, true).value(), 20.0);
+        QVERIFY(!missionSpeedAt(items, 6, false, 3));
+        QCOMPARE(missionSpeedAt(items, 99, false).value(), 8.0);
+    }
+
     void speedsStayOnTheirLegs_data()
     {
         QTest::addColumn<QList<double>>("speeds");

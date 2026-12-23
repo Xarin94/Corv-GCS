@@ -40,9 +40,6 @@ class MapItem : public QQuickPaintedItem, private TouchGesture::Client
 public:
     explicit MapItem(QQuickItem *parent = nullptr);
     static void setHub(VehicleHub *hub) { s_hub = hub; }
-    /// LOG REPLAY: the whole recorded flight drawn as the trail, live sampling
-    /// paused; an empty list resumes the live trail from scratch.
-    static void setFrozenTrail(std::vector<LatLon> points);
     /// The mission's points, in order (FLIGHT PLAN compiles it).
     struct MissionPoint {
         LatLon at;
@@ -106,13 +103,13 @@ private:
     void drawOtherVehicles(QPainter *p, const VehicleState &sel, const std::vector<FleetVehicle> &fleet,
                            const std::function<QPointF(double, double)> &toScreen);
     void drawVehicle(QPainter *p, QPointF at, double yaw);
+    void drawFootprint(QPainter *p, const std::function<QPointF(double, double)> &toScreen);
+    void drawCameraMarks(QPainter *p, const std::function<QPointF(double, double)> &toScreen);
+    void drawContacts(QPainter *p, const VehicleState &s, const std::function<QPointF(double, double)> &toScreen);
 
     static VehicleHub *s_hub;
-    static std::vector<LatLon> s_frozen;
-    static int s_frozenEpoch;
     static std::vector<MissionPoint> s_mission;
     static std::optional<LatLon> s_target;
-    int m_frozenEpoch = 0;
     bool m_wasRelative = false;
     PacedTimer m_timer;   // on the 3D view's frames while it paces them (RENDER FPS CAP)
     double m_zoom = 13;

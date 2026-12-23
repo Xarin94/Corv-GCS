@@ -1,6 +1,8 @@
 // StateMapper: the behaviours the Electron mapper had and the port must keep.
 #include "vehicle/FlightModes.h"
 #include "vehicle/StateMapper.h"
+#include "core/Clock.h"
+#include "core/Geoid.h"
 
 #include <QTest>
 #include <QtEndian>
@@ -32,6 +34,41 @@ class TestStateMapper : public QObject
 {
     Q_OBJECT
 private slots:
+    void ellipsoidHeights()
+    {
+        StateMapper mapper;
+        VehicleState s;
+        const auto feed = [&](const mavlink_message_t &m) {
+            MavMessage mm;
+            mm.msg = m;
+            mm.arrivalMs = wallMs();
+            mapper.apply(mm, s);
+        };
+        // MSL 500 m, ellipsoid 547.3 m: the receiver's geoid is 47.3 m up; not reported, or no fix: none
+        mavlink_message_t g;
+        const auto gps = [&](int fix, int ellipsoid) {
+            mavlink_msg_gps_raw_int_pack(1, 1, &g, 0, std::uint8_t(fix), 460000000, 110000000, 500000, 80, 120, 0, 0, 12, ellipsoid, 0, 0, 0, 0, 0);
+            feed(g);
+        };
+        gps(3, 547300);
+        QCOMPARE(s.gpsSeparation.value(), 47.3);
+        gps(3, 0);
+        QVERIFY(!s.gpsSeparation);
+        gps(1, 547300);
+        QVERIFY(!s.gpsSeparation);
+        // ADS-B: a GNSS altitude is above the ellipsoid, a pressure one stays
+        s.adsbEnabled = true;
+        const auto alt = [&](int type) {
+            mavlink_message_t a;
+            mavlink_msg_adsb_vehicle_pack(1, 1, &a, 0x4b1234, 460000000, 110000000, std::uint8_t(type), 3000000, 0, 0, 0, "TEST", 0, 1, 0, 0);
+            s.traffic.clear();
+            feed(a);
+            return s.traffic.empty() ? -1 : s.traffic.front().alt;
+        };
+        QCOMPARE(alt(ADSB_ALTITUDE_TYPE_PRESSURE_QNH), 3000.0);
+        QVERIFY(std::abs(alt(ADSB_ALTITUDE_TYPE_GEOMETRIC) - (3000 - geoid::undulation(46, 11))) < 0.01);
+    }
+
     void rpmSensors()
     {
         StateMapper mapper;
@@ -93,6 +130,86 @@ private slots:
         QCOMPARE(modes::name(8, 1, QStringLiteral("msp-serial")), QStringLiteral("WAYPOINT"));
         QCOMPARE(modes::name(8, 1, QStringLiteral("mavlink-udp")), QStringLiteral("AUTOTUNE"));
         QCOMPARE(modes::number(QStringLiteral("GUIDED"), 2, QStringLiteral("mavlink-udp")), 4);
+    }
+
+    void batteriesAndTheirCells()
+    {
+        StateMapper mapper;
+        VehicleState s;
+        const auto send = [&](int id, std::vector<uint16_t> cells, int temp = INT16_MAX) {
+            uint16_t v[10];
+            std::fill(std::begin(v), std::end(v), uint16_t(UINT16_MAX));
+            uint16_t ext[4] = {};
+            for (std::size_t i = 0; i < cells.size(); ++i) (i < 10 ? v[i] : ext[i - 10]) = cells[i];
+            mavlink_message_t m;
+            mavlink_msg_battery_status_pack(1, 1, &m, uint8_t(id), 0, 0, int16_t(temp), v, 1250, 830, -1, 71, 600, 0, ext, 0, 0);
+            mapper.apply(msgAt(m, 1000), s);
+        };
+        // The second battery first, a pack of twelve, then the first with its whole voltage in one slot
+        send(1, {3900, 3910, 3905, 3890, 3900, 3910, 3905, 3890, 3900, 3910, 3905, 3890}, 3150);
+        send(0, {16200});
+        QCOMPARE(s.batteries.size(), std::size_t(2));
+        QCOMPARE(s.batteries[0].id, 0);
+        QVERIFY(s.batteries[0].cells.empty());
+        QCOMPARE(s.batteries[0].voltage, 16.2);
+        QVERIFY(!s.batteries[0].temperature);
+        QCOMPARE(s.batteries[1].cells.size(), std::size_t(12));
+        QCOMPARE(s.batteries[1].cells[11], 3.89);
+        QCOMPARE(s.batteries[1].temperature.value(), 31.5);
+        QCOMPARE(s.batteries[1].current.value(), 12.5);
+        QCOMPARE(s.batteries[1].secondsLeft, 600);
+        // 100 V: ArduPilot fills a slot and goes on in the next. No cells
+        send(0, {65534, 34466});
+        QVERIFY(s.batteries[0].cells.empty());
+        QCOMPARE(s.batteries[0].voltage, 100.0);
+        QCOMPARE(s.batteries[0].cellCount, 0);
+        send(0, {4100, 4090, 4110, 4100});
+        QCOMPARE(s.batteries[0].cells.size(), std::size_t(4));
+    }
+
+    void gimbalFromItsMessages()
+    {
+        StateMapper mapper;
+        VehicleState s;
+        s.yaw = 90 * kDeg;
+        mavlink_message_t m;
+        // The old one: from the nose
+        mavlink_msg_mount_status_pack(1, 1, &m, 0, 0, -3000, 0, 2000, 0);
+        mapper.apply(msgAt(m, 1000), s);
+        QVERIFY(std::abs(s.gimbal.pitch + 30 * kDeg) < 1e-6);
+        QVERIFY(std::abs(s.gimbal.yaw - 110 * kDeg) < 1e-6);
+        // The new one wins: pitch -60, yaw 40, in the vehicle's frame and then in the earth's
+        const double cy = std::cos(20 * kDeg), sy = std::sin(20 * kDeg), cp = std::cos(-30 * kDeg), sp = std::sin(-30 * kDeg);
+        const float q[4] = {float(cp * cy), float(-sp * sy), float(sp * cy), float(cp * sy)};
+        const auto device = [&](int flags, std::int64_t at) {
+            mavlink_msg_gimbal_device_attitude_status_pack(1, 1, &m, 0, 0, 0, uint16_t(flags), q, 0, 0, 0, 0, 0, 0, 0);
+            mapper.apply(msgAt(m, at), s);
+        };
+        device(GIMBAL_DEVICE_FLAGS_ROLL_LOCK | GIMBAL_DEVICE_FLAGS_PITCH_LOCK | GIMBAL_DEVICE_FLAGS_YAW_IN_VEHICLE_FRAME, 2000);
+        QVERIFY(std::abs(s.gimbal.pitch + 60 * kDeg) < 1e-5);
+        QVERIFY(std::abs(s.gimbal.roll) < 1e-5);
+        QVERIFY(std::abs(s.gimbal.yawBody - 40 * kDeg) < 1e-5);
+        QVERIFY(std::abs(s.gimbal.yaw - 130 * kDeg) < 1e-5);
+        device(GIMBAL_DEVICE_FLAGS_YAW_LOCK, 2100);
+        QVERIFY(std::abs(s.gimbal.yaw - 40 * kDeg) < 1e-5);
+        QVERIFY(std::abs(s.gimbal.yawBody + 50 * kDeg) < 1e-5);
+        mavlink_msg_mount_status_pack(1, 1, &m, 0, 0, -1000, 0, 0, 0);
+        mapper.apply(msgAt(m, 2200), s);
+        QVERIFY(std::abs(s.gimbal.pitch + 60 * kDeg) < 1e-5);
+        QVERIFY(s.hasGimbal(4000) && !s.hasGimbal(9000));
+        // Its ends: near one is at it; a full turn has none, and neither have ends that are not told
+        QVERIFY(!s.gimbalTiltAtLimit() && !s.gimbalPanAtLimit());
+        const auto limits = [&](double pitchMin, double pitchMax, double yawMin, double yawMax) {
+            mavlink_msg_gimbal_manager_information_pack(1, 1, &m, 0, 0, 1, 0, 0, float(pitchMin * kDeg), float(pitchMax * kDeg), float(yawMin * kDeg),
+                                                        float(yawMax * kDeg));
+            mapper.apply(msgAt(m, 2300), s);
+        };
+        limits(-60.5, 20, -180, 180);
+        QVERIFY(s.gimbalTiltAtLimit() && !s.gimbalPanAtLimit());
+        limits(-90, 20, -50.2, 50);
+        QVERIFY(!s.gimbalTiltAtLimit() && s.gimbalPanAtLimit());
+        limits(0, 0, 0, 0);
+        QVERIFY(!s.gimbalTiltAtLimit() && !s.gimbalPanAtLimit());
     }
 
     void positionPriorityChain()
@@ -163,22 +280,22 @@ private slots:
         StateMapper mapper;
         VehicleState s;
         mapper.origin().awaitFix();
-        mapper.apply(msgAt(gpi(445832000, 109350630, 70000, 0, 0, 0), 1000), s);
+        mapper.apply(msgAt(gpi(455000000, 92500000, 70000, 0, 0, 0), 1000), s);
         QCOMPARE(s.sceneOriginEpoch, 1);
         mavlink_message_t h;
         const float q[4] = {1, 0, 0, 0};
-        mavlink_msg_home_position_pack(1, 1, &h, 445831949, 109350389, 72210, 0, 0, 0, q, 0, 0, 0, 0);
+        mavlink_msg_home_position_pack(1, 1, &h, 454999949, 92499759, 72210, 0, 0, 0, q, 0, 0, 0, 0);
         mapper.apply(msgAt(h, 1200), s);
-        mavlink_msg_home_position_pack(1, 1, &h, 445830927, 109349410, 66880, 0, 0, 0, q, 0, 0, 0, 0);
+        mavlink_msg_home_position_pack(1, 1, &h, 454998927, 92498780, 66880, 0, 0, 0, q, 0, 0, 0, 0);
         mapper.apply(msgAt(h, 6200), s);
         QCOMPARE(s.sceneOriginEpoch, 1);            // no terrain rebuilt for metres
-        QCOMPARE(s.sceneOrigin.lat, 44.5832);
-        QCOMPARE(*s.homeLat, 44.5830927);           // the home itself is the vehicle's
+        QCOMPARE(s.sceneOrigin.lat, 45.5);
+        QCOMPARE(*s.homeLat, 45.4998927);           // the home itself is the vehicle's
         // A home kilometres away (another field) moves it
-        mavlink_msg_home_position_pack(1, 1, &h, 446000000, 109350000, 50000, 0, 0, 0, q, 0, 0, 0, 0);
+        mavlink_msg_home_position_pack(1, 1, &h, 456000000, 92499370, 50000, 0, 0, 0, q, 0, 0, 0, 0);
         mapper.apply(msgAt(h, 7000), s);
         QCOMPARE(s.sceneOriginEpoch, 2);
-        QCOMPARE(s.sceneOrigin.lat, 44.6);
+        QCOMPARE(s.sceneOrigin.lat, 45.6);
     }
 
     void secondGpsReceiver()
@@ -188,7 +305,7 @@ private slots:
         VehicleState s;
         mavlink_message_t g1, g2;
         mavlink_msg_gps_raw_int_pack(1, 1, &g1, 0, 0, 0, 0, 0, UINT16_MAX, UINT16_MAX, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        mavlink_msg_gps2_raw_pack(1, 1, &g2, 0, 3, 445832000, 109350630, 70000, 137, 200, 10, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0);
+        mavlink_msg_gps2_raw_pack(1, 1, &g2, 0, 3, 455000000, 92500000, 70000, 137, 200, 10, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0);
         mapper.apply(msgAt(g1, 10000), s);
         QCOMPARE(s.gpsFix, 0);
         QCOMPARE(s.gpsReceiver, 1);
@@ -200,13 +317,13 @@ private slots:
         QCOMPARE(s.gpsReceiver, 2);
         QCOMPARE(s.gpsDataTime, std::int64_t(10010));
         // Position from it when there is no GLOBAL_POSITION_INT
-        QCOMPARE(s.lat, 44.5832);
+        QCOMPARE(s.lat, 45.5);
         // The second falls silent: after 5 s the first is shown again
         mapper.apply(msgAt(g1, 15100), s);
         QCOMPARE(s.gpsFix, 0);
         QCOMPARE(s.gpsReceiver, 1);
         // Both with a fix: the one with more satellites
-        mavlink_msg_gps_raw_int_pack(1, 1, &g1, 0, 3, 445832000, 109350630, 70000, 90, 200, 10, 0, 12, 0, 0, 0, 0, 0, 0);
+        mavlink_msg_gps_raw_int_pack(1, 1, &g1, 0, 3, 455000000, 92500000, 70000, 90, 200, 10, 0, 12, 0, 0, 0, 0, 0, 0);
         mapper.apply(msgAt(g1, 16000), s);
         mapper.apply(msgAt(g2, 16010), s);
         QCOMPARE(s.gpsReceiver, 2);

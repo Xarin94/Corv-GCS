@@ -14,6 +14,7 @@
 #include <QPointer>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -135,7 +136,7 @@ int ParamStore::received() const
 
 bool ParamStore::isMavlink() const
 {
-    return m_hub && m_hub->snapshot()->connectionType.startsWith("mavlink"_L1);
+    return m_hub && linktype::speaksMavlink(m_hub->snapshot()->connectionType);
 }
 
 void ParamStore::onSelectedVehicleChanged(int sysId)
@@ -416,44 +417,60 @@ QString ParamStore::queueText() const
 
 void ParamStore::write(const QString &name, double value, std::function<void(bool, double)> done)
 {
-    const ParamValue *p = find(name);
-    const int type = p ? p->type : MAV_PARAM_TYPE_REAL32;
-    const int targetSys = activeSysId();
+    writeTo(m_cmd->target(), name, value, std::move(done));
+}
+
+void ParamStore::writeTo(CommandSender::Target to, const QString &name, double value, std::function<void(bool, double)> done)
+{
+    const auto &known = cacheFor(to.sys).params;
+    const auto it = known.find(name);
+    const int type = it != known.end() ? it->second.type : MAV_PARAM_TYPE_REAL32;
     QPointer<ParamStore> self(this);
-    m_cmd->setParameter(name, float(value), type, [self, targetSys, name, type, done](bool ok, float v) {
+    m_cmd->setParameter(name, float(value), type, [self, to, name, type, done](bool ok, float v) {
         if (self && ok) {
-            auto &e = self->cacheFor(targetSys).params[name];
+            auto &e = self->cacheFor(to.sys).params[name];
             e.value = v;
             e.type = type;
-            if (targetSys == self->activeSysId()) emit self->changed();
+            if (to.sys == self->activeSysId()) emit self->changed();
         }
         if (done) done(ok, v);
-    });
+    }, to);
+}
+
+bool ParamStore::present(int sysId) const
+{
+    if (!m_hub) return true;
+    const auto fleet = m_hub->fleetSnapshot();
+    return std::any_of(fleet->cbegin(), fleet->cend(), [sysId](const FleetVehicle &v) { return v.systemId == sysId; });
 }
 
 void ParamStore::writeMany(const QList<QPair<QString, double>> &list, std::function<void(int, int)> done)
 {
     struct Run {
         QList<QPair<QString, double>> list;
+        CommandSender::Target to;   // every one of them, whichever vehicle is selected meanwhile
         int next = 0, written = 0;
         std::function<void(int, int)> done;
         std::function<void()> step;
     };
     auto run = std::make_shared<Run>();
     run->list = list;
+    run->to = m_cmd->target();
     run->done = std::move(done);
     QPointer<ParamStore> self(this);
     std::weak_ptr<Run> weak = run;
     run->step = [self, weak] {
         auto r = weak.lock();
         if (!r || !self) return;
-        if (r->next >= r->list.size()) {
+        const bool gone = r->next > 0 && r->next < r->list.size() && !self->present(r->to.sys);
+        if (gone) LOG_W("param") << "SYS ID" << r->to.sys << "gone:" << (r->list.size() - r->next) << "parameters not written";
+        if (gone || r->next >= r->list.size()) {
             if (r->done) r->done(r->written, int(r->list.size()));
             r->step = nullptr;
             return;
         }
         const auto item = r->list[r->next++];
-        self->write(item.first, item.second, [r](bool ok, double) {
+        self->writeTo(r->to, item.first, item.second, [r](bool ok, double) {
             if (ok) ++r->written;
             else LOG_W("param") << "failed to write" << r->list[r->next - 1].first;
             if (r->step) r->step();

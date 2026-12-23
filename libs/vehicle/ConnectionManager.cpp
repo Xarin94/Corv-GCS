@@ -7,6 +7,8 @@
 #include "vehicle/CommandSender.h"
 #include "vehicle/VehicleHub.h"
 
+#include <algorithm>
+
 using namespace Qt::StringLiterals;
 
 namespace corv {
@@ -41,7 +43,7 @@ ConnectionManager::ConnectionManager(LinkManager *link, VehicleHub *hub, Message
         }
         bool anyWaiting = false;
         for (const FleetVehicle &fv : *fleet) {
-            if (fv.connectionType.startsWith("msp"_L1)) continue;
+            if (!LinkManager::speaksMavlink(fv.connectionType)) continue;
             if (!fv.heartbeatAlive || m_homeKnown.value(fv.systemId, false)) continue;
             m_cmd->requestHomePositionFor(fv.systemId, fv.componentId);
             anyWaiting = true;
@@ -53,11 +55,10 @@ ConnectionManager::ConnectionManager(LinkManager *link, VehicleHub *hub, Message
 
     connect(m_link, &LinkManager::connected, this, [this](const QString &type) {
         LOG_I("conn") << "connect" << type << "done";
-        if (!type.startsWith("msp"_L1)) requestStreamsWhenLinked();
+        if (LinkManager::speaksMavlink(type)) requestStreamsWhenLinked();
     });
     connect(m_link, &LinkManager::connectFailed, this, [this](const QString &type, const QString &error) {
         LOG_E("conn") << "connect" << type << "failed:" << error;
-        m_type.clear();
         emit connectFailed(type, error);
     });
     connect(m_link, &LinkManager::connectionState, this, [this](const QString &st) {
@@ -66,7 +67,7 @@ ConnectionManager::ConnectionManager(LinkManager *link, VehicleHub *hub, Message
         stopHomePolling();
         m_prevArmed.clear();
         m_homeKnown.clear();
-        m_type.clear();
+        m_limitsAsked.clear();
     });
 
     m_bus->subscribe(MAVLINK_MSG_ID_HOME_POSITION, this, [this](const MavMessage &m) {
@@ -82,15 +83,11 @@ ConnectionManager::ConnectionManager(LinkManager *link, VehicleHub *hub, Message
 
 void ConnectionManager::bootstrapVehicle(int sysId, int compId)
 {
-    const auto fleet = m_hub->fleetSnapshot();
-    if (fleet) {
-        for (const FleetVehicle &fv : *fleet) {
-            if (fv.systemId == sysId && fv.connectionType.startsWith("msp"_L1)) return;
-        }
-    }
+    if (!speaksMavlink(sysId)) return;
     LOG_I("conn") << "bootstrapping streams for vehicle SYS ID" << sysId;
     m_streamPoll.stop();
     m_homeKnown.remove(sysId);
+    m_limitsAsked.remove(sysId);
     m_cmd->requestAllDataStreamsFor(sysId, compId);
     QTimer::singleShot(2000, this, [this, sysId, compId] {
         if (!m_homeKnown.value(sysId, false)) m_cmd->requestHomePositionFor(sysId, compId);
@@ -103,33 +100,16 @@ void ConnectionManager::bootstrapVehicle(int sysId, int compId)
     startHomePolling();
 }
 
-void ConnectionManager::connectLink(const QString &type, const QVariantMap &o)
+void ConnectionManager::connectLink(const QString &type, const QString &address, int portOrBaud, const QString &profile)
 {
-    QStringList shown;
-    for (auto it = o.cbegin(); it != o.cend(); ++it)
-        if (!it.key().contains("key"_L1, Qt::CaseInsensitive) && !it.key().contains("pass"_L1, Qt::CaseInsensitive))
-            shown << it.key() + '='_L1 + it.value().toString();
-    LOG_I("conn") << "connect" << type << shown.join(' '_L1);
-    m_type = type;
     m_hub->awaitSceneOriginFix();
-    if (type == QLatin1String(LinkManager::kMavlinkSerial))
-        m_link->connectSerial(o.value(u"port"_s).toString(), o.value(u"baudRate"_s, 57600).toInt());
-    else if (type == QLatin1String(LinkManager::kMavlinkUdp))
-        m_link->connectUdp(o.value(u"host"_s, u"127.0.0.1"_s).toString(), o.value(u"port"_s, 14550).toInt());
-    else if (type == QLatin1String(LinkManager::kMavlinkTcp))
-        m_link->connectTcp(o.value(u"host"_s, u"127.0.0.1"_s).toString(), o.value(u"port"_s, 5760).toInt());
-    else if (type == QLatin1String(LinkManager::kMavlinkLte))
-        m_link->connectLte(o);
-    else if (type == QLatin1String(LinkManager::kMspSerial))
-        m_link->connectMspSerial(o.value(u"port"_s).toString(), o.value(u"baudRate"_s, 115200).toInt(),
-                                 o.value(u"profile"_s, u"normal"_s).toString());
-    else if (type == QLatin1String(LinkManager::kMspTcp))
-        m_link->connectMspTcp(o.value(u"host"_s, u"127.0.0.1"_s).toString(), o.value(u"port"_s, 5760).toInt(),
-                              o.value(u"profile"_s, u"normal"_s).toString());
-    else {
-        LOG_E("conn") << "unknown connection type" << type;
-        emit connectFailed(type, u"Unknown connection type: %1"_s.arg(type));
-    }
+    m_link->open(type, address, portOrBaud, profile);
+}
+
+void ConnectionManager::connectLte(const QVariantMap &options)
+{
+    m_hub->awaitSceneOriginFix();
+    m_link->connectLte(options);
 }
 
 void ConnectionManager::disconnectLink()
@@ -157,8 +137,21 @@ void ConnectionManager::startHomePolling()
 
 void ConnectionManager::stopHomePolling() { m_homePoll.stop(); }
 
+bool ConnectionManager::speaksMavlink(int sysId) const
+{
+    const auto fleet = m_hub->fleetSnapshot();
+    const auto it = std::find_if(fleet->cbegin(), fleet->cend(), [sysId](const FleetVehicle &fv) { return fv.systemId == sysId; });
+    return it == fleet->cend() || LinkManager::speaksMavlink(it->connectionType);
+}
+
 void ConnectionManager::onHeartbeat(int sysId, int compId, bool armed)
 {
+    if (!speaksMavlink(sysId)) return;
+    // How far the gimbal of the vehicle on screen goes, once there is one; not every firmware answers
+    if (const auto s = m_hub->snapshot(); s->systemId == sysId && s->hasGimbal(wallMs()) && !s->gimbalLimits && m_limitsAsked.value(sysId) < 3) {
+        ++m_limitsAsked[sysId];
+        m_cmd->requestGimbalLimitsFor(sysId, compId);
+    }
     const bool prev = m_prevArmed.value(sysId, false);
     if (armed && !prev) {
         m_homeKnown[sysId] = false;

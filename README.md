@@ -34,13 +34,13 @@ INAV and Betaflight boards over MSP.
 ![First person over Innsbruck, satellite imagery on the terrain](docs/images/flight-hud.jpg)
 
 *Every picture on this page is the program itself, flying ArduPilot in simulation: a jet at
-1470 m over Innsbruck, a copter surveying a slope above Lake Garda.*
+1480 m over Innsbruck, a copter surveying a slope above Lake Garda.*
 
 ## First person, over real terrain
 
 The view from the aircraft, with the satellite imagery laid on the elevation model and an
-aviation-style head-up display over it: pitch ladder, bank arc, flight-path marker, heading tape
-and vertical speed, drawn with the conventions of airliner and Garmin displays. The imagery near
+aviation-style head-up display over it: pitch ladder, bank arc, flight-path marker, speed
+and altitude tapes, compass, drawn with the conventions of airliner and Garmin displays. The imagery near
 the vehicle is as sharp as on the 2D map, down to 10 cm per pixel.
 
 Between two telemetry samples the view moves on the vehicle's own speed, acceleration and rotation
@@ -98,6 +98,15 @@ units, range, value lists, and bitmasks with every bit named.
 
 ![Bitmask editor](docs/images/parameters-bitmask.jpg)
 
+## What is connected, and whether it answers
+
+**SETUP → FUNCTIONAL VIEW** draws the autopilot as it is set up: the sensors on its board, every serial
+port, CAN and I²C bus, servo output and RC channel, with the device on each, its driver, address and
+baud rate. Green where data goes through, red where nothing answers, grey where nothing tells. A click
+on a box changes its settings on the spot.
+
+![Functional view](docs/images/functional-view.jpg)
+
 ## Vibration analysis
 
 The FFT bar shows the vibration spectrum, its strongest lines and a 60-second waterfall, computed
@@ -108,7 +117,8 @@ from the IMU samples of a `.bin` log while it replays.
 ## Estimator health
 
 The EKF STATUS bar charts the last 20 seconds of the estimator: innovation ratios, GPS accuracy and
-EKF attitude against the backup DCM.
+EKF attitude against the backup DCM. The SENSORS bar beside it has the readings of the inertial units,
+compass, barometer, satellite receiver and flight computer.
 
 ![EKF status beside the flight view](docs/images/ekf-status.jpg)
 
@@ -130,6 +140,8 @@ replay on the flight screen, with a timeline to scrub through.
 - **RTK**: corrections from an NTRIP caster or a serial base, forwarded to the vehicle.
 - **Cellular link**: an LTEtelem module through an end-to-end encrypted relay, with the LTE cells on the map.
 - **FPV video**: an RTSP camera (SIYI and similar) full screen, or with the synthetic view drawn over it.
+- **Camera geolocation**: a click on the FPV picture marks that point of the ground on the maps, with its
+  estimated error, from a gimbal or a camera fixed to the airframe and the elevation data.
 - **LiDAR and ROS**: a Livox Mid-360 point cloud, or surfaces from LiDAR, echo sounder and sonar over rosbridge.
 - **Water, ROVs and no GPS**: lakes and seas, depth under the surface, and a relative frame without GPS.
 - **Joystick**: RC override from a gamepad, with servo and camera buttons.
@@ -154,6 +166,7 @@ connection.
 | UDP | MAVLink 2 | MAVProxy, MAVLink router | port 14550 |
 | TCP | MAVLink 2 | SITL | `127.0.0.1:5760` |
 | Serial / TCP | MSP v1 / v2 | INAV or Betaflight; missions on INAV | 115200 baud |
+| Bluetooth / USB / Wi-Fi | DJI DUML, receive-only | [DJI](https://xarin94.github.io/Corv-GCS/dji.html) telemetry through a bridge app on the controller | TCP 14652, UDP 14651 |
 
 ### Coming from 1.x
 
@@ -181,3 +194,5 @@ Elevation data: Copernicus DEM GLO-30, downloaded by the program from the AWS op
 Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH
 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. SRTM
 (NASA / USGS) where GLO-30 has no tile.
+
+Geoid: EGM96 (NASA GSFC and NIMA, now NGA), public domain.

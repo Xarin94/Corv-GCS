@@ -57,6 +57,10 @@ public:
     /// Clear recorded flight trails for all controlled vehicles. Thread-safe.
     void clearTrails();
 
+    /// LOG REPLAY: the whole flight of each SYS ID in the log, drawn from the load on. A seek leaves
+    /// them alone; leaving the REPLAY mode or clearTrails() drops them. Thread-safe.
+    void setRecordedTrails(std::map<int, std::vector<TrailPoint>> trails);
+
     /// Palette color for a controlled vehicle slot index (never red, which is reserved for active trail & ADS-B).
     static QColor paletteColor(int slotIndex);
 
@@ -67,7 +71,7 @@ public:
     void setAdsbEnabled(bool on);
     /// SYS CONFIG -> BATTERY GAUGE: volts per cell empty and full, cell count (0 = automatic).
     void setBatteryGauge(double cellEmpty, double cellFull, int cells);
-    /// SYS CONFIG -> ALTITUDE OFFSET: added to every altitude drawn (m). A log loaded or closed clears it.
+    /// SYS CONFIG -> ALTITUDE OFFSET: added to every altitude drawn (m), until it is set back to 0.
     void setAltitudeOffset(double metres);
     /// What a sub's depth is measured from: the water (else the ground) at a point. Before the first message.
     void setSurface(std::function<std::optional<double>(double lat, double lon)> fn);
@@ -113,7 +117,14 @@ private:
         bool wasRelative = false;
     };
 
+    struct RecordedTrail {
+        std::shared_ptr<const std::vector<TrailPoint>> points;
+        double shift = 0;   // m added to the logged altitudes, see alignRecordedTrail()
+    };
+
     void onMessage(const MavMessage &m);
+    std::shared_ptr<const std::vector<TrailPoint>> recordedTrail(int sysId, const VehicleState &s) const;
+    void alignRecordedTrail(const MavMessage &m, const VehicleState &s);
     VehicleSlot *ensureVehicle(int sysId, int compId, int linkId, bool *created = nullptr);
     QColor pickNextColor() const;
     void updateFlightTimer(VehicleState &s, qint64 now);
@@ -121,6 +132,9 @@ private:
     void ensurePrimarySelection();
     VehicleState &activeState();
     void resetBaseVehicle();
+    void clearVehicles();
+    void allLinksGone();
+    StateMapper::Hooks hooksFor(int sysId);
     void publish();
     template <typename F>
     void post(F &&f);
@@ -130,6 +144,7 @@ private:
     StateMapper m_baseMapper;   // used only when no vehicle slot exists yet (FREEZE tests)
     VehicleState m_baseState;
     std::map<int, VehicleSlot> m_vehicles;
+    std::map<int, RecordedTrail> m_recorded;
     QHash<int, LinkInfo> m_openLinks;
     int m_selectedSysId = 0;
     std::atomic<int> m_selectedAtomic{1};
@@ -144,6 +159,7 @@ private:
     RelativeNav::Settings m_relNavSettings;
     std::function<std::optional<double>(double, double)> m_surfaceFn;
     std::vector<TrafficEntry> m_sharedTraffic;
+    std::int64_t m_lastTrafficPurge = 0;
 
     mutable QMutex m_snapLock;
     std::shared_ptr<const VehicleState> m_snapshot;

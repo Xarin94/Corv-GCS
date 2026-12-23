@@ -7,7 +7,7 @@
 // Lives on the thread of its owner (FpvStream: the video thread).
 #pragma once
 
-#include "video/Rtp.h"
+#include "video/VideoSource.h"
 
 #include <QHash>
 #include <QObject>
@@ -20,7 +20,7 @@ QT_FORWARD_DECLARE_CLASS(QUdpSocket)
 
 namespace corv {
 
-class RtspClient : public QObject
+class RtspClient : public VideoSource
 {
     Q_OBJECT
 public:
@@ -28,23 +28,17 @@ public:
     ~RtspClient() override;
 
     void setTimeout(int ms) { m_timeoutMs = ms; }
-    void start();
+    void start() override;
     /// TEARDOWN and close, without finished().
-    void stop();
+    void stop() override;
 
-    VideoCodec codec() const { return m_codec; }
+    VideoCodec codec() const override { return m_codec; }
     /// "tcp" or "udp" once playing.
-    QString transport() const { return m_transport; }
+    QString transport() const override { return m_transport; }
     /// The decoder lost track: pictures again from the next key frame.
     void needKeyFrame();
     /// Bytes of video received so far.
-    qint64 received() const { return m_received; }
-
-signals:
-    void playing();
-    void accessUnit(const corv::AccessUnit &au, qint64 timestampUs);
-    /// The connection could not be made, was refused or ended (error empty: closed by the camera).
-    void finished(const QString &error);
+    qint64 received() const override { return m_received; }
 
 private:
     struct Response {

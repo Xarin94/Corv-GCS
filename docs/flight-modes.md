@@ -163,3 +163,9 @@ Over MSP the GCS resolves INAV's active modes to one name: MANUAL, ACRO, ANGLE, 
 POSHOLD, COURSE HOLD, CRUISE, WAYPOINT, RTH, FAILSAFE. They are selected on the radio, as INAV
 expects; the INAV [navigation modes](https://github.com/iNavFlight/inav/blob/master/docs/Navigation.md)
 page describes them. Betaflight has no navigation modes.
+
+## DJI
+
+On a [DJI](dji.md) aircraft the GCS only shows the mode: it cannot change it. The names are the flight
+controller's own — GPS (N on the controller), SPORT (S), CINE or TRIPOD (C), ATTI without GNSS, TAKE-OFF,
+LANDING, GO HOME, and the app's automatic flights (ACTIVETRACK, SPOTLIGHT, ORBIT, QUICKSHOT, WAYPOINT…).

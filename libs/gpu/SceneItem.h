@@ -11,8 +11,8 @@
 //   third person  orbit around the model: drag to turn, wheel or pinch to zoom,
 //                 never closer than 30 m to the ground under the camera.
 // Relative navigation (no GPS): no terrain, imagery or traffic; a grid on zero.
-// FPV video (VideoRenderer): the camera image alone instead of the 3D, or the
-// schematic 3D, on black, blended over it (AR).
+// FPV video (VideoRenderer): the camera image alone instead of the 3D, or under the
+// lines of the schematic 3D, seen from where the camera is and looks, with its zoom (AR).
 // Terrain clipping (SYS CONFIG -> 3D VIEW -> TERRAIN CLIPPING):
 //   off      everything at its true height, also under the ground;
 //   vehicle  the model and the first-person camera stay 0.5 m over the ground
@@ -37,6 +37,7 @@
 #include "vehicle/TrajectoryPredictor.h"
 
 #include <QElapsedTimer>
+#include <QMatrix4x4>
 #include <QPointer>
 #include <QQuickRhiItem>
 #include <QTimer>
@@ -111,7 +112,7 @@ class SceneItem : public QQuickRhiItem, private TouchGesture::Client
     /// UI SCALE the item is drawn at (Main.qml scales the interface): the scene is rendered for the
     /// pixels it covers on the screen, not for its logical size.
     Q_PROPERTY(double uiScale READ uiScale WRITE setUiScale NOTIFY settingsChanged)
-    /// FPV camera: 0 none, 1 the camera image alone, 2 the 3D view blended over it (AR).
+    /// FPV camera: 0 none, 1 the camera image alone, 2 the isolines, route, trail, trajectory and traffic over it (AR).
     Q_PROPERTY(int videoMode READ videoMode WRITE setVideoMode NOTIFY settingsChanged)
     Q_PROPERTY(double pixelRatio READ pixelRatio NOTIFY statsChanged)
     Q_PROPERTY(double lookYaw READ lookYaw NOTIFY lookChanged)
@@ -139,6 +140,8 @@ public:
     static void setMission(Mission3DInput mission);
     /// GCS OPTIONS -> TARGET: a red pole with a sphere and a ring; none clears it. Any number of views.
     static void setTarget(std::optional<LatLon> target);
+    /// Intersect a click (item pixels) in the 3D view (1P or 3P) with the terrain: {ok, lat, lon}.
+    Q_INVOKABLE QVariantMap pickGround(double x, double y) const;
     /// UAS geographical zones painted on the terrain (GeoZones); version changes with them.
     static void setGeoZones(GeoZonesPtr zones, int version, bool on);
     /// Look-around buttons of the gamepad (JOYSTICK / RC → FPV LOOK BUTTONS), as the arrow keys. GUI thread.
@@ -220,8 +223,9 @@ signals:
     void statsChanged();
     void lookChanged();
     void loadChanged();
-    /// A click without a drag (the mini-map swap in the flight screen).
-    void clicked();
+    /// A click without a drag at (x, y) of the item (the mini-map swap in the flight
+    /// screen, CAMERA GEOLOCATION on the picture).
+    void clicked(double x, double y);
 
 protected:
     QQuickRhiItemRenderer *createRenderer() override;
@@ -242,7 +246,7 @@ private:
     void touchDrag(QPointF p) override { dragBy(p); }
     void touchDragEnd(QPointF) override { endDrag(); }
     void touchCancel() override { endDrag(); }
-    void touchTap(QPointF) override { emit clicked(); }
+    void touchTap(QPointF p) override { emit clicked(p.x(), p.y()); }
     void pinch(QPointF centre, QPointF moved, double scale) override;
     /// The chase camera turned by the movement to `pos`.
     void orbitBy(QPointF pos);
@@ -325,6 +329,7 @@ private:
     };
     std::vector<TrailPt> m_trail;
     int m_trailVersion = 0;
+    int m_groundVersion = 0;   // elevation tiles loaded or replaced
 
     // Vehicle model
     std::shared_ptr<const ModelData> m_model;
@@ -334,6 +339,12 @@ private:
     int m_lastVehicleType = 0;
     int m_lastModelSysId = -1;
     int m_smootherSystemId = -1;
+
+    // Last synchronised camera state for 3D click-to-pick (pickGround)
+    QMatrix4x4 m_lastView;
+    float m_lastFov = 60;
+    LatLon m_lastOrigin = kDefaultOrigin;
+    bool m_lastRelative = false;
 
     // UAS zones on the terrain: rasterised off the GUI thread around the vehicle
     void refreshZoneRaster(double lat, double lon);

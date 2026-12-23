@@ -47,9 +47,10 @@ const char *const kFixNames[] = {"NO GPS", "NO FIX", "2D", "3D", "DGPS", "RTK FL
 
 QString fmt(std::optional<double> v, int digits) { return v && std::isfinite(*v) ? QString::number(*v, 'f', digits) : u"—"_s; }
 QString fmtInt(std::optional<int> v) { return v ? QString::number(*v) : u"—"_s; }
-QVariantMap chip(const QString &k, const QString &v, const QString &status = {})
+/// `low`: beside the unit, on the second line of the card, where the first is full.
+QVariantMap chip(const QString &k, const QString &v, const QString &status = {}, bool low = false)
 {
-    return {{u"k"_s, k}, {u"v"_s, v}, {u"status"_s, status}};
+    return {{u"k"_s, k}, {u"v"_s, v}, {u"status"_s, status}, {u"low"_s, low}};
 }
 
 double niceCeil(double v)
@@ -84,7 +85,7 @@ EkfController::EkfController(MessageBus *bus, LinkManager *link, CommandSender *
     Q_UNUSED(link);
     s_instance = this;
     m_enabled = Settings::instance().value(QLatin1String(kEnabledKey)).toString() == "1"_L1;
-    for (std::uint32_t id : {193u, 24u, 124u, 30u, 178u, 241u})
+    for (std::uint32_t id : {193u, 24u, 124u, 30u, 178u, 241u, 250u, 251u})
         m_bus->subscribe(id, this, [this](const MavMessage &m) {
             const int sysId = int(m.msg.sysid);
             auto &mon = m_monitors[sysId];
@@ -216,7 +217,8 @@ const std::vector<EkfController::Spec> &EkfController::specs() const
         v[1].chips = [](const EkfMonitor &m) {
             const auto fix = m.ap().fix;
             return QVariantList{chip(u"FIX"_s, fix && *fix >= 0 && *fix < 9 ? QLatin1String(kFixNames[*fix]) : u"—"_s),
-                                chip(u"SATS"_s, fmtInt(m.ap().sats)), chip(u"HDOP"_s, fmt(m.ap().hdop, 1))};
+                                chip(u"SATS"_s, fmtInt(m.ap().sats)), chip(u"HDOP"_s, fmt(m.ap().hdop, 1), {}, true),
+                                chip(u"VDOP"_s, fmt(m.ap().vdop, 1), {}, true)};
         };
 
         // AHRS2 is the estimator not in use: the DCM while the EKF flies
@@ -236,7 +238,31 @@ const std::vector<EkfController::Spec> &EkfController::specs() const
         };
         return v;
     }();
-    return ap;
+    static const std::vector<Spec> dji = [] {
+        std::vector<Spec> v(3);
+        v[0].title = "EKF − SENSORS";
+        v[0].unit = "VEL m/s, POS H m to GNSS · HEIGHT m to baro";
+        v[0].symmetric = true;
+        v[0].floor = 2;
+        v[0].lines = {{"djiVel", "VEL"}, {"djiPos", "POS H"}, {"djiHeight", "HEIGHT"}};
+        v[0].chips = [](const EkfMonitor &) { return QVariantList{}; };
+
+        v[1] = ap[1];
+
+        v[2].title = "GYROSCOPE BIAS";
+        v[2].unit = "°/s · as the filter has learnt it";
+        v[2].symmetric = true;
+        v[2].floor = 0.2;
+        v[2].digits = 3;
+        v[2].lines = {{"djiBiasX", "X"}, {"djiBiasY", "Y"}, {"djiBiasZ", "Z"}};
+        // No thresholds: the aircraft smooths what it sends, 30 and 60 are for ArduPilot's
+        v[2].chips = [](const EkfMonitor &m) {
+            const auto &b = m.ap().vibe;
+            return QVariantList{chip(u"VIBE"_s, b ? u"%1/%2/%3"_s.arg((*b)[0], 0, 'f', 2).arg((*b)[1], 0, 'f', 2).arg((*b)[2], 0, 'f', 2) : u"—"_s)};
+        };
+        return v;
+    }();
+    return m_cardSource == "dji"_L1 ? dji : ap;
 }
 
 /// Lines to draw: the main set, or the fallback when none of it has data.
@@ -271,7 +297,7 @@ void EkfController::updateText(double now)
 {
     const EkfMonitor &mon = monitor();
     const QString source = mon.source(now);
-    static const QHash<QString, QString> labels = {{u"ardupilot"_s, u"ARDUPILOT EKF3"_s}};
+    static const QHash<QString, QString> labels = {{u"ardupilot"_s, u"ARDUPILOT EKF3"_s}, {u"dji"_s, u"DJI FLIGHT CONTROLLER · NO VARIANCES"_s}};
     m_sourceText = source.isEmpty() ? u"WAITING FOR ESTIMATOR DATA"_s
                                     : labels.value(source) + (mon.live(now) ? QString() : u" · NO DATA"_s);
 
@@ -288,6 +314,12 @@ void EkfController::updateText(double now)
         if (f & ekfflags::ConstPosMode) add(u"CONST POS"_s, u"warning"_s);
         if (f & ekfflags::GpsGlitching) add(u"GPS GLITCH"_s, u"critical"_s);
         if (f & ekfflags::Uninitialized) add(u"UNINITIALISED"_s, u"critical"_s);
+    }
+    if (source == "dji"_L1) {
+        const auto fix = mon.ap().fix;
+        add(u"GNSS"_s, fix && *fix >= 3 ? u"good"_s : u"critical"_s);
+        // Off higher up, where the sensors below do not reach: no fault
+        if (const auto ground = mon.dji().ground) add(*ground ? u"GROUND SENSOR"_s : u"GROUND SENSOR OFF"_s, *ground ? u"good"_s : QString());
     }
     m_flags = flags;
 

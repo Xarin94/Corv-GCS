@@ -1,9 +1,13 @@
 # FPV video: the camera's RTSP stream, decoded with FFmpeg (guide, "Video FPV")
 add_library(corv_video STATIC
     Rtp.h Rtp.cpp
+    VideoSource.h
     RtspClient.h RtspClient.cpp
+    AdbScreen.h AdbScreen.cpp
     VideoDecoder.h VideoDecoder.cpp
     FpvStream.h FpvStream.cpp
+    CameraGeo.h CameraGeo.cpp
+    SarCoverage.h SarCoverage.cpp
 )
 target_include_directories(corv_video PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(corv_video PUBLIC corv_scene corv_core Qt6::Core Qt6::Network)

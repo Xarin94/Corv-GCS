@@ -12,8 +12,8 @@ Rectangle {
     property bool blocked: false
     property bool dashed: false
     property string tip: ""
-    property color frame: primary ? (blocked ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.45)
-                                             : (hover.hovered ? Theme.accentGreen : Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.50)))
+    property color frame: primary ? (blocked ? Theme.redA(0.45)
+                                             : (hover.hovered ? Theme.accentGreen : Theme.greenA(0.50)))
                                   : (hover.hovered && enabled ? Theme.borderHover : Theme.borderInput)
     signal clicked()
 
@@ -22,9 +22,9 @@ Rectangle {
     radius: Theme.radiusSm
     opacity: enabled ? 1 : 0.42
     color: dashed ? (hover.hovered && enabled ? Theme.bgControlHover : Theme.bgControl)
-         : primary ? (blocked ? Qt.rgba(239 / 255, 68 / 255, 68 / 255, 0.12)
-                              : (hover.hovered && enabled ? Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.24)
-                                                          : Qt.rgba(34 / 255, 197 / 255, 94 / 255, 0.14)))
+         : primary ? (blocked ? Theme.redA(0.12)
+                              : (hover.hovered && enabled ? Theme.greenA(0.24)
+                                                          : Theme.greenA(0.14)))
          : hover.hovered && enabled ? Theme.gcsButtonHover : Theme.gcsButton
     border.color: frame
     border.width: dashed ? 0 : Theme.hairline
@@ -51,6 +51,7 @@ Rectangle {
     Text {
         id: label
         anchors.centerIn: parent
+        scale: Math.min(1, Math.max(0, b.width - 10) / Math.max(1, implicitWidth))   // in a button narrower than its words
         text: Theme.tr(b.text)
         color: b.dashed ? (hover.hovered ? Theme.textMain : Theme.textMuted)
              : b.primary ? (b.blocked ? Theme.statusRed : Theme.accentGreen)

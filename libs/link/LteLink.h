@@ -38,6 +38,7 @@
 #include <QVariantMap>
 #include <cstdint>
 
+class QEventLoop;
 class QSslSocket;
 
 namespace corv::lte {
@@ -141,6 +142,7 @@ private:
     QString m_pin;
     lte::Keys m_keys;
     QSslSocket *m_sock = nullptr;
+    QEventLoop *m_openLoop = nullptr;
     bool m_stopped = true;
     bool m_fatal = false;
     bool m_handshakeDone = false;

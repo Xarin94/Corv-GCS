@@ -96,14 +96,6 @@ struct RosTilesMsg {
     std::vector<TileUpdate> tiles;
     std::vector<std::pair<int, int>> removed;
 };
-/// Changed chunk meshes of the 3D surface (triangles, metres from the anchor).
-struct RosVolumeMsg {
-    bool reset = false;
-    std::optional<RosAnchor> anchor;
-    double cell = 0.3;
-    std::vector<VolumeMesh> meshes;
-    std::vector<std::int64_t> removed;
-};
 
 class RosClient : public QObject
 {
@@ -282,4 +274,3 @@ private:
 } // namespace corv
 
 Q_DECLARE_METATYPE(corv::RosTilesMsg)
-Q_DECLARE_METATYPE(corv::RosVolumeMsg)

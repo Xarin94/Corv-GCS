@@ -1,6 +1,6 @@
 ---
 title: LiDAR point cloud
-nav_order: 12
+nav_order: 13
 description: Livox Mid-360 point cloud mapped live from the telemetry, saved as .ply
 ---
 
@@ -139,6 +139,8 @@ recording.
 
 On the flight screen the **LIDAR** strip shows a state LED, the state (**ACCUMULATING**, **LIVE ONLY ·
 reason**, **DEMO · SYNTHETIC SCAN**), the number of points, **CLEAR MAP** and **SAVE**.
+
+The obstacle map of a DJI aircraft can also be drawn as a [3D mesh averaged from the points](dji.md#as-a-3d-mesh).
 
 ## 2. What the GCS does with a packet
 

@@ -76,11 +76,13 @@ GeoZoneController::GeoZoneController(VehicleHub *hub, PlanController *plan, QObj
     m_armTimer.setInterval(kArmAlertMs);
     connect(&m_armTimer, &QTimer::timeout, this, &GeoZoneController::closeArmAlert);
     if (m_hub) {
-        connect(m_hub, &VehicleHub::connectionChanged, this, [this] {
-            // A new link: an armed vehicle met on connecting is not an arming; silenced alerts speak again
+        // A new link or another vehicle: one met already armed is not an arming; silenced alerts speak again
+        const auto fresh = [this] {
             m_wasArmed = -1;
             m_silenced.clear();
-        }, Qt::QueuedConnection);
+        };
+        connect(m_hub, &VehicleHub::connectionChanged, this, fresh, Qt::QueuedConnection);
+        connect(m_hub, &VehicleHub::selectedVehicleChanged, this, fresh, Qt::QueuedConnection);
     }
     QTimer::singleShot(0, this, [this] {
         if (m_enabled) query();
@@ -109,6 +111,7 @@ void GeoZoneController::setEnabled(bool on)
         m_pending = 0;
         m_alerts.clear();
         m_overHeight = false;
+        m_maxAgl = -1;
         emit statusChanged();
         notify();
     }
@@ -229,9 +232,10 @@ void GeoZoneController::closeArmAlert()
 void GeoZoneController::evaluate()
 {
     auto clear = [this] {
-        if (m_alerts.isEmpty() && !m_overHeight) return;
+        if (m_alerts.isEmpty() && !m_overHeight && m_maxAgl < 0) return;
         m_alerts.clear();
         m_overHeight = false;
+        m_maxAgl = -1;
         emit statusChanged();
     };
     if (!m_enabled || !m_hub) {
@@ -267,9 +271,12 @@ void GeoZoneController::evaluate()
         alerts << QVariantMap{{u"id"_s, a.id}, {u"level"_s, a.level}, {u"icon"_s, a.icon},
                               {u"label"_s, a.label}, {u"value"_s, a.value}, {u"title"_s, alertTitle(a)}};
     }
-    if (alerts != m_alerts || e.overHeight != m_overHeight) {
+    const double maxAgl = e.maxAgl.value_or(-1);
+    if (alerts != m_alerts || e.overHeight != m_overHeight || maxAgl != m_maxAgl || e.maxFirm != m_maxFirm) {
         m_alerts = alerts;
         m_overHeight = e.overHeight;
+        m_maxAgl = maxAgl;
+        m_maxFirm = e.maxFirm;
         emit statusChanged();
     }
 

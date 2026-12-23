@@ -1,4 +1,5 @@
 #include "gpu/PointCloudRenderer.h"
+#include "gpu/RhiUtil.h"
 
 #include "core/DebugLog.h"
 
@@ -17,21 +18,8 @@ struct Ubuf {
 };
 constexpr quint32 kPointBytes = 4 * sizeof(float);
 
-QShader loadShader(const QString &name)
-{
-    QFile f(name);
-    if (!f.open(QIODevice::ReadOnly)) {
-        LOG_E("gpu") << "shader missing:" << name;
-        return {};
-    }
-    return QShader::fromSerialized(f.readAll());
-}
-
-template <class T>
-void retire(std::unique_ptr<T> &p)
-{
-    if (p) p.release()->deleteLater();
-}
+using rhi::loadShader;
+using rhi::retire;
 } // namespace
 
 PointCloudRenderer::PointCloudRenderer(QRhi *rhi) : m_rhi(rhi)
@@ -59,6 +47,7 @@ PointCloudRenderer::~PointCloudRenderer() = default;
 void PointCloudRenderer::sync(const PointCloudData &d, const QMatrix4x4 &mapModel, const QMatrix4x4 &liveModel, float dpr)
 {
     m_visible = d.visible;
+    m_mapShown = d.mapShown;
     m_mapModel = mapModel;
     m_liveModel = liveModel;
     m_size = float(std::max(1.0, d.pointSize) * dpr);
@@ -126,13 +115,7 @@ std::unique_ptr<QRhiGraphicsPipeline> PointCloudRenderer::makePipeline(const QSh
     p->setDepthTest(depth);
     p->setDepthWrite(depthWrite);
     p->setDepthOp(QRhiGraphicsPipeline::LessOrEqual);
-    QRhiGraphicsPipeline::TargetBlend b;
-    b.enable = true;
-    b.srcColor = QRhiGraphicsPipeline::One;   // premultiplied
-    b.dstColor = QRhiGraphicsPipeline::OneMinusSrcAlpha;
-    b.srcAlpha = QRhiGraphicsPipeline::One;
-    b.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
-    p->setTargetBlends({b});
+    p->setTargetBlends({rhi::premulBlend()});
     p->create();
     return p;
 }
@@ -211,7 +194,7 @@ void PointCloudRenderer::draw(QRhiCommandBuffer *cb, const QSize &out)
     cb->setGraphicsPipeline(m_overTerrain ? m_mapOver.get() : m_mapDepth.get());
     cb->setShaderResources(m_map.srb.get());
     for (const GpuBlock &b : m_blocks) {
-        if (!b.buf || b.uploaded <= 0) continue;
+        if (!m_mapShown || !b.buf || b.uploaded <= 0) continue;
         const QRhiCommandBuffer::VertexInput in[] = {{m_corners.get(), 0}, {b.buf.get(), 0}};
         cb->setVertexInput(0, 2, in);
         cb->draw(4, quint32(b.uploaded));

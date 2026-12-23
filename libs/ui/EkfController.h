@@ -13,6 +13,9 @@
 // steady, the two attitude estimators within a degree or two. The header lists
 // the solutions the filter itself flags as good or bad.
 //
+// On a DJI link, which carries no innovations, the first chart is how far the filter stands from
+// the GNSS and the barometer and the third the gyroscope biases it has learnt.
+//
 // While the bar is open on an ArduPilot link, EKF_STATUS_REPORT, AHRS2 and
 // GPS_RAW_INT are asked for at 5 Hz and put back on close. Charts repaint at
 // 20 Hz (EkfChart items), texts at 5 Hz, only while shown. GUI thread.

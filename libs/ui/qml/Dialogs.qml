@@ -18,31 +18,25 @@ Item {
     Connections {
         target: Plan
         function onToast(text) { host.toast(text) }
-        function onConfirmRequested(t, msg) { host.hubQuestion = false; host.token = t; host.message = msg; host.mode = "confirm"; okBtn.forceActiveFocus() }
-        function onPromptRequested(t, msg, value) { host.hubQuestion = false; host.token = t; host.message = msg; host.mode = "prompt"; input.text = value; input.forceActiveFocus(); input.selectAll() }
     }
     Connections {
         target: SysConfig
         function onToast(text) { host.toast(text) }
     }
 
-    property bool hubQuestion: false
     Connections {
         target: DialogHub
         function onToastRequested(text) { host.toast(text) }
-        function onConfirmRequested(t, msg) { host.hubQuestion = true; host.token = t; host.message = msg; host.mode = "confirm"; okBtn.forceActiveFocus() }
-        function onPromptRequested(t, msg, value) { host.hubQuestion = true; host.token = t; host.message = msg; host.mode = "prompt"; input.text = value; input.forceActiveFocus(); input.selectAll() }
+        function onConfirmRequested(t, msg) { host.token = t; host.message = msg; host.mode = "confirm"; okBtn.forceActiveFocus() }
+        function onPromptRequested(t, msg, value) { host.token = t; host.message = msg; host.mode = "prompt"; input.text = value; input.forceActiveFocus(); input.selectAll() }
     }
 
     function close(ok) {
         const t = token
         const text = input.text
-        const hub = hubQuestion
         mode = ""
         token = -1
-        hubQuestion = false
-        if (hub) DialogHub.answer(t, ok, text)
-        else Plan.answer(t, ok, text)
+        DialogHub.answer(t, ok, text)
     }
 
     // ── Floating notification toasts ──
@@ -134,7 +128,7 @@ Item {
                     leftPadding: 10
                     rightPadding: 10
                     color: Theme.textMain
-                    selectionColor: Qt.rgba(76 / 255, 154 / 255, 1, 0.32)
+                    selectionColor: Theme.accentA(0.32)
                     selectedTextColor: Theme.textMain
                     font.family: Theme.fontData
                     font.pixelSize: Theme.px(13)
@@ -178,7 +172,7 @@ Item {
                         width: okText.implicitWidth + 40
                         height: 30
                         radius: Theme.radiusSm
-                        color: okHover.hovered ? "#5CA5FF" : Theme.accentBlue
+                        color: okHover.hovered ? Qt.lighter(Theme.accentBlue, 1.12) : Theme.accentBlue
                         focus: host.mode === "confirm"
                         Keys.onShortcutOverride: (e) => e.accepted = (e.key === Qt.Key_Escape || e.key === Qt.Key_Return || e.key === Qt.Key_Enter)
                         Keys.onReturnPressed: host.close(true)

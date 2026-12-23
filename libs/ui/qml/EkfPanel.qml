@@ -8,6 +8,22 @@ LeftBar {
     title: "EKF STATUS"
     window: "LAST 20 s"
 
+    component Chip: Row {
+        property var chip
+        readonly property string tone: chip.status === "warning" ? "#F59E0B" : chip.status === "critical" ? "#F87171" : ""
+        spacing: 4
+        Text {
+            text: (parent.tone ? "▲ " : "") + parent.chip.k
+            color: parent.tone || Theme.textDim
+            font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.DemiBold; font.letterSpacing: 0.5
+        }
+        Text {
+            text: parent.chip.v
+            color: parent.tone || Theme.textMutedBright
+            font.family: Theme.fontData; font.pixelSize: Theme.px(10)
+        }
+    }
+
     component Flag: Rectangle {
         property string label
         property string level
@@ -53,6 +69,21 @@ LeftBar {
         }
     }
 
+    // The three cards share the height there is; on a short screen they keep what they need, and scroll
+    Flickable {
+        id: flick
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        contentWidth: width
+        contentHeight: cards.height
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: contentHeight > height
+        ColumnLayout {
+        id: cards
+        width: flick.width
+        height: Math.max(flick.height, implicitHeight)
+        spacing: 8
     Repeater {
         model: 3
         delegate: Rectangle {
@@ -62,14 +93,16 @@ LeftBar {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.preferredHeight: 1
+            Layout.minimumHeight: cardCol.implicitHeight + 2 * cardCol.anchors.margins
             radius: Theme.radiusMd
             color: Theme.bgElevated
             border.color: Theme.borderSubtle
             border.width: 1
 
             ColumnLayout {
+                id: cardCol
                 anchors.fill: parent
-                anchors.margins: 10
+                anchors.margins: Theme.compact ? 8 : 10
                 spacing: 3
 
                 RowLayout {
@@ -85,37 +118,31 @@ LeftBar {
                     }
                     Item { Layout.fillWidth: true }
                     Repeater {
-                        model: cardWrap.info.chips
-                        delegate: Row {
-                            required property var modelData
-                            readonly property string tone: modelData.status === "warning" ? "#F59E0B" : modelData.status === "critical" ? "#F87171" : ""
-                            spacing: 4
-                            Text {
-                                text: (parent.tone ? "▲ " : "") + parent.modelData.k
-                                color: parent.tone || Theme.textDim
-                                font.family: Theme.fontUi; font.pixelSize: Theme.px(10); font.weight: Font.DemiBold; font.letterSpacing: 0.5
-                            }
-                            Text {
-                                text: parent.modelData.v
-                                color: parent.tone || Theme.textMutedBright
-                                font.family: Theme.fontData; font.pixelSize: Theme.px(10)
-                            }
-                        }
+                        model: cardWrap.info.chips.filter(c => !c.low)
+                        delegate: Chip { required property var modelData; chip: modelData }
                     }
                 }
-                Text {
+                RowLayout {
                     Layout.fillWidth: true
-                    text: cardWrap.info.unit
-                    elide: Text.ElideRight
-                    color: Theme.textDim
-                    font.family: Theme.fontUi
-                    font.pixelSize: Theme.px(10)
+                    spacing: 8
+                    Text {
+                        Layout.fillWidth: true
+                        text: cardWrap.info.unit
+                        elide: Text.ElideRight
+                        color: Theme.textDim
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.px(10)
+                    }
+                    Repeater {
+                        model: cardWrap.info.chips.filter(c => c.low)
+                        delegate: Chip { required property var modelData; chip: modelData }
+                    }
                 }
                 EkfChart {
                     card: cardWrap.index
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.minimumHeight: 54
+                    Layout.minimumHeight: Theme.compact ? 40 : 54
                 }
                 Flow {
                     Layout.fillWidth: true
@@ -141,6 +168,8 @@ LeftBar {
                     }
                 }
             }
+        }
+    }
         }
     }
 }

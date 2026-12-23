@@ -67,13 +67,14 @@ Flickable {
                 tip: "Stored encrypted by the operating system keychain, never in plain text"
                 enabled: Lte.keychain
                 checked: Lte.keychain && !!page.saved.rememberKey
+                onToggled: (v) => checked = v
                 opacity: enabled ? 1 : 0.5
             }
             CfgNote {
                 text: Theme.tr(Lte.keychain ? "Telemetry and commands are encrypted end to end with this key: the relay cannot read or alter them."
                                    : "No OS keychain available: the key must be entered every time. Telemetry and commands are encrypted end to end with this key.")
             }
-            CfgNote { visible: !Lte.available; color: "#ff3333"; text: qsTr("This build has no crypto backend (OpenSSL): the cellular link is not available.") }
+            CfgNote { visible: !Lte.available; color: Theme.statusRed; text: qsTr("This build has no crypto backend (OpenSSL): the cellular link is not available.") }
             Row {
                 spacing: 6
                 GcsButton {

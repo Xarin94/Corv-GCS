@@ -46,6 +46,10 @@ class GeoZoneController : public QObject
     Q_PROPERTY(int version READ version NOTIFY dataChanged)
     Q_PROPERTY(QVariantList alerts READ alerts NOTIFY statusChanged)
     Q_PROPERTY(bool overHeight READ overHeight NOTIFY statusChanged)
+    /// The lowest ceiling of the zones the vehicle is in, m above the ground (-1: none, the general limit is
+    /// an alert only), and whether a prohibition sets it, not a conditional zone
+    Q_PROPERTY(double maxAgl READ maxAgl NOTIFY statusChanged)
+    Q_PROPERTY(bool maxFirm READ maxFirm NOTIFY statusChanged)
     Q_PROPERTY(QVariantMap armAlert READ armAlert NOTIFY armAlertChanged)
 
 public:
@@ -66,6 +70,8 @@ public:
     int version() const { return m_version; }
     QVariantList alerts() const { return m_alerts; }
     bool overHeight() const { return m_overHeight; }
+    double maxAgl() const { return m_maxAgl; }
+    bool maxFirm() const { return m_maxFirm; }
     QVariantMap armAlert() const { return m_armAlert; }
 
     Q_INVOKABLE void importFile(const QUrl &file);
@@ -103,6 +109,8 @@ private:
     double m_centreLat = 0, m_centreLon = 0;
     QVariantList m_alerts;
     bool m_overHeight = false;
+    double m_maxAgl = -1;
+    bool m_maxFirm = false;
     QVariantMap m_armAlert;
     int m_wasArmed = -1;          // -1 until the first evaluation of a link
     QSet<QString> m_silenced;

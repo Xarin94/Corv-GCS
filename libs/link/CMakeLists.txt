@@ -11,7 +11,13 @@ add_library(corv_link STATIC
     LinkManager.h LinkManager.cpp
     MavFtp.h MavFtp.cpp
     LteLink.h LteLink.cpp
+    LinkTypes.h LinkTypes.cpp
+    ProtocolSession.h
     MspSession.h MspSession.cpp
+    dji/DjiNames.h
+    dji/DjiAircraft.h dji/DjiAircraft.cpp
+    dji/DumlParser.h dji/DumlParser.cpp
+    dji/DjiSession.h dji/DjiSession.cpp
 )
 # Android: the serial ports are USB devices reached through the Java USB host API
 if(ANDROID)

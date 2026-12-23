@@ -1,4 +1,5 @@
 #include "gpu/OverlayRenderer.h"
+#include "gpu/RhiUtil.h"
 
 #include "core/DebugLog.h"
 
@@ -14,21 +15,8 @@ namespace {
 constexpr int kParticleCount = 2500;
 constexpr float kParticleBoxM = 60;   // particles fill a cube this wide around the camera
 
-QShader loadShader(const QString &name)
-{
-    QFile f(name);
-    if (!f.open(QIODevice::ReadOnly)) {
-        LOG_E("gpu") << "shader missing:" << name;
-        return {};
-    }
-    return QShader::fromSerialized(f.readAll());
-}
-
-template <class T>
-void retire(std::unique_ptr<T> &p)
-{
-    if (p) p.release()->deleteLater();
-}
+using rhi::loadShader;
+using rhi::retire;
 
 struct LineUbuf {
     float viewProj[16];
@@ -87,7 +75,7 @@ OverlayRenderer::OverlayRenderer(QRhi *rhi) : m_rhi(rhi)
     m_partFs = loadShader(u":/shaders/particles.frag.qsb"_s);
     m_labelVs = loadShader(u":/shaders/label.vert.qsb"_s);
     m_labelFs = loadShader(u":/shaders/label.frag.qsb"_s);
-    m_atlas.reset(m_rhi->newTexture(QRhiTexture::RGBA8, QSize(1024, 512)));
+    m_atlas.reset(m_rhi->newTexture(QRhiTexture::RGBA8, QSize(1024, 1024)));
     m_atlas->create();
     m_atlasSampler.reset(m_rhi->newSampler(QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None,
                                            QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge));
@@ -127,12 +115,13 @@ void OverlayRenderer::setModel(const std::shared_ptr<const ModelData> &model, QR
     m_modelVertices = model->vertexCount();
 }
 
-void OverlayRenderer::setLabelAtlas(const QImage &atlas, QRhiResourceUpdateBatch *u)
+void OverlayRenderer::setLabelAtlas(const QImage &atlas, const QRect &changed, QRhiResourceUpdateBatch *u)
 {
-    if (atlas.isNull()) return;
-    QImage img = atlas.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
-    if (img.size() != m_atlas->pixelSize()) img = img.copy(0, 0, m_atlas->pixelSize().width(), m_atlas->pixelSize().height());
-    u->uploadTexture(m_atlas.get(), img);
+    const QRect r = changed & atlas.rect() & QRect(QPoint(0, 0), m_atlas->pixelSize());
+    if (r.isEmpty()) return;
+    QRhiTextureSubresourceUploadDescription part(atlas.copy(r).convertToFormat(QImage::Format_RGBA8888_Premultiplied));
+    part.setDestinationTopLeft(r.topLeft());
+    u->uploadTexture(m_atlas.get(), QRhiTextureUploadEntry(0, 0, part));
 }
 
 void OverlayRenderer::trailReset(const std::vector<LineSeg> &segs, QRhiResourceUpdateBatch *u)
@@ -192,15 +181,7 @@ void OverlayRenderer::makePass(Pass &p, const QShader &vs, const QShader &fs, co
         p.pipeline->setDepthBias(depthBias);
         p.pipeline->setSlopeScaledDepthBias(-1.0f);
     }
-    if (blend) {
-        QRhiGraphicsPipeline::TargetBlend b;
-        b.enable = true;
-        b.srcColor = QRhiGraphicsPipeline::One;            // premultiplied in the shaders
-        b.dstColor = QRhiGraphicsPipeline::OneMinusSrcAlpha;
-        b.srcAlpha = QRhiGraphicsPipeline::One;
-        b.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
-        p.pipeline->setTargetBlends({b});
-    }
+    if (blend) p.pipeline->setTargetBlends({rhi::premulBlend()});
     p.pipeline->create();
 }
 
@@ -263,13 +244,7 @@ void OverlayRenderer::ensurePipelines(QRhiRenderPassDescriptor *rp, int sampleCo
         m_label.pipeline->setSampleCount(m_sampleCount);
         m_label.pipeline->setTopology(QRhiGraphicsPipeline::TriangleStrip);
         m_label.pipeline->setCullMode(QRhiGraphicsPipeline::None);
-        QRhiGraphicsPipeline::TargetBlend b;
-        b.enable = true;
-        b.srcColor = QRhiGraphicsPipeline::One;
-        b.dstColor = QRhiGraphicsPipeline::OneMinusSrcAlpha;
-        b.srcAlpha = QRhiGraphicsPipeline::One;
-        b.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
-        m_label.pipeline->setTargetBlends({b});
+        m_label.pipeline->setTargetBlends({rhi::premulBlend()});
         m_label.pipeline->create();
     }
 

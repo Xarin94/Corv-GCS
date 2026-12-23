@@ -275,10 +275,10 @@ CameraPreview buildCameraPreview(const QJsonObject &route, const QList<const Com
     auto flushLane = [&] {
         if (!lane || lane->pts.size() < 2) { lane.reset(); return; }
         for (const PhotoPos &ph : photosAlong(lane->pts, lane->trigger)) {
-            if (out.photos.size() >= kMaxPhotos) break;
+            photosBySeg[lane->segId] += 1;
+            if (out.photos.size() >= kMaxPhotos) continue;
             const QList<LL> poly = groundFootprint({ph.lat, ph.lng}, lane->agl, ph.heading + lane->yaw, lane->pitch, cam);
             if (!poly.isEmpty()) out.photos.append({ph.lat, ph.lng, poly, lane->segId, false});
-            photosBySeg[lane->segId] += 1;
         }
         lane.reset();
     };

@@ -3,6 +3,7 @@
 #include "core/DebugLog.h"
 #include "ui/DialogHub.h"
 #include "vehicle/CommandSender.h"
+#include "vehicle/Ecosystem.h"
 #include "vehicle/FlightModes.h"
 #include "vehicle/ParamStore.h"
 #include "vehicle/VehicleHub.h"
@@ -35,6 +36,18 @@ SetupController::SetupController(ParamStore *params, CommandSender *cmd, Vehicle
             emit paramsChanged();
         });
     });
+    // The extremes of one vehicle's sticks are not saved on another, nor are its relays the same
+    connect(m_hub, &VehicleHub::selectedVehicleChanged, this, [this](int) {
+        const bool running = m_rcCalibrating;
+        m_rcValue.fill(0);
+        rcCalReset();
+        if (running) {
+            m_rcStatus = u"Calibration stopped: another vehicle was selected"_s;
+            emit rcCalChanged();
+        }
+        m_relay.fill(false);
+        emit relaysChanged();
+    }, Qt::QueuedConnection);
     m_live.setInterval(250);
     connect(&m_live, &QTimer::timeout, this, &SetupController::tick);
     m_live.start();
@@ -147,7 +160,8 @@ void SetupController::tick()
     }
     if (m_page != "RADIO CAL"_L1 && m_page != "VIBRATIONS"_L1 && m_page != "SERVO / RELAY"_L1) return;
     m_vib = QVariantMap{{u"x"_s, s->vibX}, {u"y"_s, s->vibY}, {u"z"_s, s->vibZ},
-                        {u"clip0"_s, s->vibClip0}, {u"clip1"_s, s->vibClip1}, {u"clip2"_s, s->vibClip2}};
+                        {u"clip0"_s, s->vibClip0}, {u"clip1"_s, s->vibClip1}, {u"clip2"_s, s->vibClip2},
+                        {u"smoothed"_s, ecosystemOf(*s).smoothedVibration}};
     m_vibHistory.clear();
     for (const VibrationSample &v : s->vibHistory) m_vibHistory << QVariant(QVariantList{std::abs(v.x), std::abs(v.y), std::abs(v.z)});
     m_servos.clear();

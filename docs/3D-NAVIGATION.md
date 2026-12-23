@@ -30,7 +30,7 @@ is where a grid, a water surface and a zero plane can be drawn without hiding an
 The 3D view draws the mission the way the Flight Plan page does, in the same colours, so the two
 read alike. A survey is one figure, not three hundred waypoints.
 
-![A survey with its circle, corridor and perimeter in the 3D view](images/3d-mission.jpg)
+![A survey with its circle and corridor in the 3D view](images/3d-mission.jpg)
 
 | Item | Drawn as |
 |------|----------|
@@ -134,6 +134,8 @@ and treated as that water, with the surface grid and no clipping.
 ### A real dive
 
 ![Real BlueROV2 dive replayed](images/rov-real-log.jpg)
+
+*Taken with version 1 of the GCS.*
 
 A BlueROV2 Heavy (ArduSub 4.7.1, Cerulean Tracker 650 USBL, Ping360) diving a flooded quarry to
 21.7 m, from logs its operator shared on the
@@ -256,7 +258,7 @@ SITL port (TCP 5762). ArduSub only accepts `MANUAL_CONTROL` from its own GCS sys
 | Dead reckoning | only while no `LOCAL_POSITION_NED` arrives; steps longer than 0.5 s skipped |
 | Pressure to depth | fresh 997 / sea 1 025 kg/m³; first reading > 1 100 hPa → 1 013.25 hPa taken as the surface |
 | Trail | restarts on a jump of more than 2 km (a new connection, a log loaded) |
-| GPS in the command bar | a fix older than 5 s is shown as no GPS |
+| GNSS in the header | a fix older than 5 s is shown as no GPS |
 
 The code is in `libs/gpu` (`SceneItem`, `OverlayRenderer`: the mission, the water, the grids) and
 `libs/vehicle` (`RelativeNav`); the layout of the sources is in

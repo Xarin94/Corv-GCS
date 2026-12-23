@@ -20,7 +20,7 @@ TextField {
     verticalAlignment: TextInput.AlignVCenter
     color: enabled ? Theme.textMain : Theme.textDim
     placeholderTextColor: Theme.textDim
-    selectionColor: Qt.rgba(76 / 255, 154 / 255, 1, 0.32)
+    selectionColor: Theme.accentA(0.32)
     selectedTextColor: Theme.textMain
     font.family: Theme.fontData
     font.pixelSize: Math.round(fontSize)

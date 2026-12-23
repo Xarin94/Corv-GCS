@@ -9,6 +9,8 @@
 // vehicle's cached parameters without re-downloading. GUI thread.
 #pragma once
 
+#include "vehicle/CommandSender.h"
+
 #include <QHash>
 #include <QObject>
 #include <QSet>
@@ -20,7 +22,6 @@
 
 namespace corv {
 
-class CommandSender;
 class LinkManager;
 class MavFtpClient;
 class MessageBus;
@@ -64,7 +65,7 @@ public:
     bool queueBusy() const { return m_queueBusy; }
     bool queueError() const { return !m_queueBusy && m_queueFailed > 0; }
 
-    // Writes
+    // Writes, to the vehicle selected when they start: the rest of a list too, if another is selected meanwhile
     void write(const QString &name, double value, std::function<void(bool ok, double value)> done = {});
     void writeMany(const QList<QPair<QString, double>> &list, std::function<void(int written, int total)> done);
     /// NAME,VALUE per line, sorted (Mission Planner's .param format).
@@ -97,6 +98,8 @@ private:
     void drainQueue();
     void flushLearned();
     bool isMavlink() const;
+    void writeTo(CommandSender::Target to, const QString &name, double value, std::function<void(bool ok, double value)> done);
+    bool present(int sysId) const;
 
     LinkManager *m_link;
     MessageBus *m_bus;

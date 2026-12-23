@@ -7,6 +7,9 @@
 //  - AHRS2 (178) against ATTITUDE (30): the DCM backup estimator against the EKF;
 //  - VIBRATION (241): what spoils the accelerometers the EKF predicts with.
 //
+// A DJI aircraft sends no variances: DjiSession works out how far its filter stands from the GNSS
+// and the barometer, and passes on the gyroscope biases (DEBUG_VECT, names in dji::).
+//
 // Times are passed in (monoMs() in the app). No Qt Quick; GUI thread.
 #pragma once
 
@@ -56,8 +59,13 @@ public:
     struct ArduPilot {
         double time = -1e300;
         std::optional<int> flags, fix, sats, clip;
-        std::optional<double> terr, hdop;
+        std::optional<double> terr, hdop, vdop;
         std::optional<std::array<double, 3>> vibe;
+    };
+
+    struct Dji {
+        double time = -1e300;
+        std::optional<bool> ground;   // the distance of the ground feeds the filter
     };
 
     EkfMonitor() { reset(); }
@@ -67,14 +75,16 @@ public:
     EkfSeries &get(const QString &name) { return m_series[name]; }
     const EkfSeries &series(const QString &name) const;
 
-    /// "ardupilot" while it reports, else the last source that did ("" for none).
+    /// "ardupilot" or "dji" while it reports, else the last source that did ("" for none).
     QString source(double now) const;
     /// True while the source on show is still reporting.
     bool live(double now) const;
 
     void ingestMavlink(const mavlink_message_t &msg, double now);
 
+    /// The receiver and the vibration are in here for any vehicle.
     const ArduPilot &ap() const { return m_ap; }
+    const Dji &dji() const { return m_dji; }
 
 private:
     struct Att {
@@ -84,6 +94,7 @@ private:
 
     QHash<QString, EkfSeries> m_series;
     ArduPilot m_ap;
+    Dji m_dji;
     GpsReceivers m_gps;                    // GPS_RAW_INT and GPS2_RAW: the better one is drawn
     QString m_lastSource;
     std::vector<Att> m_attitude;           // last two ATTITUDE samples (deg), arrival time

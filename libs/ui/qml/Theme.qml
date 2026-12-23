@@ -1,4 +1,6 @@
-// Aerospace / Vision-System Design Tokens (SpaceX Crew Dragon · Tesla UI inspired):
+// Design tokens of the interface. Neutral graphite (or white) surfaces, one blue accent for what is
+// selected, and the alert colours kept for alerts, as on a flight deck (FAA AC 25-11B table 5-1,
+// 14 CFR 25.1322): red is a warning, amber a caution, green an engaged or normal state.
 // Supports instant Black (Obsidian Dark) / White (Daylight Light) mode switching (`Theme.light`).
 pragma Singleton
 import QtQuick
@@ -15,7 +17,8 @@ QtObject {
     function tr(s) { return typeof s === "string" && s.length > 0 ? qsTr(s) : s }
 
     // A phone or tablet: touch, no hover, no window frame (Main.qml), the light 3D defaults (main.cpp)
-    readonly property bool mobile: Qt.platform.os === "android" || Qt.platform.os === "ios"
+    // (--mobile: the same layout on a desktop, for tests)
+    readonly property bool mobile: Qt.platform.os === "android" || Qt.platform.os === "ios" || Qt.application.arguments.indexOf("--mobile") >= 0
     // A screen too short for the desktop layout (a phone on its side: ~430 points)
     readonly property bool compact: winH < 620
     // SYS CONFIG -> APPLICATION -> TEXT SIZE: every size of text times this (Main.qml sets it
@@ -35,6 +38,8 @@ QtObject {
     function px(n) { return Math.round(n * textScale) }
     // The least height of a control a finger presses (0: as drawn)
     readonly property real touchMin: mobile ? 34 : 0
+    // The side of a square icon button (view tools, theme)
+    readonly property real iconBtn: mobile ? 42 : 36
 
     // Fluid typographic scale (integer pixel sizes for QFont::pixelSize)
     readonly property int fs2xs: px(clamp(9, Math.min(0.56 * vw, 1.05 * vh), 11))
@@ -58,7 +63,7 @@ QtObject {
     readonly property real minimapW: clamp(280, 22.0 * vw, 460)
     readonly property real minimapH: clamp(194, 15.2 * vw, 318)
     readonly property real annunW: clamp(178, 12.8 * vw, 244)
-    readonly property real ekfBarW: clamp(308, 20.5 * vw, 410)
+    readonly property real ekfBarW: Math.round(clamp(308, 20.5 * vw, 410) * Math.max(1, textScale))
     readonly property real hairline: 1
     // Margin of the SETUP pages (12 on a short screen, where two panels of 360 then fit side by side)
     readonly property real pageGap: compact ? 12 : 24
@@ -73,80 +78,98 @@ QtObject {
     readonly property real radiusPill: 999
 
     // Surfaces — Black (Obsidian) vs White (Daylight) hierarchy
-    readonly property color bg: light ? "#F1F4F9" : "#090B0F"
-    readonly property color bgBar: light ? "#FFFFFF" : "#080B10"
-    readonly property color bgDrawer: light ? "#F7F9FC" : "#0A0D13"
-    readonly property color bgElevated: light ? "#FFFFFF" : "#0E1117"
-    readonly property color bgSurface: light ? "#F3F6FB" : "#131720"
-    readonly property color bgSurfaceHover: light ? "#E8EEF6" : "#1A202C"
-    readonly property color bgRecessed: light ? "#E9EEF5" : "#0C1017"
-    readonly property color bgTrack: light ? "#DCE3EE" : "#141A26"
-    readonly property color bgActiveTab: light ? "#FFFFFF" : "#1B212E"
-    readonly property color bgControl: light ? "#ECEFF6" : "#171C26"
-    readonly property color bgControlHover: light ? "#DEE5F0" : "#212836"
-    readonly property color bgModal: light ? "#FFFFFF" : "#11151D"
-    readonly property color bgPopup: light ? "#FFFFFF" : "#11151E"
+    readonly property color bg: light ? "#EEF0F2" : "#0E1012"
+    readonly property color bgBar: light ? "#FFFFFF" : "#15181B"
+    readonly property color bgDrawer: light ? "#F8F9FA" : "#15181B"
+    readonly property color bgElevated: light ? "#FFFFFF" : "#1A1D21"
+    readonly property color bgSurface: light ? "#FFFFFF" : "#181B1F"
+    readonly property color bgSurfaceHover: light ? "#EDF0F3" : "#22262B"
+    readonly property color bgRecessed: light ? "#F1F3F5" : "#111316"
+    readonly property color bgTrack: light ? "#D9DDE2" : "#2C3137"
+    readonly property color bgActiveTab: light ? "#E4EEFB" : "#23282E"
+    readonly property color bgControl: light ? "#ECEFF2" : "#24282D"
+    readonly property color bgControlHover: light ? "#DFE3E8" : "#2F343B"
+    readonly property color bgModal: light ? "#FFFFFF" : "#1A1D21"
+    readonly property color bgPopup: light ? "#FFFFFF" : "#1C2024"
 
     // Semantic & state accents (high contrast in both Black and White modes)
-    readonly property color accentBlue: light ? "#1D6FE8" : "#4C9AFF"
+    readonly property color accentBlue: light ? "#0B66D6" : "#4DA3FF"
     readonly property color accentCyan: accentBlue
-    readonly property color accentIce: light ? "#0F3D8A" : "#E8F2FF"
-    readonly property color accentGreen: light ? "#159947" : "#22C55E"
-    readonly property color hudGreen: light ? "#0F9D58" : "#34D399"
-    readonly property color accentOrange: light ? "#D97706" : "#F59E0B"
+    readonly property color accentIce: light ? "#0A4A9C" : "#D6E9FF"
+    readonly property color accentGreen: light ? "#12833D" : "#3DD68C"
+    readonly property color hudGreen: light ? "#12833D" : "#3DD68C"
+    readonly property color accentOrange: light ? "#B45F06" : "#FFB020"
     readonly property color accentActive: accentOrange
-    readonly property color modeManual: light ? "#CA8A04" : "#EAB308"
-    readonly property color accentRed: light ? "#DC2626" : "#EF4444"
-    readonly property color statusRed: light ? "#DC2626" : "#F87171"
+    readonly property color modeManual: light ? "#475569" : "#C3CAD3"
+    readonly property color accentRed: light ? "#C81E1E" : "#FF4D4D"
+    readonly property color statusRed: light ? "#C81E1E" : "#FF6B6B"
 
     // Text hierarchy
-    readonly property color textMain: light ? "#0F172A" : "#F3F5F8"
-    readonly property color textMutedBright: light ? "#253248" : "#C9D1DC"
-    readonly property color textMuted: light ? "#526077" : "#8B95A5"
-    readonly property color textDim: light ? "#75839A" : "#5E6778"
-    readonly property color textNav: light ? "#1E293B" : "#C2CBD8"
-    readonly property color hudText: light ? "#0F172A" : "#F8FAFC"
-    readonly property color hudTextSub: light ? "#1E293B" : "#DFE6F0"
-    readonly property color hudTextLbl: light ? "#475569" : "#B4C2D4"
-    readonly property color groupAmber: light ? "#5B687C" : "#7B8698"
-    readonly property color inkOnAccent: light ? "#FFFFFF" : "#080B10"
+    readonly property color textMain: light ? "#14181D" : "#F2F4F6"
+    readonly property color textMutedBright: light ? "#303841" : "#CDD3DA"
+    readonly property color textMuted: light ? "#55606C" : "#9AA3AD"
+    readonly property color textDim: light ? "#6B7682" : "#7A848F"
+    readonly property color textNav: light ? "#303841" : "#C3CAD3"
+    readonly property color hudText: light ? "#14181D" : "#FFFFFF"
+    readonly property color hudTextSub: light ? "#22282F" : "#E6EAEE"
+    readonly property color hudTextLbl: light ? "#4A5561" : "#B3BCC6"
+    readonly property color groupAmber: light ? "#55606C" : "#9AA3AD"
+    readonly property color inkOnAccent: light ? "#FFFFFF" : "#0B0D0F"
 
-    // Translucent glass & control fills
-    readonly property color glassHud: light ? Qt.rgba(248 / 255, 250 / 255, 253 / 255, 0.80) : Qt.rgba(8 / 255, 11 / 255, 16 / 255, 0.64)
-    readonly property color glassHudStrong: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.90) : Qt.rgba(9 / 255, 12 / 255, 18 / 255, 0.72)
-    readonly property color glassCell: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.68) : Qt.rgba(14 / 255, 19 / 255, 28 / 255, 0.48)
-    readonly property color glassCellPrimary: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.85) : Qt.rgba(18 / 255, 25 / 255, 38 / 255, 0.58)
-    readonly property color glassPanel: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.94) : Qt.rgba(15 / 255, 18 / 255, 25 / 255, 0.90)
+    // Translucent glass & control fills (high legibility over bright 3D terrain, water and sky)
+    readonly property color glassHud: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.9) : Qt.rgba(18 / 255, 20 / 255, 23 / 255, 0.8)
+    readonly property color glassHudStrong: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.96) : Qt.rgba(18 / 255, 20 / 255, 23 / 255, 0.9)
+    readonly property color glassCell: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0) : Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0)
+    readonly property color glassCellPrimary: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0) : Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0)
+    readonly property color glassPanel: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.97) : Qt.rgba(24 / 255, 27 / 255, 31 / 255, 0.96)
     readonly property color glassToolbar: bgBar
-    readonly property color toggleBg: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.92) : Qt.rgba(13 / 255, 16 / 255, 22 / 255, 0.92)
-    readonly property color toggleBgHover: light ? "#E4EAF3" : Qt.rgba(25 / 255, 31 / 255, 42 / 255, 0.96)
-    readonly property color cmdButton: light ? "#ECEFF6" : "#171C26"
-    readonly property color cmdButtonHover: light ? "#DCE3EE" : "#222938"
-    readonly property color cmdSelect: light ? "#ECEFF6" : "#151A24"
-    readonly property color gcsButton: light ? "#ECEFF6" : "#181D27"
-    readonly property color gcsButtonHover: light ? "#DCE3EE" : "#232A38"
-    readonly property color inputBg: light ? "#FFFFFF" : "#0E1219"
-    readonly property color hoverWash: light ? Qt.rgba(15 / 255, 23 / 255, 42 / 255, 0.07) : Qt.rgba(1, 1, 1, 0.06)
+    readonly property color toggleBg: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.94) : Qt.rgba(18 / 255, 20 / 255, 23 / 255, 0.88)
+    readonly property color toggleBgHover: light ? "#E4E8EC" : Qt.rgba(40 / 255, 45 / 255, 51 / 255, 0.96)
+    readonly property color cmdButton: light ? "#ECEFF2" : "#24282D"
+    readonly property color cmdButtonHover: light ? "#DFE3E8" : "#2F343B"
+    readonly property color cmdSelect: light ? "#FFFFFF" : "#1C2024"
+    readonly property color gcsButton: light ? "#ECEFF2" : "#24282D"
+    readonly property color gcsButtonHover: light ? "#DFE3E8" : "#2F343B"
+    readonly property color inputBg: light ? "#FFFFFF" : "#111316"
+    readonly property color hoverWash: light ? Qt.rgba(20 / 255, 24 / 255, 29 / 255, 0.06) : Qt.rgba(1, 1, 1, 0.07)
     readonly property color squareBg: "transparent"
 
     // Architectural hairlines
-    readonly property color borderAccent: light ? Qt.rgba(15 / 255, 23 / 255, 42 / 255, 0.13) : Qt.rgba(1, 1, 1, 0.08)
-    readonly property color borderAccentMid: light ? Qt.rgba(29 / 255, 111 / 255, 232 / 255, 0.55) : Qt.rgba(76 / 255, 154 / 255, 1, 0.50)
-    readonly property color borderTab: light ? Qt.rgba(15 / 255, 23 / 255, 42 / 255, 0.12) : Qt.rgba(1, 1, 1, 0.07)
-    readonly property color borderPanel: light ? Qt.rgba(15 / 255, 23 / 255, 42 / 255, 0.11) : Qt.rgba(1, 1, 1, 0.08)
-    readonly property color borderSubtle: light ? Qt.rgba(15 / 255, 23 / 255, 42 / 255, 0.08) : Qt.rgba(1, 1, 1, 0.06)
-    readonly property color borderInput: light ? Qt.rgba(15 / 255, 23 / 255, 42 / 255, 0.17) : Qt.rgba(1, 1, 1, 0.12)
-    readonly property color borderHover: light ? Qt.rgba(15 / 255, 23 / 255, 42 / 255, 0.28) : Qt.rgba(1, 1, 1, 0.22)
-    readonly property color borderSection: light ? Qt.rgba(15 / 255, 23 / 255, 42 / 255, 0.08) : Qt.rgba(1, 1, 1, 0.06)
-    readonly property color borderGlass: light ? Qt.rgba(15 / 255, 23 / 255, 42 / 255, 0.16) : Qt.rgba(1, 1, 1, 0.14)
+    readonly property color borderAccent: light ? Qt.rgba(20 / 255, 24 / 255, 29 / 255, 0.14) : Qt.rgba(1, 1, 1, 0.1)
+    readonly property color borderAccentMid: accentA(0.60)
+    readonly property color borderTab: light ? Qt.rgba(20 / 255, 24 / 255, 29 / 255, 0.12) : Qt.rgba(1, 1, 1, 0.09)
+    readonly property color borderPanel: light ? Qt.rgba(20 / 255, 24 / 255, 29 / 255, 0.12) : Qt.rgba(1, 1, 1, 0.08)
+    readonly property color borderSubtle: light ? Qt.rgba(20 / 255, 24 / 255, 29 / 255, 0.1) : Qt.rgba(1, 1, 1, 0.08)
+    readonly property color borderInput: light ? Qt.rgba(20 / 255, 24 / 255, 29 / 255, 0.22) : Qt.rgba(1, 1, 1, 0.16)
+    readonly property color borderHover: light ? Qt.rgba(20 / 255, 24 / 255, 29 / 255, 0.36) : Qt.rgba(1, 1, 1, 0.3)
+    readonly property color borderSection: light ? Qt.rgba(20 / 255, 24 / 255, 29 / 255, 0.1) : Qt.rgba(1, 1, 1, 0.08)
+    readonly property color borderGlass: light ? Qt.rgba(20 / 255, 24 / 255, 29 / 255, 0.16) : Qt.rgba(1, 1, 1, 0.12)
     readonly property color border: borderAccentMid
     readonly property color borderDim: borderSubtle
     readonly property color inputBgDark: inputBg
 
-    // Typography: Space Grotesk (display/numbers), IBM Plex Sans (UI), IBM Plex Mono (telemetry)
-    readonly property string fontDisplay: "Space Grotesk"
+    // Typography: IBM Plex Sans (UI and titles), IBM Plex Mono (telemetry), B612 (flight figures: the
+    // typeface Airbus had drawn for cockpit displays)
+    readonly property string fontDisplay: "IBM Plex Sans"
+    readonly property string fontFlight: "B612"
     readonly property string fontUi: "IBM Plex Sans"
     readonly property string fontData: "IBM Plex Mono"
+
+    // The buses of SETUP -> FUNCTIONAL VIEW: a colour each, none of them that of a state (green, red, grey)
+    readonly property var busInksLight: ({ uart: "#0B66D6", can: "#C2570C", i2c: "#7C3AED", spi: "#BE185D", net: "#0E7490", pwm: "#8A6A00", rc: "#A21CAF", analog: "#7A5230", gpio: "#4338CA", mavlink: "#0369A1", script: "#4D7C0F", virtual: "#6B7682", none: "#C81E1E" })
+    readonly property var busInksDark: ({ uart: "#4DA3FF", can: "#FF9F43", i2c: "#B18CFF", spi: "#FF7EB6", net: "#2CCBD6", pwm: "#E8D24A", rc: "#F06FDC", analog: "#C9A27A", gpio: "#7F8CFF", mavlink: "#8ADAFF", script: "#C6E04C", virtual: "#9AA3AD", none: "#FF6B6B" })
+    function busColor(type) { return (light ? busInksLight : busInksDark)[type] }
+    // and a dash for each number, in widths of the line
+    readonly property var busDashes: [[], [6, 3], [2, 2], [7, 2, 1.5, 2], [11, 3], [1, 2.5], [7, 2, 1, 2, 1, 2], [3.5, 1.5], [11, 2, 3.5, 2], [3, 5]]
+    function busDash(number) { return busDashes[number < 0 ? 0 : number % 10] }
+
+    // Washes of the accents and of the ink (white on dark, black on light), at the given opacity
+    function wash(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
+    function accentA(a) { return wash(accentBlue, a) }
+    function redA(a) { return wash(accentRed, a) }
+    function greenA(a) { return wash(accentGreen, a) }
+    function orangeA(a) { return wash(accentOrange, a) }
+    function veil(a) { return light ? Qt.rgba(20 / 255, 24 / 255, 29 / 255, a) : Qt.rgba(1, 1, 1, a) }
 
     // Dark-cockpit status colour: neutral when nominal, amber for a caution (1), red for a warning (2)
     function levelColor(level) { return level >= 2 ? statusRed : level === 1 ? accentOrange : textMain }

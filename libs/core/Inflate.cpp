@@ -85,6 +85,7 @@ bool codes(State &s, const Huffman &lencode, const Huffman &distcode)
         int symbol = decode(s, lencode);
         if (symbol < 0) return false;
         if (symbol < 256) {
+            if (s.out->size() >= 64 * 1024 * 1024) return false;
             s.out->append(char(symbol));
         } else if (symbol == 256) {
             return true;
@@ -96,6 +97,7 @@ bool codes(State &s, const Huffman &lencode, const Huffman &distcode)
             if (dsym < 0 || dsym >= 30) return false;
             const qsizetype dist = dbase[dsym] + s.bits(dext[dsym]);
             if (s.error || dist > s.out->size()) return false;
+            if (s.out->size() + len > 64 * 1024 * 1024) return false;
             const qsizetype from = s.out->size() - dist;
             for (int i = 0; i < len; ++i) s.out->append(s.out->at(from + i));   // may overlap: byte by byte
         }
@@ -112,6 +114,7 @@ bool stored(State &s)
     s.inPos += 4;
     if (len != (~nlen & 0xffff)) return false;
     if (s.inPos + len > s.inLen) return false;
+    if (s.out->size() + qsizetype(len) > 64 * 1024 * 1024) return false;
     s.out->append(reinterpret_cast<const char *>(s.in + s.inPos), len);
     s.inPos += len;
     return true;
@@ -219,10 +222,11 @@ QByteArray gunzip(const QByteArray &gz, qsizetype expectedSize)
     if (flags & 0x02) pos += 2;                                               // FHCRC
     if (pos >= gz.size()) return {};
     QByteArray out;
-    // The ISIZE trailer gives the size (mod 2^32), good enough to reserve
+    constexpr qsizetype kMaxOut = 64 * 1024 * 1024;
     const qsizetype isize = qsizetype(p[gz.size() - 4]) | (qsizetype(p[gz.size() - 3]) << 8) | (qsizetype(p[gz.size() - 2]) << 16)
                             | (qsizetype(p[gz.size() - 1]) << 24);
-    out.reserve(expectedSize > 0 ? expectedSize : isize);
+    const qsizetype reserveBytes = expectedSize > 0 ? std::min(expectedSize, kMaxOut) : std::min(isize, kMaxOut);
+    if (reserveBytes > 0) out.reserve(reserveBytes);
     if (!inflateRaw(gz, pos, out)) return {};
     return out;
 }

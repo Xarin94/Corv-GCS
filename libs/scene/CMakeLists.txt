@@ -15,6 +15,11 @@ add_library(corv_scene STATIC
     TrafficTrails.h TrafficTrails.cpp
     RenderQuality.h
     VideoFrame.h
+    CameraFootprint.h CameraFootprint.cpp
+    CameraMarks.h CameraMarks.cpp
+    CameraLook.h CameraLook.cpp
+    GroundContacts.h GroundContacts.cpp
+    SarOverlay.h SarOverlay.cpp
 )
 target_include_directories(corv_scene PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(corv_scene PUBLIC corv_core Qt6::Core Qt6::Gui)

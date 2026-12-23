@@ -80,7 +80,7 @@ Flickable {
             }
             CfgRow { label: "USERNAME"; CfgInput { id: userIn; width: 200; text: page.saved.username || "" } }
             CfgRow { label: "PASSWORD"; CfgInput { id: passIn; width: 200; echoMode: TextInput.Password } }
-            CfgCheck { id: tlsChk; text: "USE TLS"; checked: !!page.saved.tls }
+            CfgCheck { id: tlsChk; text: "USE TLS"; checked: !!page.saved.tls; onToggled: (v) => checked = v }
             CfgRow {
                 label: "GGA UPLOAD (VRS)"
                 CfgSelect {
@@ -137,7 +137,7 @@ Flickable {
             CfgRow { label: "BYTES RX"; CfgValue { text: Rtk.bytesText } }
             CfgRow { label: "GGA SENT"; CfgValue { text: Rtk.ggaSent } }
             CfgRow { label: "RECONNECTS"; CfgValue { text: Rtk.reconnects } }
-            Text { text: qsTr("RTCM MESSAGE TYPES"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Bold; font.letterSpacing: 1.5; topPadding: 8 }
+            Text { text: qsTr("RTCM MESSAGE TYPES"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: Theme.px(11); font.weight: Font.Bold; font.letterSpacing: 0.8; topPadding: 8 }
             Column {
                 width: parent.width
                 Text {
@@ -163,6 +163,7 @@ Flickable {
             CfgRow { label: "GPS FIX"; CfgValue { text: Theme.tr(Rtk.droneFix); color: Rtk.droneFixColor || Theme.textMain; font.weight: Font.Bold } }
             CfgRow { label: "SATELLITES"; CfgValue { text: Rtk.droneSat } }
             CfgRow { label: "HDOP"; CfgValue { text: Rtk.droneHdop } }
+            CfgRow { label: "VDOP"; CfgValue { text: Rtk.droneVdop } }
             CfgRow { label: "BASELINE"; CfgValue { text: Rtk.droneBaseline } }
             CfgRow { label: "ACCURACY"; CfgValue { text: Rtk.droneAccuracy } }
             CfgRow { label: "IAR HYPOTHESES"; CfgValue { text: Rtk.droneIar } }

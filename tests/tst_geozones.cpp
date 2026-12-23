@@ -1,6 +1,7 @@
 // UAS geographical zones (the cases of scripts/test-geozones.js): ED-269 and
 // ED-318 parsing, polygons with holes, the general limit by region, the height
 // rules and the arming alarm, and the raster for the terrain.
+#include "core/Geoid.h"
 #include "scene/GeoZone.h"
 #include "scene/GeoZoneRaster.h"
 
@@ -115,6 +116,18 @@ private slots:
         e = geozone::evaluate(zones, 45.0, 13.0, 130, 100, true);
         QCOMPARE(e.alerts.front().id, QStringLiteral("altLimit"));
         QVERIFY(e.overHeight);
+        QVERIFY(!e.maxAgl);   // an alert, no ceiling: the tape is masked in the zones only
+        // The height that may be flown: the ceiling, above sea level too, or nothing in a no-fly zone, on the ground as well
+        QCOMPARE(geozone::evaluate(zones, 45.0, 10.0, 0, 100, false).maxAgl.value(), 60.0);
+        QCOMPARE(geozone::evaluate(zones, 45.0, 12.0, 60, 250, true).maxAgl.value(), 50.0);
+        QCOMPARE(geozone::evaluate(zones, 45.0, 9.0, 0, 100, false).maxAgl.value(), 0.0);
+        // A conditional zone from the ground is no ceiling
+        QVERIFY(!geozone::evaluate(zones, 45.0, 11.0, 30, 100, true).maxAgl);
+        // A limit above the ellipsoid is brought to sea level, one above sea level or the ground stays
+        const std::vector<GeoZone::Polygon> at{{{9.0, 45.0}}};
+        QVERIFY(std::abs(geozone::fromReference(300, QStringLiteral("WGS84"), at).value() - (300 - geoid::undulation(45, 9))) < 0.01);
+        QCOMPARE(geozone::fromReference(300, QStringLiteral("AMSL"), at).value(), 300.0);
+        QCOMPARE(geozone::fromReference(120, QStringLiteral("AGL"), at).value(), 120.0);
         // Arming alarms
         e = geozone::evaluate(zones, 45.0, 11.0, 0, 100, false);
         auto a = geozone::armingAlert(e.here, 100, e.limit);

@@ -1,6 +1,5 @@
 #version 440
-// YUV of the decoder to RGB. In AR the blend is "screen" (VideoRenderer): the
-// black of the 3D view lets the camera image through.
+// YUV of the decoder to RGB.
 layout(location = 0) in vec2 vUV;
 layout(location = 0) out vec4 fragColor;
 
