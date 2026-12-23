@@ -51,10 +51,12 @@ struct FakeVehicle {
     int delayMs = 0;
     int sent = 0, burstSent = 0, reads = 0, opens = 0, resets = 0, terminates = 0;
     bool fd = false;
+    Request last;
 
     void reply(Request r)
     {
         ++sent;
+        last = r;
         const QByteArray p = buildPayload(r);
         MavFtpClient *c = client;
         QTimer::singleShot(delayMs, c, [c, p] { c->onPacket(p); });
@@ -73,6 +75,8 @@ struct FakeVehicle {
     {
         if (silent) return;
         const Packet req = *parsePayload(payload);
+        // GCS_FTP.cpp up to 4.6: the number before that of the last reply is a request repeated
+        if (sent && req.session == last.session && uint16_t(req.seq + 1) == last.seq) return reply(Request(last));
         Request base;
         base.seq = uint16_t(req.seq + 1);
         base.session = req.session;
@@ -331,6 +335,18 @@ private slots:
         const Result r = read(*p->client, "@PARAM/param.pck", opts(200));
         QVERIFY2(r.ok, qPrintable(r.text));
         QCOMPARE(r.data, QByteArray("hello"));
+    }
+
+    void twoPacketBurstStillCloses()
+    {
+        auto p = makePair(QByteArray(300, 'x'));
+        for (int i = 1; i <= 3; ++i) {
+            const Result r = read(*p->client, "@PARAM/param.pck", opts(200));
+            QVERIFY2(r.ok, qPrintable(r.text));
+            QCOMPARE(r.data.size(), 300);
+            QCOMPARE(p->veh.terminates, i);
+            QVERIFY(!p->veh.fd);
+        }
     }
 
     void busySessions()

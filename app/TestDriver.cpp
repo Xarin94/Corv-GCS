@@ -27,6 +27,7 @@
 #include "ui/PlanController.h"
 #include "ui/ReplayController.h"
 #include "ui/RtkController.h"
+#include "ui/HwViewController.h"
 #include "ui/SetupController.h"
 #include "ui/SitlController.h"
 #include "ui/LidarController.h"
@@ -104,6 +105,7 @@ QObject *TestDriver::viewModel(const QString &name)
     if (name == "Updates"_L1) return UpdateController::s_instance;
     if (name == "Lte"_L1) return LteController::s_instance;
     if (name == "SetupCfg"_L1) return SetupController::s_instance;
+    if (name == "HwView"_L1) return HwViewController::s_instance;
     if (name == "Sitl"_L1) return SitlController::s_instance;
     if (name == "AltRef"_L1) return AltReference::s_instance;
     if (name == "GeoZones"_L1) return GeoZoneController::s_instance;

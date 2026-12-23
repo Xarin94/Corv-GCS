@@ -25,6 +25,7 @@ QHash<QString, QString> mspSetupLimits(const QString &configurator)
         {u"log-download"_s, u"DataFlash logs are listed over MAVLink LOG_REQUEST_LIST — the %1 reads the board's own"_s.arg(configurator)},
         {u"failsafe"_s, u"Failsafe is configured in the %1"_s.arg(configurator)},
         {u"servo-relay"_s, u"Outputs are configured in the %1"_s.arg(configurator)},
+        {u"functional-view"_s, u"The functional view reads the parameters of ArduPilot"_s},
         {u"drone-id"_s, u"Remote ID is set over MAVLink (OPEN_DRONE_ID messages, DID_ parameters)"_s},
         {u"pid-tuning"_s, u"PID tuning lives in the %1"_s.arg(configurator)},
         {u"ext-tuning"_s, u"Tuning lives in the %1"_s.arg(configurator)},
@@ -46,6 +47,7 @@ QHash<QString, QString> djiSetupLimits()
     out.insert(u"joystick"_s, u"The aircraft is flown from its own controller"_s);
     out.insert(u"log-download"_s, u"DJI flight records stay in the controller"_s);
     out.insert(u"drone-id"_s, u"Remote ID is set in DJI Fly"_s);
+    out.insert(u"functional-view"_s, u"The functional view reads the parameters of ArduPilot"_s);
     out.insert(u"simulation"_s, u"The SITL launcher runs ArduPilot binaries"_s);
     return out;
 }

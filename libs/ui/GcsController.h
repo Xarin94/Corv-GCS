@@ -23,6 +23,7 @@ class EkfController;
 class FpvController;
 class FftController;
 class SensorsController;
+class HwViewController;
 class LogReplay;
 class ReplayController;
 class CommandSender;
@@ -137,6 +138,7 @@ private:
     EkfController *m_ekf = nullptr;
     FftController *m_fft = nullptr;
     SensorsController *m_sensors = nullptr;
+    HwViewController *m_hwView = nullptr;
     FpvController *m_fpv = nullptr;
     GeoZoneController *m_geo = nullptr;
     AdsbClient *m_adsb = nullptr;

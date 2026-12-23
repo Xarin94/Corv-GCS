@@ -394,6 +394,10 @@ void MavFtpClient::handle(const Packet &op)
     if (!m_t || op.session != m_t->session) return;   // another client, or an old session
     if (op.opcode != Ack && op.opcode != Nak) return;
     ++m_t->packets;
+    // A burst counts its packets up from the number of the request: the next request goes on from the
+    // last one. With a number the vehicle has already answered, ArduPilot up to 4.6 takes the request
+    // for a repeated one and answers with that packet again; a close lost so leaves the file open.
+    if (int16_t(uint16_t(op.seq - m_seq)) > 0) m_seq = op.seq;
     auto nak = [&op]() {
         const int code = op.data.isEmpty() ? Fail : uchar(op.data[0]);
         static const char *names[] = {"None", "Fail", "FailErrno", "InvalidDataSize", "InvalidSession", "NoSessionsAvailable",

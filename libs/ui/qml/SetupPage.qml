@@ -19,7 +19,7 @@ Item {
     readonly property var sections: ({ "CONNECTION": "connection", "CELLULAR LINK": "lte-link", "TELEMETRY FORWARD": "tel-forward", "RTK / GPS INJECT": "rtk-gps",
                                        "ACCELEROMETER": "accel-cal", "COMPASS": "compass-cal", "GYRO / BARO": "sensor-cal", "RADIO CAL": "radio-cal",
                                        "JOYSTICK / RC": "joystick", "FLIGHT MODES": "flight-modes", "FAILSAFE": "failsafe", "SERVO / RELAY": "servo-relay",
-                                       "DRONE ID": "drone-id",
+                                       "DRONE ID": "drone-id", "FUNCTIONAL VIEW": "functional-view",
                                        "PID TUNING": "pid-tuning", "EXT TUNING": "ext-tuning", "VIBRATIONS": "vibration", "PARAMETERS": "parameters",
                                        "LOG DOWNLOAD": "log-download", "SIMULATION": "simulation", "LIDAR": "lidar", "ROS": "ros" })
     function reason(name) { return Plan.platformId.length > 0 ? Plan.setupReason(sections[name] || "") : "" }
@@ -58,7 +58,7 @@ Item {
     readonly property var groups: [
         { name: "COMMS", items: [["CONNECTION", "Vehicle link · Serial / UDP / TCP"], ["CELLULAR LINK", "LTEtelem module · relay · E2E AES-256"],
                                  ["TELEMETRY FORWARD", "MAVLink mirror · UDP / Serial / LTM"], ["RTK / GPS INJECT", "NTRIP caster · Serial base"]] },
-        { name: "VEHICLE SETUP", items: [["ACCELEROMETER", "6 positions · Level · Simple"], ["COMPASS", "Onboard mag cal · 3D sphere"],
+        { name: "VEHICLE SETUP", items: [["FUNCTIONAL VIEW", "Buses, sensors and outputs · live state"], ["ACCELEROMETER", "6 positions · Level · Simple"], ["COMPASS", "Onboard mag cal · 3D sphere"],
                                          ["GYRO / BARO", "Gyro offsets · Ground pressure"], ["RADIO CAL", "RC input range"],
                                          ["JOYSTICK / RC", "Gamepad override"], ["FLIGHT MODES", "Mode switch mapping"],
                                          ["FAILSAFE", "Battery · RC · GCS"], ["SERVO / RELAY", "Output functions"],
@@ -286,6 +286,7 @@ Item {
         LazyPage { pageName: "VIBRATIONS"; source: "VibrationPage.qml" }
         LazyPage { pageName: "SERVO / RELAY"; source: "ServoRelayPage.qml" }
         LazyPage { pageName: "DRONE ID"; source: "DroneIdPage.qml" }
+        LazyPage { pageName: "FUNCTIONAL VIEW"; source: "FunctionalViewPage.qml"; onLoaded: item.openParam.connect((name) => { Params.tableFilter = name; page.current = "PARAMETERS" }) }
         LazyPage { pageName: "LIDAR"; source: "LidarPage.qml" }
         LazyPage { pageName: "ROS"; source: "RosPage.qml" }
         LazyPage { pageName: "SIMULATION"; source: "SimulationPage.qml" }

@@ -21,7 +21,7 @@ vehicle.
 | Menu | Pages |
 |------|-------|
 | COMMS | [Connection](#connection) · [Cellular link](#cellular-link) · [Telemetry forward](#telemetry-forward) · [RTK / GPS inject](#rtk--gps-inject) |
-| VEHICLE SETUP | [Accelerometer](#accelerometer) · [Compass](#compass) · [Gyro / Baro](#gyro--baro) · [Radio cal](#radio-cal) · [Joystick / RC](#joystick--rc) · [Flight modes](#flight-modes) · [Failsafe](#failsafe) · [Servo / relay](#servo--relay) · [Drone ID](#drone-id) |
+| VEHICLE SETUP | [Functional view](#functional-view) · [Accelerometer](#accelerometer) · [Compass](#compass) · [Gyro / Baro](#gyro--baro) · [Radio cal](#radio-cal) · [Joystick / RC](#joystick--rc) · [Flight modes](#flight-modes) · [Failsafe](#failsafe) · [Servo / relay](#servo--relay) · [Drone ID](#drone-id) |
 | TUNING | [PID tuning](#pid-tuning) · [Ext tuning](#ext-tuning) · [Vibrations](#vibrations) · [Parameters](#parameters) |
 | TOOLS | [Simulation](#simulation) · [LiDAR](#lidar) · [ROS](#ros) |
 
@@ -116,6 +116,30 @@ ArduPilot: [RTK correction](https://ardupilot.org/copter/docs/common-rtk-correct
 ---
 
 ## VEHICLE SETUP
+
+### Functional view
+
+A diagram of what the autopilot is set to talk to: the flight controller, its buses and ports, and the
+device on each, drawn from the parameters. It needs all of them: **READ PARAMETERS** loads them if they
+are not there yet. ArduPilot only.
+
+| | |
+|-|-|
+| **Boxes** | A bus shows its protocol and baud or bit rate; a device its driver and its I²C address, CAN node or serial rate. Click one for every setting it has; a click on the name of a parameter opens it in [Parameters](#parameters). |
+| **Flight controller** | Firmware, vehicle type and system id. Click it for the board, its id and revision, the IMUs, compasses and barometers with chip, bus and reading, and the subsystems the autopilot reports. |
+| **Colour of a box** | **Green**: data goes in or out. **Red**: it is set, and nothing comes from it or the autopilot reports it unhealthy. **Grey**: the vehicle sends nothing that tells. A plain servo never answers: green says the signal goes out to it, no more. |
+| **Lines** | The colour is the type of the bus (serial, CAN, I²C, SPI, network, servo outputs, RC, analog, digital pins, MAVLink, scripts), the dash its number: SERIAL1 and CAN1 have the same dash. The legend is at the bottom. |
+| **NO PORT** | Drivers that are set while no port has their protocol: they cannot work until one does. |
+| **DERIVED** | Data the autopilot works out itself, with no device of its own. |
+
+The page asks for more messages while it is open, and gives the rates back when you leave it. The bytes
+through the serial ports come from `@SYS/uarts.txt` (MAVLink FTP), and with the vehicle disarmed the
+DroneCAN nodes are heard through CAN forwarding: on firmware without them, more boxes stay grey. In
+the first seconds many boxes are grey, until the figures arrive. Which device sits on an I²C bus is
+known only from what the parameters say, never from a scan.
+
+ArduPilot: [serial ports](https://ardupilot.org/copter/docs/common-serial-options.html) ·
+[CAN bus](https://ardupilot.org/copter/docs/common-canbus-setup-advanced.html).
 
 ### Accelerometer
 

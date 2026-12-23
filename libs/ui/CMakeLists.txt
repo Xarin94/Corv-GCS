@@ -36,6 +36,7 @@ qt_add_qml_module(corv_ui
         AltReference.h AltReference.cpp
         GeoZonePainter.h GeoZonePainter.cpp
         SetupController.h SetupController.cpp
+        HwViewController.h HwViewController.cpp
         LidarController.h LidarController.cpp
         RosController.h RosController.cpp
         MountPreviewItem.h MountPreviewItem.cpp
@@ -129,6 +130,9 @@ qt_add_qml_module(corv_ui
         qml/RadioCalPage.qml
         qml/VibrationPage.qml
         qml/ServoRelayPage.qml
+        qml/FunctionalViewPage.qml
+        qml/HwBox.qml
+        qml/HwDetailPanel.qml
         qml/DroneIdPage.qml
         qml/LidarPage.qml
         qml/RosPage.qml

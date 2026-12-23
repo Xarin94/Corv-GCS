@@ -272,8 +272,8 @@ void StateMapper::reports(const mavlink_message_t &m, VehicleState &s, std::int6
         mavlink_msg_command_ack_decode(&m, &a);
         s.lastAckCommand = a.command;
         s.lastAckResult = a.result;
-        // No toast for the internal polling commands (REQUEST_MESSAGE, SET_MESSAGE_INTERVAL)
-        if (a.command != MAV_CMD_REQUEST_MESSAGE && a.command != MAV_CMD_SET_MESSAGE_INTERVAL && m_hooks.commandAck)
+        // No toast for the internal polling commands (REQUEST_MESSAGE, SET_MESSAGE_INTERVAL, CAN_FORWARD)
+        if (a.command != MAV_CMD_REQUEST_MESSAGE && a.command != MAV_CMD_SET_MESSAGE_INTERVAL && a.command != MAV_CMD_CAN_FORWARD && m_hooks.commandAck)
             m_hooks.commandAck(a.command, a.result);
         break;
     }

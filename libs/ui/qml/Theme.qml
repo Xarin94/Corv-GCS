@@ -124,6 +124,14 @@ QtObject {
     readonly property string fontUi: "IBM Plex Sans"
     readonly property string fontData: "IBM Plex Mono"
 
+    // The buses of SETUP -> FUNCTIONAL VIEW: a colour each, none of them that of a state (green, red, grey)
+    readonly property var busInksLight: ({ uart: "#0B66D6", can: "#C2570C", i2c: "#7C3AED", spi: "#BE185D", net: "#0E7490", pwm: "#8A6A00", rc: "#A21CAF", analog: "#7A5230", gpio: "#4338CA", mavlink: "#0369A1", script: "#4D7C0F", virtual: "#6B7682", none: "#C81E1E" })
+    readonly property var busInksDark: ({ uart: "#4DA3FF", can: "#FF9F43", i2c: "#B18CFF", spi: "#FF7EB6", net: "#2CCBD6", pwm: "#E8D24A", rc: "#F06FDC", analog: "#C9A27A", gpio: "#7F8CFF", mavlink: "#8ADAFF", script: "#C6E04C", virtual: "#9AA3AD", none: "#FF6B6B" })
+    function busColor(type) { return (light ? busInksLight : busInksDark)[type] }
+    // and a dash for each number, in widths of the line
+    readonly property var busDashes: [[], [6, 3], [2, 2], [7, 2, 1.5, 2], [11, 3], [1, 2.5], [7, 2, 1, 2, 1, 2], [3.5, 1.5], [11, 2, 3.5, 2], [3, 5]]
+    function busDash(number) { return busDashes[number < 0 ? 0 : number % 10] }
+
     // Washes of the accents and of the ink (white on dark, black on light), at the given opacity
     function wash(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
     function accentA(a) { return wash(accentBlue, a) }

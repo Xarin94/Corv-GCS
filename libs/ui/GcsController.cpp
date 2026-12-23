@@ -25,6 +25,7 @@
 #include "services/LogReplay.h"
 #include "ui/AnnunciatorController.h"
 #include "ui/GeoZoneController.h"
+#include "ui/HwViewController.h"
 #include "ui/CalibrationController.h"
 #include "ui/EkfController.h"
 #include "ui/FftController.h"
@@ -125,6 +126,7 @@ void GcsController::createViewModels()
     new LogsController(m_link, m_bus.get(), m_cmd, m_hub, this);
     // FLIGHT MODES, FAILSAFE, PID / EXT TUNING, RADIO CAL, VIBRATIONS, SERVO / RELAY (QML singleton SetupCfg)
     new SetupController(m_params, m_cmd, m_hub, this);
+    m_hwView = new HwViewController(m_link, m_bus.get(), m_cmd, m_params, m_hub, this);
     // SETUP → SIMULATION: the ArduPilot SITL launcher (QML singleton Sitl)
     new SitlController(m_conn, m_sysConfig, this);
     // SETUP → ACCELEROMETER, COMPASS, GYRO / BARO (QML singleton Calibration)
@@ -272,6 +274,7 @@ void GcsController::wireLink()
                 m_ekf->reset();
                 m_fft->reset();
                 m_sensors->reset();
+                m_hwView->reset();
             }
         }
         m_replay->setConnectionState(st);
