@@ -657,7 +657,7 @@
   "Open in LOG REPLAY (FLIGHT DATA)": "在日志回放中打开(飞行数据)",
   "Open the data folder": "打开数据文件夹",
   "Open the local mission library": "打开本地任务库",
-  "Opened by the FPV button at the top right. AUTO takes the live view of the DJI controller while its telemetry comes over the USB cable, the RTSP camera otherwise. RTSP network adapter: static IP in the 192.168.144.x subnet. TARGET FPS is the most frames shown a second: a stream that sends more is decoded in full and thinned out.": "由右上角的 FPV 按钮打开。自动:遥测经 USB 线传来时显示 DJI 遥控器的实时画面,否则使用 RTSP 相机。RTSP 网卡:192.168.144.x 子网的静态 IP。目标帧率是每秒最多显示的帧数:更快的视频流会全部解码后再抽帧。",
+  "Opened by the FPV button at the bottom right of the flight screen. AUTO takes the live view of the DJI controller while its telemetry comes over the USB cable, the RTSP camera otherwise. RTSP network adapter: static IP in the 192.168.144.x subnet. TARGET FPS is the most frames shown a second: a stream that sends more is decoded in full and thinned out.": "由飞行画面右下角的 FPV 按钮打开。自动:遥测经 USB 线传来时显示 DJI 遥控器的实时画面,否则使用 RTSP 相机。RTSP 网卡:192.168.144.x 子网的静态 IP。目标帧率是每秒最多显示的帧数:更快的视频流会全部解码后再抽帧。",
   "Operator here": "操作员在此处",
   "Operator position (ground antenna)": "操作员位置（地面天线）",
   "Optional: pin the relay certificate": "可选:固定中继证书",

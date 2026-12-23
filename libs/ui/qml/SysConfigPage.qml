@@ -552,7 +552,7 @@ Item {
                                 : Fpv.connected ? Fpv.streamInfo : Fpv.connecting ? "connecting…" : "off")
                         }
                     }
-                    SysRow { note: "Opened by the FPV button at the top right. AUTO takes the live view of the DJI controller while its telemetry comes over the USB cable, the RTSP camera otherwise. RTSP network adapter: static IP in the 192.168.144.x subnet. TARGET FPS is the most frames shown a second: a stream that sends more is decoded in full and thinned out." }
+                    SysRow { note: "Opened by the FPV button at the bottom right of the flight screen. AUTO takes the live view of the DJI controller while its telemetry comes over the USB cable, the RTSP camera otherwise. RTSP network adapter: static IP in the 192.168.144.x subnet. TARGET FPS is the most frames shown a second: a stream that sends more is decoded in full and thinned out." }
                 }
 
                 SysPanel {

@@ -59,7 +59,7 @@ public:
     bool djiUsb() const;
     bool available() const;
 
-    /// The header's FPV button.
+    /// The FPV button of the flight screen's view tools.
     Q_INVOKABLE void click();
     Q_INVOKABLE void stop();
     /// PEOPLE AND VEHICLES is on: the stream runs behind any view, and is tried again when it ends.
