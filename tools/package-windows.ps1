@@ -217,7 +217,7 @@ https://download.qt.io/official_releases/qt/ - license text: https://www.gnu.org
 
 OpenSSL 3 libcrypto (Apache License 2.0), libcrypto-3-x64.dll: https://www.openssl.org/source/
 MAVLink C library, generated headers (MIT): https://github.com/mavlink/c_library_v2
-Space Grotesk, IBM Plex Sans, IBM Plex Mono and Rajdhani fonts (SIL Open Font License 1.1), Roboto Mono fonts (Apache License 2.0)
+Space Grotesk, IBM Plex Sans, IBM Plex Mono, B612 and Rajdhani fonts (SIL Open Font License 1.1), Roboto Mono fonts (Apache License 2.0)
 SDL 3 (zlib license), SDL3.dll: https://github.com/libsdl-org/SDL
 $ffmpegNotice
 $ncnnNotice

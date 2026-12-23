@@ -140,7 +140,7 @@ cat > "$APPDIR/usr/share/doc/corv-gcs/THIRD-PARTY.txt" <<TXT
 CORV GCS $VERSION is Apache-2.0 (LICENSE).
 It uses Qt $(basename "$(dirname "$QT_DIR")") under the LGPLv3, linked dynamically: the Qt libraries in
 usr/lib can be replaced. Qt sources: https://download.qt.io/official_releases/qt/
-Space Grotesk, IBM Plex Sans, IBM Plex Mono and Rajdhani fonts: SIL Open Font License 1.1; Roboto Mono: Apache-2.0.
+Space Grotesk, IBM Plex Sans, IBM Plex Mono, B612 and Rajdhani fonts: SIL Open Font License 1.1; Roboto Mono: Apache-2.0.
 MAVLink generated headers: MIT.
 $([ -z "$FFMPEG_ROOT" ] || echo "It uses FFmpeg (libavcodec, libavutil) under the LGPLv2.1, linked dynamically: the libraries in
 usr/lib can be replaced. FFmpeg sources: https://ffmpeg.org/download.html")

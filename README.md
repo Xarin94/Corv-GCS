@@ -98,6 +98,15 @@ units, range, value lists, and bitmasks with every bit named.
 
 ![Bitmask editor](docs/images/parameters-bitmask.jpg)
 
+## What is connected, and whether it answers
+
+**SETUP → FUNCTIONAL VIEW** draws the autopilot as it is set up: the sensors on its board, every serial
+port, CAN and I²C bus, servo output and RC channel, with the device on each, its driver, address and
+baud rate. Green where data goes through, red where nothing answers, grey where nothing tells. A click
+on a box changes its settings on the spot.
+
+![Functional view](docs/images/functional-view.jpg)
+
 ## Vibration analysis
 
 The FFT bar shows the vibration spectrum, its strongest lines and a 60-second waterfall, computed

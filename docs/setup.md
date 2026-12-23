@@ -124,6 +124,8 @@ the middle, the sensors on its board at the left, its buses and ports with the d
 right. It needs all the parameters: **READ PARAMETERS** loads them if they are not there yet. ArduPilot
 only.
 
+![Functional view: the board at the left, the buses and their devices at the right](images/functional-view.jpg)
+
 | | |
 |-|-|
 | **Boxes** | A bus shows its protocol and baud or bit rate; a device its driver and its I²C address, CAN node or serial rate. |
@@ -134,12 +136,23 @@ only.
 | **NO PORT** | Drivers that are set while no port has their protocol: they cannot work until one does. |
 | **DERIVED** | Data the autopilot works out itself, with no device of its own. |
 
+A click on the flight controller:
+
+![The panel of the flight controller: IMUs, compasses, barometers and subsystems](images/functional-view-fc.jpg)
+
+With **SHOW SILENT**: the same vehicle, with a GPS port no driver reads, a gimbal that is not there and
+three compasses whose CAN nodes are gone.
+
+![The silent boxes shown, in red](images/functional-view-silent.jpg)
+
 **Changing the settings.** Click a box: the panel lists its parameters, those of the port it is on, and
 under **OTHER PARAMETERS** the rest with the same prefix. Changed values turn orange; **WRITE** sends
 them, **DISCARD** drops them. They are the same changes as in [Parameters](#parameters), where a click on
 the name takes you. Disarmed only. Where a parameter needs it, the panel offers the **REBOOT**. After
 giving a port or a sensor a new type, reboot and press **READ AGAIN**: ArduPilot shows some parameters
 only then. To put a new device on a free port, press **SHOW SILENT** and click the port.
+
+![Two changed settings of a rangefinder, waiting for WRITE](images/functional-view-settings.jpg)
 
 {: .warning }
 > Changing the protocol or the baud rate of the port your own link is on cuts the link at the next
