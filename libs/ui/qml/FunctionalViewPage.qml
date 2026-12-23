@@ -1,7 +1,7 @@
 // SETUP → FUNCTIONAL VIEW: the autopilot, its buses and what is on each, as a tree drawn from the
 // parameters. The line of a bus has the colour of its type and the dash of its number; the frame of
-// a box says whether data goes through (HwMap). Click a box for its settings, the autopilot for the
-// sensors on the board.
+// a box says whether data goes through (HwMap). At the left the sensors on the board, at the right what
+// is outside. Click a box to see and change its settings.
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Shapes
@@ -21,21 +21,39 @@ Item {
     Component.onDestruction: HwView.active = false
 
     // ── Geometry: the boxes in rows, the lines behind them ──
-    readonly property real fcW: view.width < 760 ? 150 : 200
+    readonly property real fcW: view.width < 900 ? 150 : 190
+    readonly property real inW: 178
     readonly property real busW: 194
     readonly property real devW: 188
     readonly property real boxH: 54
     readonly property real gapX: 22
     readonly property real gapY: 12
     readonly property real laneGap: 7
-    readonly property var plan: layoutTree(HwView.buses, view.width, view.height)
+    readonly property var plan: layoutTree(HwView.buses, HwView.inner, view.width, view.height)
 
-    function layoutTree(buses, w, h) {
-        const n = buses.length
-        if (n === 0 || w < 100) return { rows: [], height: 0, width: w, fcY: 0, fcH: 0 }
+    // A line between two points `x0,y0` and `x1,y1`, turning at `lane`
+    function wirePath(x0, y0, lane, x1, y1) {
+        const c = Math.min(6, Math.abs(y1 - y0) / 2), dir = y1 > y0 ? 1 : -1, side = x1 > x0 ? 1 : -1
+        if (c < 0.5) return `M ${x0} ${y0} L ${x1} ${y1}`
+        return `M ${x0} ${y0} L ${lane - side * c} ${y0} Q ${lane} ${y0} ${lane} ${y0 + dir * c} L ${lane} ${y1 - dir * c} Q ${lane} ${y1} ${lane + side * c} ${y1} L ${x1} ${y1}`
+    }
+    // No two lines cross: the farther the box, the sooner its line turns. Offsets of the lanes from the autopilot.
+    function lanesOf(outs, ends) {
+        const n = outs.length, up = ends.filter((e, i) => e < outs[i]).length
+        return outs.map((o, i) => 14 + (i < up ? i * Math.min(1, 13 / Math.max(1, up)) : (n - 1 - i) * Math.min(1, 13 / Math.max(1, n - up))) * laneGap)
+    }
+    function spread(mid, n, height) {
+        const step = Math.min(14, (height - 24) / Math.max(1, n - 1))
+        return Array.from({ length: n }, (_, i) => mid + (i - (n - 1) / 2) * step)
+    }
+
+    // The sensors on the board at the left of the autopilot, the buses and what is outside at its right
+    function layoutTree(buses, inner, w, h) {
+        const n = buses.length, k = inner.length
+        if (n + k === 0 || w < 100) return { rows: [], inner: [], height: 0, width: w, fcX: 0, fcY: 0, fcH: 0 }
+        const fcX = k > 0 ? 20 + inW + Math.min(Math.ceil(k / 2), 14) * laneGap + 26 : 20
         // The bus boxes may push the autopilot off the middle: room for a lane each at worst
-        const lanes = Math.min(n, 14) * laneGap + 30
-        const busX = 20 + fcW + lanes
+        const busX = fcX + fcW + Math.min(n, 14) * laneGap + 30
         const devX = busX + busW + 40
         const cols = Math.max(1, Math.floor((w - devX - 14 + gapX) / (devW + gapX)))
         let y = 16
@@ -46,31 +64,28 @@ Item {
             rows.push({ id: b.id, type: b.type, number: b.number, y: y, boxes: boxes })
             y += lines * (boxH + gapY) + (lines > 1 ? 6 : 0)
         }
-        const total = y + 4
-        const fcH = Math.max(168, n * 9 + 24)
+        const innerH = k * (boxH + gapY) - gapY
+        const fcH = Math.max(168, Math.max(n, k) * 9 + 24)
         // Half way down, but on screen as the page opens
-        const mid = Math.max(16 + fcH / 2, Math.min(total / 2, h / 2))
-        const fcY = mid - fcH / 2
-        const right = 20 + fcW, step = Math.min(14, (fcH - 24) / Math.max(1, n - 1))
-        const outOf = i => mid + (i - (n - 1) / 2) * step
-        const above = rows.filter((r, i) => r.y + boxH / 2 < outOf(i)).length
+        const mid = Math.max(16 + Math.max(fcH, innerH) / 2, Math.min((y + 4) / 2, h / 2))
+        const total = Math.max(y + 4, mid + Math.max(fcH, innerH) / 2 + 16)
+
+        const outs = spread(mid, n, fcH), lanes = lanesOf(outs, rows.map(r => r.y + boxH / 2))
         rows.forEach((r, i) => {
-            const out = outOf(i), by = r.y + boxH / 2
-            // No two lines cross: the farther the bus, the sooner its line turns
-            const lane = right + 14 + (i < above ? i * Math.min(1, 13 / Math.max(1, above)) : (n - 1 - i) * Math.min(1, 13 / Math.max(1, n - above))) * laneGap
-            const c = Math.min(6, Math.abs(by - out) / 2), dir = by > out ? 1 : -1
-            let d = `M ${right} ${out}`
-            if (c < 0.5) d += ` L ${busX} ${by}`
-            else d += ` L ${lane - c} ${out} Q ${lane} ${out} ${lane} ${out + dir * c} L ${lane} ${by - dir * c} Q ${lane} ${by} ${lane + c} ${by} L ${busX} ${by}`
+            const by = r.y + boxH / 2
+            let d = wirePath(fcX + fcW, outs[i], fcX + fcW + lanes[i], busX, by)
             // Past the bus the line runs through its devices, a row at a time
             const lines = Math.ceil(r.boxes.length / cols)
-            for (let k = 0; k < lines; ++k) {
-                const last = r.boxes[Math.min(r.boxes.length, (k + 1) * cols) - 1], ry = r.y + k * (boxH + gapY) + boxH / 2
-                d += k === 0 ? ` M ${busX + busW} ${by} L ${last.x} ${ry}` : ` M ${busX + busW + 18} ${ry - boxH - gapY} L ${busX + busW + 18} ${ry} L ${last.x} ${ry}`
+            for (let q = 0; q < lines; ++q) {
+                const last = r.boxes[Math.min(r.boxes.length, (q + 1) * cols) - 1], ry = r.y + q * (boxH + gapY) + boxH / 2
+                d += q === 0 ? ` M ${busX + busW} ${by} L ${last.x} ${ry}` : ` M ${busX + busW + 18} ${ry - boxH - gapY} L ${busX + busW + 18} ${ry} L ${last.x} ${ry}`
             }
             r.path = d
         })
-        return { rows: rows, height: total, width: Math.max(w, devX + devW + 14), busX: busX, fcY: fcY, fcH: fcH }
+        const top = mid - innerH / 2, ends = inner.map((s, i) => top + i * (boxH + gapY) + boxH / 2)
+        const outsIn = spread(mid, k, fcH), lanesIn = lanesOf(outsIn, ends)
+        const left = inner.map((s, i) => ({ id: s.key, type: s.type, number: s.number, y: ends[i] - boxH / 2, boxes: [], path: wirePath(fcX, outsIn[i], fcX - lanesIn[i], 20 + inW, ends[i]) }))
+        return { rows: rows, inner: left, height: total, width: Math.max(w, devX + devW + 14), busX: busX, fcX: fcX, fcY: mid - fcH / 2, fcH: fcH }
     }
 
     // ── Head ──
@@ -119,9 +134,18 @@ Item {
             tip: "Reads all the parameters of the vehicle again"
             onClicked: Params.readAll()
         }
+        GcsButton {
+            objectName: "hwSilent"
+            visible: page.drawn
+            anchors.right: parent.right; anchors.rightMargin: 116
+            anchors.verticalCenter: parent.verticalCenter
+            text: HwView.hideSilent ? "SHOW SILENT (" + (HwView.counts.silent || 0) + ")" : "HIDE SILENT"
+            tip: "The boxes nothing comes from, and the ports not in use"
+            onClicked: HwView.hideSilent = !HwView.hideSilent
+        }
         Text {
-            visible: page.drawn && page.width > 760
-            anchors.right: parent.right; anchors.rightMargin: 120
+            visible: page.drawn && page.width > 860
+            anchors.right: parent.right; anchors.rightMargin: 270
             anchors.verticalCenter: parent.verticalCenter
             text: qsTr("%1 parameters").arg(HwView.counts.params || 0)
             color: Theme.textDim
@@ -196,7 +220,7 @@ Item {
         TapHandler { onTapped: HwView.selected = "" }
 
         Repeater {
-            model: page.plan.rows
+            model: page.plan.inner.concat(page.plan.rows)
             delegate: Shape {
                 id: wire
                 required property var modelData
@@ -241,13 +265,27 @@ Item {
             }
         }
 
+        Repeater {
+            model: page.plan.inner
+            delegate: HwBox {
+                required property var modelData
+                x: 20; y: modelData.y
+                width: page.inW; height: page.boxH
+                isBus: true
+                busColor: Theme.busColor(modelData.type)
+                info: HwView.live[modelData.id]
+                selected: HwView.selected === modelData.id
+                onClicked: HwView.selected = modelData.id
+            }
+        }
+
         // The flight controller
         Rectangle {
             id: fc
             objectName: "hwFc"
             readonly property var info: HwView.live["fc"] || ({})
             readonly property color stateColor: info.state === 1 ? Theme.accentGreen : info.state === 2 ? Theme.accentRed : Theme.textDim
-            x: 20; y: page.plan.fcY
+            x: page.plan.fcX; y: page.plan.fcY
             width: page.fcW; height: page.plan.fcH
             radius: Theme.radiusMd
             color: fcHover.hovered || HwView.selected === "fc" ? Theme.bgSurfaceHover : Theme.bgSurface
@@ -291,12 +329,12 @@ Item {
                 Text {
                     width: parent.width
                     wrapMode: Text.Wrap
-                    text: qsTr("%1 sensors: IMU, compass, barometer").arg(HwView.counts.sensors || 0)
+                    text: qsTr("%1 sensors on the board").arg(HwView.counts.sensors || 0)
                     color: Theme.textMuted
                     font.family: Theme.fontUi; font.pixelSize: 10
                 }
                 Text {
-                    text: qsTr("Click to see them")
+                    text: qsTr("Click for its state")
                     color: Theme.accentBlue
                     font.family: Theme.fontUi; font.pixelSize: 10
                 }
@@ -317,7 +355,7 @@ Item {
         Rectangle { width: parent.width; height: 1; color: Theme.borderSubtle }
         readonly property var names: ({ uart: qsTr("SERIAL"), can: "CAN", i2c: "I2C", spi: "SPI", net: qsTr("NETWORK"), pwm: qsTr("SERVO OUTPUTS"), rc: qsTr("RC INPUT"),
                                         analog: qsTr("ANALOG INPUTS"), gpio: qsTr("DIGITAL PINS"), mavlink: "MAVLINK", script: qsTr("LUA SCRIPTS"), virtual: qsTr("DERIVED DATA"), none: qsTr("NO PORT") })
-        readonly property var types: HwView.buses.map(b => b.type).filter((t, i, all) => all.indexOf(t) === i)
+        readonly property var types: HwView.inner.concat(HwView.buses).map(b => b.type).filter((t, i, all) => all.indexOf(t) === i)
         component Sample: Shape {
             id: sample
             property color ink: Theme.textMuted

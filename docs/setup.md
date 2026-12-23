@@ -119,18 +119,31 @@ ArduPilot: [RTK correction](https://ardupilot.org/copter/docs/common-rtk-correct
 
 ### Functional view
 
-A diagram of what the autopilot is set to talk to: the flight controller, its buses and ports, and the
-device on each, drawn from the parameters. It needs all of them: **READ PARAMETERS** loads them if they
-are not there yet. ArduPilot only.
+A diagram of what the autopilot is set to talk to, drawn from the parameters: the flight controller in
+the middle, the sensors on its board at the left, its buses and ports with the device on each at the
+right. It needs all the parameters: **READ PARAMETERS** loads them if they are not there yet. ArduPilot
+only.
 
 | | |
 |-|-|
-| **Boxes** | A bus shows its protocol and baud or bit rate; a device its driver and its I²C address, CAN node or serial rate. Click one for every setting it has; a click on the name of a parameter opens it in [Parameters](#parameters). |
-| **Flight controller** | Firmware, vehicle type and system id. Click it for the board, its id and revision, the IMUs, compasses and barometers with chip, bus and reading, and the subsystems the autopilot reports. |
+| **Boxes** | A bus shows its protocol and baud or bit rate; a device its driver and its I²C address, CAN node or serial rate. |
+| **Flight controller** | Firmware, vehicle type and system id. Click it for the board, its id and revision, every IMU, compass and barometer with chip, bus and reading, and the subsystems the autopilot reports. |
 | **Colour of a box** | **Green**: data goes in or out. **Red**: it is set, and nothing comes from it or the autopilot reports it unhealthy. **Grey**: the vehicle sends nothing that tells. A plain servo never answers: green says the signal goes out to it, no more. |
 | **Lines** | The colour is the type of the bus (serial, CAN, I²C, SPI, network, servo outputs, RC, analog, digital pins, MAVLink, scripts), the dash its number: SERIAL1 and CAN1 have the same dash. The legend is at the bottom. |
+| **SHOW SILENT** | The red boxes and the ports not in use are left out until you ask for them; the number says how many. A box that was green since you opened the page and goes silent stays, in red. |
 | **NO PORT** | Drivers that are set while no port has their protocol: they cannot work until one does. |
 | **DERIVED** | Data the autopilot works out itself, with no device of its own. |
+
+**Changing the settings.** Click a box: the panel lists its parameters, those of the port it is on, and
+under **OTHER PARAMETERS** the rest with the same prefix. Changed values turn orange; **WRITE** sends
+them, **DISCARD** drops them. They are the same changes as in [Parameters](#parameters), where a click on
+the name takes you. Disarmed only. Where a parameter needs it, the panel offers the **REBOOT**. After
+giving a port or a sensor a new type, reboot and press **READ AGAIN**: ArduPilot shows some parameters
+only then. To put a new device on a free port, press **SHOW SILENT** and click the port.
+
+{: .warning }
+> Changing the protocol or the baud rate of the port your own link is on cuts the link at the next
+> reboot.
 
 The page asks for more messages while it is open, and gives the rates back when you leave it. The bytes
 through the serial ports come from `@SYS/uarts.txt` (MAVLink FTP), and with the vehicle disarmed the

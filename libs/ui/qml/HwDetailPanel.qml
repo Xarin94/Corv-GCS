@@ -1,13 +1,31 @@
 // The panel of the box chosen in SETUP → FUNCTIONAL VIEW: its state and why, its settings with the
-// parameter each comes from; of the flight controller, the sensors on it and the subsystems too.
+// parameter each comes from, to be changed there; of the flight controller, the sensors and the
+// subsystems too. The changes are those of SETUP → PARAMETERS: they wait there too until written.
 import QtQuick
 import QtQuick.Controls.Basic
+import Corv.Ui
 
 Rectangle {
     id: panel
     property var info: ({})
     readonly property bool isFc: info.id === "fc"
     signal closed()
+    property int rev: 0
+    readonly property var names: HwView.settings.reduce((all, s) => all.concat(s.rows.map(r => r.name)), [])
+    readonly property var edited: Params.metaRev >= 0 && rev >= 0 ? names.filter(n => Params.meta(n).edited) : []
+    // Written now and in force only at the next start of the autopilot
+    property bool rebootDue: false
+    Connections {
+        target: Params
+        function onListChanged() { ++panel.rev }
+    }
+    Connections {
+        target: HwView
+        function onSettingsChanged() { flick.contentY = Math.min(flick.contentY, Math.max(0, flick.contentHeight - flick.height)) }
+        function onSelectedChanged() { flick.contentY = 0; col.unfolded = ({}) }
+    }
+    // What the autopilot writes itself: shown, not to be typed
+    function fixed(name, info) { return !!info.readOnly || /^(COMPASS|BARO|INS|ARSPD).*(DEVID|DEV_ID|_ID)\d*$/.test(name) }
     signal openParam(string name)
 
     function stateColor(st) { return st === 1 ? Theme.accentGreen : st === 2 ? Theme.accentRed : Theme.textDim }
@@ -32,6 +50,7 @@ Rectangle {
         id: flick
         anchors.fill: parent
         anchors.leftMargin: 1
+        anchors.bottomMargin: foot.visible ? foot.height : 0
         contentHeight: col.implicitHeight + 32
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -42,6 +61,7 @@ Rectangle {
         }
         Column {
             id: col
+            property var unfolded: ({})
             x: 16; y: 14
             width: flick.width - 32
 
@@ -184,39 +204,24 @@ Rectangle {
                 }
             }
 
-            // ── Settings ──
-            Heading { visible: (panel.info.facts || []).length > 0; text: panel.isFc ? qsTr("BOARD AND FIRMWARE") : qsTr("SETTINGS") }
+            // ── What it says of itself ──
+            Heading { visible: told.count > 0; text: panel.isFc ? qsTr("BOARD AND FIRMWARE") : qsTr("INFORMATION") }
             Repeater {
-                model: panel.info.facts || []
+                id: told
+                model: (panel.info.facts || []).filter(f => f.param.length === 0)
                 delegate: Item {
                     id: fact
                     required property var modelData
-                    readonly property bool linked: modelData.param.length > 0
                     width: col.width
-                    height: Math.max(factValue.implicitHeight, factName.height) + 11
+                    height: factValue.implicitHeight + 11
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.borderSubtle }
-                    Column {
-                        id: factName
+                    Text {
                         y: 5
                         width: parent.width * 0.44
-                        Text {
-                            width: parent.width
-                            elide: Text.ElideRight
-                            text: Theme.tr(fact.modelData.name)
-                            color: Theme.textMuted
-                            font.family: Theme.fontUi; font.pixelSize: 11
-                        }
-                        Text {
-                            visible: fact.linked
-                            width: parent.width
-                            elide: Text.ElideRight
-                            text: fact.modelData.param
-                            color: paramHover.hovered ? Theme.accentBlue : Theme.textDim
-                            font.family: Theme.fontData; font.pixelSize: 9
-                            font.underline: paramHover.hovered
-                            HoverHandler { id: paramHover; cursorShape: Qt.PointingHandCursor }
-                            TapHandler { onTapped: panel.openParam(fact.modelData.param) }
-                        }
+                        elide: Text.ElideRight
+                        text: Theme.tr(fact.modelData.name)
+                        color: Theme.textMuted
+                        font.family: Theme.fontUi; font.pixelSize: 11
                     }
                     Text {
                         id: factValue
@@ -231,6 +236,176 @@ Rectangle {
                     }
                 }
             }
+
+            // ── Its parameters, those of its port, and the rest of both ──
+            Text {
+                visible: HwView.armed && panel.names.length > 0
+                width: parent.width
+                topPadding: 12
+                wrapMode: Text.Wrap
+                text: qsTr("Disarm to change the settings")
+                color: Theme.accentOrange
+                font.family: Theme.fontUi; font.pixelSize: 11
+            }
+            Repeater {
+                model: HwView.settings
+                delegate: Column {
+                    id: section
+                    required property var modelData
+                    required property int index
+                    readonly property bool more: modelData.title === "OTHER PARAMETERS"
+                    readonly property bool open: !more || !!col.unfolded[index]
+                    width: col.width
+                    Item {
+                        width: parent.width
+                        height: sectionTitle.implicitHeight
+                        Heading {
+                            id: sectionTitle
+                            text: Theme.tr(section.modelData.title) + (section.modelData.port.length > 0 ? " · " + section.modelData.port : "") + (section.more ? " (" + section.modelData.rows.length + ")" : "")
+                            color: moreHover.hovered && section.more ? Theme.textMain : Theme.textMuted
+                        }
+                        Text {
+                            visible: section.more
+                            anchors.right: parent.right; anchors.baseline: sectionTitle.baseline
+                            text: section.open ? "–" : "+"
+                            color: Theme.textMuted
+                            font.family: Theme.fontData; font.pixelSize: 14
+                        }
+                        HoverHandler { id: moreHover; enabled: section.more; cursorShape: Qt.PointingHandCursor }
+                        TapHandler {
+                            enabled: section.more
+                            onTapped: { const u = Object.assign({}, col.unfolded); u[section.index] = !u[section.index]; col.unfolded = u }
+                        }
+                    }
+                    Repeater {
+                        model: section.open ? section.modelData.rows : []
+                        delegate: Item {
+                            id: row
+                            required property var modelData
+                            readonly property string name: modelData.name
+                            readonly property var info: Params.metaRev >= 0 && panel.rev >= 0 ? Params.meta(name) : ({})
+                            readonly property bool fixed: panel.fixed(name, info)
+                            readonly property bool list: !fixed && info.kind === "values" && (info.values || []).length > 0
+                            readonly property bool bits: !fixed && info.kind === "bitmask"
+                            objectName: "hwParam_" + name
+                            width: section.width
+                            height: 38
+                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.borderSubtle }
+                            Column {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 168
+                                spacing: 1
+                                Text {
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    text: row.modelData.label.length > 0 ? Theme.tr(row.modelData.label) : (row.info.title || row.name)
+                                    color: Theme.textMutedBright
+                                    font.family: Theme.fontUi; font.pixelSize: 11
+                                }
+                                Text {
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    text: row.name
+                                    color: nameHover.hovered ? Theme.accentBlue : Theme.textDim
+                                    font.family: Theme.fontData; font.pixelSize: 9
+                                    font.underline: nameHover.hovered
+                                    HoverHandler { id: nameHover; cursorShape: Qt.PointingHandCursor }
+                                    TapHandler { onTapped: panel.openParam(row.name) }
+                                    HoverTip { text: [row.info.description || "", row.info.range ? row.info.range + " " + (row.info.units || "") : "", row.info.reboot ? qsTr("Takes effect after a reboot") : ""].filter(t => t.length > 0).join("\n") }
+                                }
+                            }
+                            Text {
+                                visible: row.fixed
+                                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                text: row.info.value || ""
+                                color: Theme.textMuted
+                                font.family: Theme.fontData; font.pixelSize: 11
+                            }
+                            CfgSelect {
+                                visible: row.list
+                                enabled: !HwView.armed
+                                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                width: 160; height: 24
+                                popupMinWidth: 260
+                                // The value of now too when the documentation does not list it
+                                options: {
+                                    if (!row.list) return []
+                                    const all = row.info.values.map(v => ({ value: v.value, label: v.value + ": " + v.label }))
+                                    return all.some(o => o.value === row.info.current) ? all : [{ value: row.info.current, label: row.info.current + ": (not listed)" }].concat(all)
+                                }
+                                value: row.info.current || ""
+                                onPicked: (v) => Params.setEdit(row.name, v)
+                                Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: "transparent"; visible: !!row.info.edited; border.color: Theme.accentOrange; border.width: 1 }
+                            }
+                            CfgInput {
+                                visible: !row.fixed && !row.list
+                                enabled: !HwView.armed
+                                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                anchors.rightMargin: row.bits ? 30 : 0
+                                width: row.bits ? 130 : 160; height: 24
+                                text: row.info.current || ""
+                                frame: row.info.outOfRange ? Theme.statusRed : row.info.edited ? Theme.accentOrange : Theme.borderInput
+                                onCommitted: (t) => { Params.setEdit(row.name, t); text = Qt.binding(() => row.info.current || "") }
+                            }
+                            GcsButton {
+                                visible: row.bits
+                                enabled: !HwView.armed
+                                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                width: 26; height: 24
+                                text: "▦"
+                                fontSize: 11.5
+                                tip: "Edit the bits"
+                                onClicked: bitmask.openFor(row.name)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    BitmaskEditor { id: bitmask }
+
+    // ── Write ──
+    Rectangle {
+        id: foot
+        visible: panel.edited.length > 0 || panel.rebootDue
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        width: parent.width - 1; height: 46
+        color: Theme.bgDrawer
+        Rectangle { width: parent.width; height: 1; color: Theme.borderAccent }
+        Row {
+            visible: panel.edited.length > 0
+            x: 16; anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
+            GcsButton {
+                objectName: "hwWrite"
+                width: 150; height: 28
+                primary: true
+                enabled: !HwView.armed && Params.linkReady
+                text: "WRITE (" + panel.edited.length + ")"
+                onClicked: {
+                    if (panel.edited.some(n => Params.meta(n).reboot)) panel.rebootDue = true
+                    Params.writeNamed(panel.edited)
+                }
+            }
+            GcsButton { objectName: "hwDiscard"; width: 100; height: 28; text: "DISCARD"; onClicked: Params.discard(panel.edited) }
+        }
+        Text {
+            visible: panel.edited.length === 0
+            x: 16; anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - 142
+            wrapMode: Text.Wrap
+            text: qsTr("Takes effect after a reboot")
+            color: Theme.accentOrange
+            font.family: Theme.fontUi; font.pixelSize: 11
+        }
+        GcsButton {
+            visible: panel.edited.length === 0
+            anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter
+            width: 100; height: 28
+            text: "REBOOT"
+            onClicked: { Gcs.rebootAutopilot(); panel.rebootDue = false }
         }
     }
 }

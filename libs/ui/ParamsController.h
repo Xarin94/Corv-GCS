@@ -46,6 +46,7 @@ public:
     /// The text typed in a row: true when it parses and differs from the vehicle's value.
     bool setEdit(const QString &name, const QString &text);
     QHash<QString, double> edits() const { return m_edits; }
+    void drop(const QStringList &names);
 
 private:
     /// The value shown: the one typed, else the vehicle's.
@@ -154,6 +155,9 @@ public:
     Q_INVOKABLE void readAll();
     Q_INVOKABLE void cancelRead();
     Q_INVOKABLE void writeChanged();
+    /// Of the edits, those of `names` only: written, or dropped. The others wait for WRITE CHANGED.
+    Q_INVOKABLE void writeNamed(const QStringList &names);
+    Q_INVOKABLE void discard(const QStringList &names);
     Q_INVOKABLE bool setEdit(const QString &name, const QString &text);
     Q_INVOKABLE void saveFile(const QUrl &file);
     Q_INVOKABLE void loadFile(const QUrl &file);

@@ -189,6 +189,15 @@ bool ParamTableModel::setEdit(const QString &name, const QString &text)
     return m_edits.contains(name);
 }
 
+void ParamTableModel::drop(const QStringList &names)
+{
+    for (const QString &n : names) {
+        if (!m_edits.remove(n)) continue;
+        m_editText.remove(n);
+        if (const qsizetype row = m_rows.indexOf(n); row >= 0) emit dataChanged(index(int(row)), index(int(row)));
+    }
+}
+
 // ── Catalog ──────────────────────────────────────────────────────────────────
 
 ParamCatalogModel::ParamCatalogModel(ParamStore *store, QObject *parent) : QAbstractListModel(parent), m_store(store) {}
@@ -499,14 +508,32 @@ void ParamsController::writeChanged()
         DialogHub::toast(u"No parameters changed. Edit values first."_s);
         return;
     }
+    writeNamed(edits.keys());
+}
+
+void ParamsController::writeNamed(const QStringList &names)
+{
+    const QHash<QString, double> edits = m_table.edits();
     QList<QPair<QString, double>> list;
-    for (auto it = edits.cbegin(); it != edits.cend(); ++it) list.append({it.key(), it.value()});
+    for (const QString &n : names)
+        if (edits.contains(n)) list.append({n, edits.value(n)});
+    if (list.isEmpty()) return;
     std::sort(list.begin(), list.end());
     m_store->writeMany(list, [this](int written, int total) {
         DialogHub::toast(u"Written %1/%2 parameters"_s.arg(written).arg(total));
         m_table.refresh();
         emit listChanged();
+        ++m_metaRev;
+        emit metaChanged();
     });
+}
+
+void ParamsController::discard(const QStringList &names)
+{
+    m_table.drop(names);
+    emit listChanged();
+    ++m_metaRev;
+    emit metaChanged();
 }
 
 bool ParamsController::setEdit(const QString &name, const QString &text)

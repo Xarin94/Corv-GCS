@@ -302,6 +302,7 @@ struct Port {
     QList<Fact> facts;
     QList<Node> devices;
     QStringList taken;        // families that read it
+        QStringList groups;
 };
 
 struct CanPort {
@@ -400,6 +401,7 @@ private:
             common(port, base + "PROTOCOL"_L1, base + "BAUD"_L1);
             if (const auto o = p(base + "OPTIONS"_L1); o && *o > 0) port.facts << Fact{u"Options"_s, bits(base + "OPTIONS"_L1, *o), base + "OPTIONS"_L1};
             fact(port.facts, u"Flow control"_s, u"BRD_SER%1_RTSCTS"_s.arg(n));
+            port.groups << base;
             if (m_live.uarts && m_live.uarts->contains(n)) {
                 const UartRate r = m_live.uarts->value(n);
                 port.facts.prepend(Fact{u"Hardware"_s, r.hardware, {}});
@@ -407,6 +409,7 @@ private:
             }
             if (port.protocol < 0) {
                 m_map.freePorts << port.title;
+                m_idle << port;
                 continue;
             }
             m_ports << port;
@@ -420,6 +423,7 @@ private:
                 port.title = u"NET_P%1"_s.arg(n);
                 port.type = Net;
                 port.number = n;
+                port.groups << base;
                 fact(port.facts, u"Type"_s, base + "TYPE"_L1);
                 port.facts << Fact{u"Address"_s, ip(base + "IP"_L1) + ':'_L1 + QString::number(pi(base + "PORT"_L1)), base + "IP0"_L1};
                 common(port, base + "PROTOCOL"_L1, {});
@@ -437,6 +441,7 @@ private:
                 port.title = u"CAN_D%1_UC_S%2"_s.arg(d).arg(s);
                 port.type = Can;
                 port.number = d;
+                port.groups << base;
                 fact(port.facts, u"Node"_s, base + "NOD"_L1);
                 fact(port.facts, u"Port of the node"_s, base + "IDX"_L1, true);
                 common(port, base + "PRO"_L1, base + "BD"_L1);
@@ -604,6 +609,7 @@ private:
             if (n.name.isEmpty()) n.name = u"type %1"_s.arg(type);
             n.facts << Fact{u"Driver"_s, u"%1 · %2"_s.arg(type).arg(n.name), param};
             for (const QString &what : f.facts) fact(n.facts, factName(what), sibling(param, what));
+            n.groups << param.left(param.lastIndexOf('_'_L1) + 1);
 
             const Verdict own = evidence(id, i, type);
             if (d == f.drivers.end()) {
@@ -955,6 +961,8 @@ private:
             }
             settle(n, v);
             m_map.sensors << n;
+            const DevId d = DevId::of(a ? a : g);
+            sensorOnBus(n, d, d.bus == 3 || d.bus == 5 || d.bus == 6);
         }
 
         // Compasses
@@ -971,10 +979,10 @@ private:
                 where(n, d, u"compass"_s);
                 fact(n.facts, u"Device id"_s, u"COMPASS_DEV_ID"_s + n1);
                 Verdict v;
-                bool external = d.bus == 3 || d.bus == 5 || d.bus == 6;
+                bool external = false;
                 if (i < 3) {
                     const QString ext = i == 0 ? u"COMPASS_EXTERNAL"_s : u"COMPASS_EXTERN%1"_s.arg(i + 1);
-                    external = external || pi(ext) > 0;
+                    external = pi(ext) > 0;
                     fact(n.facts, u"Mounted"_s, ext, true);
                     fact(n.facts, u"In use"_s, u"COMPASS_USE"_s + n1, true);
                     fact(n.facts, u"Orientation"_s, u"COMPASS_ORIENT"_s + n1);
@@ -1035,17 +1043,21 @@ private:
             settle(n, v);
             m_map.sensors << n;
             if (d.bus == 1) n.facts << Fact{u"Mounted"_s, u"on the board or outside, the vehicle does not tell"_s, {}};
-            sensorOnBus(n, d, true);
+            sensorOnBus(n, d, d.bus == 1);
         }
     }
 
-    /// A compass or a barometer that is on a bus of the tree is drawn there too.
+    /// On the board beside the autopilot, off it on its bus.
     void sensorOnBus(Node n, const DevId &d, bool external)
     {
-        if (d.bus == 1) {
+        if (d.bus == 4 || (!external && d.bus != 3 && d.bus != 5 && d.bus != 6)) {
+            const BusType type = d.bus == 1 ? I2c : d.bus == 2 || d.bus == 7 ? Spi : Virtual;
+            m_map.inner << Inner{type, type == Virtual ? -1 : d.number, n};
+        } else if (d.bus == 1) {
             n.detail = hexText(d.address);
-            if (!external) n.detail += u" · on the board"_s;
             shelf(I2c, d.number) << n;
+        } else if (d.bus == 2 || d.bus == 7) {
+            shelf(Spi, d.number) << n;
         } else if (d.bus == 3) {
             onCan(n, kDroneCan, d.number + 1, d.address, {n.state, n.why, n.reading});
         } else if (d.bus == 5 || d.bus == 6) {
@@ -1089,11 +1101,13 @@ private:
             n.title = u"SERVO%1"_s.arg(ch);
             n.name = label(base + "FUNCTION"_L1, fn);
             if (n.name.isEmpty()) n.name = u"function %1"_s.arg(fn);
+            n.groups << base;
             n.facts << Fact{u"Function"_s, u"%1 · %2"_s.arg(fn).arg(n.name), base + "FUNCTION"_L1};
             if (const auto lo = p(base + "MIN"_L1), hi = p(base + "MAX"_L1); lo && hi) {
                 n.detail = u"%1–%2 µs"_s.arg(numText(*lo), numText(*hi));
-                n.facts << Fact{u"Range"_s, n.detail, base + "MIN"_L1};
             }
+            fact(n.facts, u"Minimum"_s, base + "MIN"_L1);
+            fact(n.facts, u"Maximum"_s, base + "MAX"_L1);
             fact(n.facts, u"Trim"_s, base + "TRIM"_L1);
             fact(n.facts, u"Reversed"_s, base + "REVERSED"_L1);
             const bool blheli = blh & (1u << (ch - 1));
@@ -1249,7 +1263,9 @@ private:
             x.name = it->first;
             x.facts << Fact{u"Function"_s, it->first, it->second};
             const QString base = u"RC%1_"_s.arg(ch);
-            if (const auto lo = p(base + "MIN"_L1), hi = p(base + "MAX"_L1); lo && hi) x.facts << Fact{u"Range"_s, u"%1–%2 µs"_s.arg(numText(*lo), numText(*hi)), base + "MIN"_L1};
+            x.groups << base;
+            fact(x.facts, u"Minimum"_s, base + "MIN"_L1);
+            fact(x.facts, u"Maximum"_s, base + "MAX"_L1);
             fact(x.facts, u"Trim"_s, base + "TRIM"_L1);
             fact(x.facts, u"Reversed"_s, base + "REVERSED"_L1);
             const int value = us[ch - 1];
@@ -1278,6 +1294,7 @@ private:
             n.kind = u"RELAY"_s;
             n.title = u"RELAY %1"_s.arg(k);
             n.name = fn ? label(base + "FUNCTION"_L1, *fn) : u"Relay"_s;
+            n.groups << base;
             fact(n.facts, u"Function"_s, base + "FUNCTION"_L1);
             fact(n.facts, u"Pin"_s, pinName, true);
             fact(n.facts, u"Inverted"_s, base + "INVERTED"_L1);
@@ -1446,6 +1463,7 @@ private:
                 const std::pair<const char *, const char *> streams[] = {{"RAW_SENS", "Raw sensors Hz"}, {"EXT_STAT", "Status Hz"}, {"RC_CHAN", "RC and servos Hz"},
                                                                        {"POSITION", "Position Hz"}, {"EXTRA1", "Attitude Hz"}, {"EXTRA2", "HUD Hz"},
                                                                        {"EXTRA3", "Other sensors Hz"}, {"ADSB", "Traffic Hz"}};
+                n.groups << sr;
                 for (const auto &[suffix, name] : streams) fact(n.facts, QLatin1String(name), sr + QLatin1String(suffix));
                 settle(n, t);
                 x.devices.prepend(n);
@@ -1461,6 +1479,10 @@ private:
                 static const QHash<int, const char *> owner = {{kGps, "gps"}, {kRangefinder, "rngfnd"}, {kLidar360, "prx"}, {kBeacon, "bcn"}, {kEfi, "efi"}, {kGenerator, "gen"},
                                                                {kAdsb, "adsb"}, {kAis, "ais"}, {kAhrs, "eahrs"}, {kWinch, "winch"}, {kFlow, "flow"}, {kGimbal, "mnt"}, {kAlexmos, "mnt"}};
                 if (owner.contains(x.protocol)) {
+                    // Where to say which one it is
+                    for (const Family &f : families())
+                        if (QLatin1String(f.id) == QLatin1String(owner[x.protocol]))
+                            for (const QString &t : f.types) fact(n.facts, u"Driver"_s, having(t), true);
                     n.state = State::Dead;
                     n.why = u"The port is set for it, but no driver of the autopilot reads it"_s;
                 }
@@ -1476,9 +1498,23 @@ private:
             const QString hardware = x.serial >= 0 && m_live.uarts ? m_live.uarts->value(x.serial).hardware : QString();
             b.detail = QStringList{hardware, baudText(x.baud)}.filter(QRegularExpression(u"."_s)).join(u" · "_s);
             b.facts = x.facts;
+            b.groups = x.groups;
             settle(b, t);
             if (b.state == State::Unknown && sum(x.devices) == State::Ok) settle(b, {State::Ok, u"Its device answers"_s, {}});
             add(x.type, x.number, b, x.devices);
+        }
+        for (const Port &x : m_idle) {
+            Node b;
+            b.id = x.id;
+            b.kind = u"SERIAL PORT"_s;
+            b.title = x.title;
+            b.name = u"not in use"_s;
+            b.detail = m_live.uarts ? m_live.uarts->value(x.serial).hardware : QString();
+            b.why = u"No protocol is set on this port"_s;
+            b.facts = x.facts;
+            b.groups = x.groups;
+            b.idle = true;
+            add(Uart, x.number, b, {});
         }
     }
 
@@ -1490,6 +1526,7 @@ private:
             b.id = u"can%1"_s.arg(c.number);
             b.kind = u"CAN BUS"_s;
             b.title = u"CAN%1"_s.arg(c.number);
+            b.groups << prt << drv;
             b.name = label(drv + "PROTOCOL"_L1, c.protocol);
             if (b.name.isEmpty()) b.name = u"protocol %1"_s.arg(c.protocol);
             if (c.protocol2 > 0) b.name += u" + "_s + label(drv + "PROTOCOL2"_L1, c.protocol2);
@@ -1547,6 +1584,20 @@ private:
             if (alive) b.facts << Fact{u"Nodes heard"_s, QString::number(alive), {}};
             add(Can, c.number, b, c.devices);
         }
+        for (int n = 1; n <= 3; ++n) {
+            const QString driver = u"CAN_P%1_DRIVER"_s.arg(n);
+            if (!p(driver) || pi(driver) > 0) continue;
+            Node b;
+            b.id = u"can%1"_s.arg(n);
+            b.kind = u"CAN BUS"_s;
+            b.title = u"CAN%1"_s.arg(n);
+            b.name = u"not in use"_s;
+            b.why = u"No driver is set on this port"_s;
+            fact(b.facts, u"Driver"_s, driver, true);
+            b.groups << u"CAN_P%1_"_s.arg(n);
+            b.idle = true;
+            add(Can, n, b, {});
+        }
     }
 
     void finishRest()
@@ -1571,7 +1622,7 @@ private:
                 b = plain(number < 0 ? u"i2cany"_s : u"i2c%1"_s.arg(number), u"I2C BUS"_s, number < 0 ? u"I2C"_s : u"I2C%1"_s.arg(number), devices);
                 b.name = number < 0 ? u"any bus"_s : u"%1 on it"_s.arg(devices.size());
                 break;
-            case Spi: b = plain(u"spi"_s, u"SPI BUS"_s, u"SPI"_s, devices); break;
+            case Spi: b = plain(u"spi%1"_s.arg(number), u"SPI BUS"_s, u"SPI%1"_s.arg(number), devices); break;
             case Net:
                 b = plain(u"net"_s, u"NETWORK"_s, u"NET"_s, devices);
                 b.facts = netFacts();
@@ -1579,6 +1630,7 @@ private:
             case Pwm: {
                 b = plain(u"pwm"_s, u"SERVO OUTPUTS"_s, u"OUTPUTS"_s, devices);
                 b.name = u"%1 in use"_s.arg(std::count_if(devices.begin(), devices.end(), [](const Node &d) { return d.id.startsWith("servo"_L1); }));
+                b.groups << u"SERVO_"_s;
                 fact(b.facts, u"Servo rate Hz"_s, u"SERVO_RATE"_s);
                 if (const QString t = having(u"Q_M_PWM_TYPE|MOT_PWM_TYPE"_s); !t.isEmpty()) fact(b.facts, u"Motor signal"_s, t, true);
                 fact(b.facts, u"DShot ESC type"_s, u"SERVO_DSHOT_ESC"_s);
@@ -1611,6 +1663,7 @@ private:
             b.id = u"rc"_s;
             b.kind = u"RC INPUT"_s;
             b.title = u"RC IN"_s;
+            b.groups << u"RC_"_s;
             b.name = m_rcPort.isEmpty() ? u"receiver input"_s : m_rcPort;
             b.facts = m_rcFacts;
             settle(b, m_rc);
@@ -1716,7 +1769,7 @@ private:
     const Input &m_in;
     const Live &m_live;
     Map m_map;
-    QList<Port> m_ports;
+    QList<Port> m_ports, m_idle;
     QList<CanPort> m_cans;
     QMap<QPair<int, int>, QList<Node>> m_shelves;   // the buses with no settings of their own, by type and number
     QSet<QPair<int, int>> m_claimed;                // DroneCAN nodes a driver is known to use: driver, node

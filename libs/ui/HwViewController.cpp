@@ -2,6 +2,7 @@
 
 #include "core/Clock.h"
 #include "core/DebugLog.h"
+#include "core/Settings.h"
 #include "link/LinkManager.h"
 #include "link/MavFtp.h"
 #include "link/MessageBus.h"
@@ -23,6 +24,7 @@ HwViewController *HwViewController::s_instance = nullptr;
 
 namespace {
 constexpr int kArduPilot = 3;            // MAV_AUTOPILOT_ARDUPILOTMEGA
+constexpr double kSettleMs = 12000;      // by then the traffic of the ports has been read twice
 constexpr double kListenMs = 2500;       // what comes by itself is heard by then
 constexpr double kRoundMs = 4000;        // between two reads of the counters
 constexpr double kCanTurnMs = 9000;      // on each bus, when there are several: a node speaks every second
@@ -85,6 +87,7 @@ HwViewController::HwViewController(LinkManager *link, MessageBus *bus, CommandSe
     connect(params, &ParamStore::readChanged, this, [this] {
         if (m_params->reading() && m_ftp->busy()) m_ftp->cancel(u"reading the parameters"_s);
     });
+    m_hideSilent = Settings::instance().value(u"hw-hide-silent"_s, u"1"_s).toString() != "0"_L1;
     connect(params, &ParamStore::changed, this, [this] { if (m_active) rebuild(); });
     connect(hub, &VehicleHub::selectedVehicleChanged, this, [this](int) {
         giveBack();
@@ -143,6 +146,7 @@ void HwViewController::giveBack()
     m_rates.clear();
     m_asked = false;
     m_openAt = -1;
+    m_heard.clear();
     m_files.clear();
     m_nextRound = 0;
     m_readAt.clear();
@@ -155,6 +159,54 @@ void HwViewController::giveBack()
         it->can.clear();
         it->canHeard.clear();
     }
+}
+
+void HwViewController::setHideSilent(bool on)
+{
+    if (on == m_hideSilent) return;
+    m_hideSilent = on;
+    Settings::instance().setValue(u"hw-hide-silent"_s, on ? u"1"_s : u"0"_s);
+    emit hideSilentChanged();
+    if (m_active) rebuild();
+}
+
+bool HwViewController::armed() const { return m_hub->snapshot()->armed; }
+
+/// What can be set of a box: the parameters it is described with, those of the port it is on, and the
+/// others with its prefix.
+void HwViewController::setSettings(const hw::Node *box, const hw::Node *port)
+{
+    QVariantList out;
+    QSet<QString> seen;
+    const auto section = [&](const QString &title, const QString &of, const QVariantList &rows) {
+        if (!rows.isEmpty()) out << QVariantMap{{u"title"_s, title}, {u"port"_s, of}, {u"rows"_s, rows}};
+    };
+    const auto described = [&](const hw::Node &n) {
+        QVariantList rows;
+        for (const hw::Fact &f : n.facts) {
+            if (f.param.isEmpty() || seen.contains(f.param) || !m_params->find(f.param)) continue;
+            seen << f.param;
+            rows << QVariantMap{{u"name"_s, f.param}, {u"label"_s, f.name}};
+        }
+        return rows;
+    };
+    const auto others = [&](const hw::Node &n) {
+        QVariantList rows;
+        for (const QString &g : n.groups)
+            for (auto it = m_params->all().lower_bound(g); it != m_params->all().end() && it->first.startsWith(g); ++it) {
+                if (seen.contains(it->first)) continue;
+                seen << it->first;
+                rows << QVariantMap{{u"name"_s, it->first}, {u"label"_s, QString()}};
+            }
+        return rows;
+    };
+    if (box) section(u"SETTINGS"_s, {}, described(*box));
+    if (port) section(u"PORT"_s, port->title, described(*port));
+    if (box) section(u"OTHER PARAMETERS"_s, {}, others(*box));
+    if (port) section(u"OTHER PARAMETERS"_s, port->title, others(*port));
+    if (out == m_settings) return;
+    m_settings = out;
+    emit settingsChanged();
 }
 
 void HwViewController::ask(double now)
@@ -315,6 +367,8 @@ void HwViewController::rebuild()
         m_reason = reason;
         m_canRead = canRead;
         m_buses.clear();
+        m_inner.clear();
+        setSettings(nullptr, nullptr);
         m_signature.clear();
         m_liveMap.clear();
         m_detail.clear();
@@ -349,25 +403,50 @@ void HwViewController::rebuild()
 
     // The boxes themselves change seldom, what is in them every second
     QString signature;
-    QVariantList buses;
+    QVariantList buses, inner;
+    int silent = 0;
+    // Left out: dead since the page opened, or a port not in use. Never the one being looked at
+    const auto shown = [&](const QString &key, const hw::Node &n) {
+        // The first seconds do not count: until the traffic of the ports is known, a box may be green for another's data
+        if (n.state == hw::State::Ok && m_openAt >= 0 && live.now - m_openAt > kSettleMs) m_heard << key;
+        if (!n.idle && (n.state != hw::State::Dead || m_heard.contains(key))) return true;
+        ++silent;
+        return !m_hideSilent || key == m_selected;
+    };
     QVariantMap all;
     all[map.fc.id] = box(map.fc);
-    const hw::Node *chosen = m_selected == map.fc.id ? &map.fc : nullptr;
+    const hw::Node *chosen = m_selected == map.fc.id ? &map.fc : nullptr, *chosenPort = nullptr;
+    for (const hw::Inner &x : map.inner) {
+        const QString key = u"in/"_s + x.node.id;
+        all[key] = box(x.node);
+        if (key == m_selected) chosen = &x.node;
+        inner << QVariantMap{{u"key"_s, key}, {u"type"_s, hw::busTypeId(x.type)}, {u"number"_s, x.number}};
+        signature += key + ','_L1;
+    }
     for (const hw::Bus &b : map.buses) {
-        signature += b.node.id + ':'_L1;
         all[b.node.id] = box(b.node);
         if (b.node.id == m_selected) chosen = &b.node;
-        QVariantList devices;
+        QStringList devices;
         for (const hw::Node &d : b.devices) {
             // One device may be on two buses (a receiver on its port and in the RC input): the box is of both
             const QString key = b.node.id + '/'_L1 + d.id;
-            signature += d.id + ','_L1;
             all[key] = box(d);
-            devices << key;
-            if (key == m_selected) chosen = &d;
+            if (key == m_selected) chosen = &d, chosenPort = &b.node;
+            if (shown(key, d)) devices << key;
         }
+        // A bus stays for what is on it
+        const bool alone = devices.isEmpty();
+        const int before = silent;
+        if (!shown(b.node.id, b.node) && alone) continue;
+        if (!alone) silent = before;
+        signature += b.node.id + ':'_L1 + devices.join(','_L1);
         buses << QVariantMap{{u"id"_s, b.node.id}, {u"type"_s, hw::busTypeId(b.type)}, {u"number"_s, b.number}, {u"devices"_s, devices}};
         signature += ';'_L1;
+    }
+    // A device given another driver is another box: its port stays open instead
+    if (!chosen && m_selected.contains('/'_L1)) {
+        const QString port = m_selected.section('/'_L1, 0, 0);
+        QMetaObject::invokeMethod(this, [this, port] { setSelected(m_liveMap.contains(port) ? port : QString()); }, Qt::QueuedConnection);
     }
     QVariantMap detail;
     if (chosen) {
@@ -381,14 +460,16 @@ void HwViewController::rebuild()
             detail[u"systems"_s] = systems;
         }
     }
+    setSettings(chosen, chosenPort);
     m_liveMap = all;
     m_detail = detail;
-    m_counts = {{u"ok"_s, map.ok}, {u"dead"_s, map.dead}, {u"unknown"_s, map.unknown}, {u"params"_s, have}, {u"total"_s, total}, {u"sensors"_s, map.sensors.size()}};
+    m_counts = {{u"ok"_s, map.ok}, {u"dead"_s, map.dead}, {u"unknown"_s, map.unknown}, {u"params"_s, have}, {u"total"_s, total}, {u"sensors"_s, map.inner.size()}, {u"silent"_s, silent}};
     // The contents first: a box finds its own as soon as it is made
     emit liveChanged();
     if (signature != m_signature || !m_reason.isEmpty()) {
         m_signature = signature;
         m_buses = buses;
+        m_inner = inner;
         m_reason.clear();
         m_canRead = false;
         emit treeChanged();

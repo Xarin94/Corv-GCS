@@ -49,6 +49,8 @@ struct Node {
     QString why;      // a fixed text, so that it can be translated
     QString reading;  // what it reads now: "3D fix · 14 sat"
     QList<Fact> facts;
+    QStringList groups;   // the prefixes of its parameters: "RNGFND2_"
+    bool idle = false;    // a port nobody uses: there to be set, silent on purpose
 };
 
 struct Bus {
@@ -58,9 +60,16 @@ struct Bus {
     QList<Node> devices;
 };
 
+/// A sensor on the board of the autopilot, and what connects it.
+struct Inner {
+    BusType type;
+    int number;
+    Node node;
+};
 struct Map {
     Node fc;
     QList<Node> sensors;     // IMUs, barometers and compasses, those on the board and the others
+    QList<Inner> inner;      // of them, those on the board
     QList<Node> systems;     // the health bits of SYS_STATUS
     QList<Bus> buses;
     QStringList freePorts;   // serial ports with no protocol

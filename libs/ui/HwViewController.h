@@ -17,6 +17,7 @@
 #include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
+#include <QSet>
 #include <QQmlEngine>
 #include <QTimer>
 #include <QVariantList>
@@ -45,8 +46,16 @@ class HwViewController : public QObject
     /// [{id, type, number, devices: [{id}]}]: changes only when a box comes or goes.
     Q_PROPERTY(QVariantList buses READ buses NOTIFY treeChanged)
     /// Of each box, by id: {kind, title, name, detail, state (0 unknown, 1 ok, 2 dead), why, reading}
+    /// The sensors on the board: [{key, type, number}], the boxes on the other side of the autopilot.
+    Q_PROPERTY(QVariantList inner READ inner NOTIFY treeChanged)
+    /// The boxes nothing comes from are left out, and the ports not in use. One that has been heard
+    /// since the page opened stays: that it went silent is worth seeing.
+    Q_PROPERTY(bool hideSilent READ hideSilent WRITE setHideSilent NOTIFY hideSilentChanged)
+    /// The parameters of the selected box, to be set: [{title, port, rows: [{name, label}]}]. Changes with the box, not with the values.
+    Q_PROPERTY(QVariantList settings READ settings NOTIFY settingsChanged)
+    Q_PROPERTY(bool armed READ armed NOTIFY liveChanged)
     Q_PROPERTY(QVariantMap live READ live NOTIFY liveChanged)
-    /// {ok, dead, unknown, params, total}
+    /// {ok, dead, unknown, params, total, silent (boxes hideSilent leaves out)}
     Q_PROPERTY(QVariantMap counts READ counts NOTIFY liveChanged)
     /// The box whose panel is open: "" none, "fc" the autopilot.
     Q_PROPERTY(QString selected READ selected WRITE setSelected NOTIFY selectedChanged)
@@ -64,6 +73,11 @@ public:
     QString reason() const { return m_reason; }
     bool canRead() const { return m_canRead; }
     QVariantList buses() const { return m_buses; }
+    QVariantList inner() const { return m_inner; }
+    bool hideSilent() const { return m_hideSilent; }
+    void setHideSilent(bool on);
+    QVariantList settings() const { return m_settings; }
+    bool armed() const;
     QVariantMap live() const { return m_liveMap; }
     QVariantMap counts() const { return m_counts; }
     QString selected() const { return m_selected; }
@@ -77,6 +91,8 @@ signals:
     void treeChanged();
     void liveChanged();
     void selectedChanged();
+    void hideSilentChanged();
+    void settingsChanged();
 
 private:
     void tick();
@@ -88,6 +104,7 @@ private:
     void stopCan();
     void giveBack();
     bool alive() const;
+    void setSettings(const hw::Node *box, const hw::Node *port);
 
     LinkManager *m_link;
     CommandSender *m_cmd;
@@ -98,7 +115,9 @@ private:
 
     bool m_active = false, m_canRead = false;
     QString m_reason, m_selected, m_signature;
-    QVariantList m_buses;
+    QVariantList m_buses, m_inner, m_settings;
+    bool m_hideSilent = true;
+    QSet<QString> m_heard;             // the boxes that have been active since the page opened
     QVariantMap m_liveMap, m_counts, m_detail;
     QTimer m_timer;
 

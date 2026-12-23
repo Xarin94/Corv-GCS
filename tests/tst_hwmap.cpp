@@ -217,8 +217,8 @@ private slots:
         QCOMPARE(device(map, "i2c1", "mag1")->name, QStringLiteral("IST8310"));
         QCOMPARE(device(map, "i2c1", "mag1")->detail, QStringLiteral("0x0E"));
         QCOMPARE(device(map, "i2c1", "mag1")->state, State::Ok);
-        QCOMPARE(device(map, "i2c0", "mag2")->state, State::Dead);   // its field is zero
-        QVERIFY(device(map, "i2c0", "mag2")->detail.contains(QStringLiteral("on the board")));
+        QCOMPARE(named(map.sensors, "mag2")->state, State::Dead);   // its field is zero
+        QVERIFY(!device(map, "i2c0", "mag2"));                     // on the board: beside the autopilot
         QCOMPARE(device(map, "i2c0", "baro1")->name, QStringLiteral("MS5611"));
         QCOMPARE(device(map, "i2c0", "baro1")->state, State::Unknown);
     }
@@ -232,6 +232,36 @@ private slots:
         QCOMPARE(map.sensors.size(), 1);
         QCOMPARE(map.sensors.first().state, State::Unknown);
         QVERIFY(std::none_of(map.buses.begin(), map.buses.end(), [](const Bus &b) { return b.type == BusType::None; }));
+    }
+
+    void boardAndOutside()
+    {
+        // The same chip on SPI: on the board, or outside when the parameters say so. Bus type 2 SPI, 1 I2C
+        const auto id = [](int type, int bus, int address, int devtype) { return double(type | bus << 3 | address << 8 | devtype << 16); };
+        Rig r;
+        r.p = {{"INS_ACC_ID", id(2, 1, 3, 0x38)}, {"COMPASS_DEV_ID", id(1, 0, 0x0E, 0x0A)}, {"COMPASS_EXTERNAL", 1}, {"COMPASS_DEV_ID2", id(1, 1, 0x0E, 0x0A)}, {"COMPASS_EXTERN2", 0}};
+        const Map map = r.build();
+        QCOMPARE(map.inner.size(), 2);
+        QCOMPARE(map.inner[0].node.id, QStringLiteral("imu1"));
+        QCOMPARE(map.inner[0].type, BusType::Spi);
+        QCOMPARE(map.inner[1].node.id, QStringLiteral("mag2"));
+        QVERIFY(device(map, "i2c0", "mag1"));
+        QVERIFY(!device(map, "i2c1", "mag2"));
+    }
+
+    void portsNotInUse()
+    {
+        Rig r;
+        r.p = {{"SERIAL1_PROTOCOL", 2}, {"SERIAL2_PROTOCOL", -1}, {"CAN_P1_DRIVER", 0}};
+        const Map map = r.build();
+        const auto bus = [&](const char *id) {
+            const auto it = std::find_if(map.buses.begin(), map.buses.end(), [id](const Bus &b) { return b.node.id == QLatin1String(id); });
+            return it == map.buses.end() ? nullptr : &*it;
+        };
+        QVERIFY(bus("serial1") && !bus("serial1")->node.idle);
+        QVERIFY(bus("serial2") && bus("serial2")->node.idle && bus("can1")->node.idle);
+        QCOMPARE(bus("serial2")->node.groups, QStringList{"SERIAL2_"});
+        QCOMPARE(bus("can1")->node.state, State::Unknown);
     }
 
     void batteryStates()
