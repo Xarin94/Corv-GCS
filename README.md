@@ -39,8 +39,8 @@ INAV and Betaflight boards over MSP.
 ## First person, over real terrain
 
 The view from the aircraft, with the satellite imagery laid on the elevation model and an
-aviation-style head-up display over it: pitch ladder, bank arc, flight-path marker, heading tape
-and vertical speed, drawn with the conventions of airliner and Garmin displays. The imagery near
+aviation-style head-up display over it: pitch ladder, bank arc, flight-path marker, speed
+and altitude tapes, compass, drawn with the conventions of airliner and Garmin displays. The imagery near
 the vehicle is as sharp as on the 2D map, down to 10 cm per pixel.
 
 Between two telemetry samples the view moves on the vehicle's own speed, acceleration and rotation
