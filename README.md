@@ -34,7 +34,7 @@ INAV and Betaflight boards over MSP.
 ![First person over Innsbruck, satellite imagery on the terrain](docs/images/flight-hud.jpg)
 
 *Every picture on this page is the program itself, flying ArduPilot in simulation: a jet at
-1470 m over Innsbruck, a copter surveying a slope above Lake Garda.*
+1480 m over Innsbruck, a copter surveying a slope above Lake Garda.*
 
 ## First person, over real terrain
 

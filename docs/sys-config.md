@@ -226,7 +226,7 @@ For a search: the ground the camera has already shown well enough is marked on t
 
 ![The strip searched along a straight flight, on the satellite imagery](images/sar-survey.jpg)
 
-*A recorded flight, shown over Innsbruck.*
+*A copter in simulation over Innsbruck, 100 m above the ground, the gimbal tilted down.*
 
 | Field | Default | What it is |
 |-------|---------|------------|

@@ -60,7 +60,7 @@ The tabs along the top:
 | **SETUP** | Connection, calibration, failsafes, tuning, parameters, simulator, LiDAR, ROS — see [Vehicle setup](setup.md) |
 | **SYS CONFIG** | Flight stack, navigation mode, language, 3D model, HUD fields, offline data, stream rates — see [GCS settings](sys-config.md) |
 
-On the flight screen, the **GCS OPTIONS** tab on the right edge opens the [side panel](side-panel.md): set
+On the flight screen, the **GCS OPTIONS** tab on the left edge opens the [side panel](side-panel.md): set
 home, reboot, mute the GCS, ADS-B traffic, RTL options, a target, the message log and log replay.
 The window has no frame: move the mouse to the top edge for the minimise / maximise / close buttons.
 
@@ -152,7 +152,7 @@ already has it:
 ![A second vehicle with SYS ID 1 is refused](images/multi-vehicle/miltimavFPV.jpg)
 
 **The primary vehicle** is the one the screens are about: HUD, data cells, side panel, command
-bar. The **SYS ID selector** in the header, next to FPS, shows its colour, its ID and how many
+bar. The **SYS ID selector** in the header, beside the status, shows its colour, its ID and how many
 vehicles are connected; open it to list them all with their type and state (**PRIMARY**, **ARM**,
 **LIVE**, or **LOST** when no longer heard) and click one to make it primary. A lone vehicle is
 always the primary; when the primary's link is closed, the vehicle with the lowest SYS ID left
@@ -165,7 +165,7 @@ square in its list colour with its own trail, the height difference (ΔH) and th
 primary beside it — drawn like [ADS-B traffic](flight-screen.md#ads-b-traffic), which keeps showing
 alongside. The primary keeps the red trail, the home and the 3D model of its airframe.
 
-![SYS ID 2 primary: SYS ID 1 and the rover as squares, an ADS-B aircraft beside them](images/multi-vehicle/04-3d-primario-id2-e-adsb.jpg)
+![SYS ID 2 primary: SYS ID 1 and the rover as squares, each with its trail](images/multi-vehicle/04-3d-primario-id2-e-adsb.jpg)
 
 What follows the primary:
 

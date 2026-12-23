@@ -30,7 +30,7 @@ is where a grid, a water surface and a zero plane can be drawn without hiding an
 The 3D view draws the mission the way the Flight Plan page does, in the same colours, so the two
 read alike. A survey is one figure, not three hundred waypoints.
 
-![A survey with its circle, corridor and perimeter in the 3D view](images/3d-mission.jpg)
+![A survey with its circle and corridor in the 3D view](images/3d-mission.jpg)
 
 | Item | Drawn as |
 |------|----------|
@@ -134,6 +134,8 @@ and treated as that water, with the surface grid and no clipping.
 ### A real dive
 
 ![Real BlueROV2 dive replayed](images/rov-real-log.jpg)
+
+*Taken with version 1 of the GCS.*
 
 A BlueROV2 Heavy (ArduSub 4.7.1, Cerulean Tracker 650 USBL, Ping360) diving a flooded quarry to
 21.7 m, from logs its operator shared on the

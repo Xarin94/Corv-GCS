@@ -28,7 +28,7 @@ vehicle does with it.
 
 ## What it looks like
 
-The pictures are the program itself, flying ArduPilot in simulation: a jet at 1470 m over
+The pictures are the program itself, flying ArduPilot in simulation: a jet at 1480 m over
 Innsbruck, a copter surveying a slope above Lake Garda. Each links to the chapter that explains it.
 
 ### First person with synthetic vision

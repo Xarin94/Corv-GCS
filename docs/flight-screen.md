@@ -204,7 +204,7 @@ the relative navigation frame — see [3D view, water and ROVs](3D-NAVIGATION.md
   — details in [3D view, water and ROVs](3D-NAVIGATION.md#1-the-mission-in-3d).
 - **Home**: a ring on the ground, a pole and the H symbol.
 - **Trail**: the path already flown, a thick red line. **CLEAR TRAIL** in the
-  [side panel](side-panel.md#gcs-options) erases it; it also restarts by itself after a jump of more
+  [side panel](side-panel.md#actions) erases it; it also restarts by itself after a jump of more
   than 2 km (a new connection, a log loaded).
 - **Target**: a red pole with a sphere and a ring, where you placed it from the
   [side panel](side-panel.md#target).
@@ -366,7 +366,7 @@ NOTAM (most US TFRs) are not included.
 ![EKF status](images/ekf-status.jpg)
 
 The **EKF STATUS** tab on the left edge of the flight view (▶) slides a black bar out down the left
-side, as the side panel's GCS OPTIONS tab does on the right; its ◀ closes it again. The bar is
+side, as the side panel's GCS OPTIONS tab does; its tab closes it again. The bar is
 reopened at the next start if it was open. The 3D view, the HUD and the mini-map move right to make room. It
 holds three charts of the **last 20 s** of ArduPilot's EKF3, and a header with the
 solutions the filter itself flags as good (✓, green) or bad (✕, red). Under each chart the legend
@@ -736,7 +736,7 @@ Each mark shows up:
   error (amber above 25 m; ▱ on the flat ground). The mouse on the coordinates gives the time, the
   distance from the camera and the ground's height. A click on a row picks the mark (cyan
   everywhere); the buttons on the right make it the [GCS target](side-panel.md#target) (distance and direction
-  in the command bar), copy its coordinates, or delete it. **CLEAR** deletes them all, after asking.
+  in the NAVIGATION card), copy its coordinates, or delete it. **CLEAR** deletes them all, after asking.
 
 The marks are saved and come back at the next start.
 
