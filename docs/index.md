@@ -106,7 +106,7 @@ The mini-map swaps with the 3D view, and the EKF STATUS bar opens beside it:
 | [Radio link planning](radio-link.md) | Coverage over the terrain, Fresnel zone, the link profile along the route |
 | [3D view, water and ROVs](3D-NAVIGATION.md) | The mission in 3D, the low-altitude grid, lakes and seas, ROVs, navigation without GPS |
 | [Vehicle setup (SETUP)](setup.md) | Every SETUP page field by field: connection, cellular link, telemetry forwarding, RTK, the functional view of the buses and sensors, calibrations, joystick, flight modes, failsafes, servos and relays, tuning, parameters |
-| [GCS settings (SYS CONFIG)](sys-config.md) | Every SYS CONFIG panel: flight stack, navigation, rotor load, stream rates, 3D view (model, terrain, frame rate, satellite detail), HUD fields, camera stream, airspace (ADS-B, geo zones), battery gauge, offline download, FFT from logs, language and debug log |
+| [GCS settings (SYS CONFIG)](sys-config.md) | Every SYS CONFIG panel: flight stack, navigation, rotor load, stream rates, 3D view (model, terrain, frame rate, satellite detail), HUD fields, SAR survey, airspace (ADS-B, geo zones), battery gauge, offline download, FFT from logs, language and debug log |
 | [Simulator](simulator.md) | ArduPilot SITL with one click, the survey boat and the ROV on Lake Garda, connecting to your own simulator |
 | [LiDAR point cloud](LIDAR.md) | Livox Mid-360 mapping: network, mounting, telemetry lag, saving `.ply` |
 | [ROS surface](ROS.md) | LiDAR, echo sounder and sonar from ROS (rosbridge): how to set it up step by step, every setting, the strip, troubleshooting, worked examples (aerial LiDAR, SLAM map, echo sounder, survey sonar, ROV in a cave) |

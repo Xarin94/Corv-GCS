@@ -8,8 +8,10 @@
 #include "ui/CameraGeoController.h"
 #include "vehicle/VehicleHub.h"
 #include "video/AdbScreen.h"
+#include "video/DjiLive.h"
 #include "video/FpvStream.h"
 
+#include <QHostAddress>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <algorithm>
@@ -47,6 +49,11 @@ FpvController::FpvController(const VehicleHub *hub, QObject *parent) : QObject(p
         if (m_mode == 0 && !quiet) m_mode = 1;
         emit changed();
         if (!quiet) showStatus(u"Stream connected"_s);
+    });
+    connect(m_stream, &FpvStream::waiting, this, [this](const QString &hint) {
+        if (!m_connecting) return;
+        m_hint = hint;
+        if (!m_quiet) showStatus(hint, false, true);
     });
     connect(m_stream, &FpvStream::ended, this, [this](bool wasStarted, const QString &error) {
         if (!m_connecting && !m_connected) return;
@@ -88,13 +95,25 @@ FpvController::~FpvController()
 
 bool FpvController::available() const { return VideoDecoder::available(); }
 
-bool FpvController::djiUsb() const
+QString FpvController::sourceName() const
 {
-    const QString source = settings().value(u"source"_s).toString();
-    if (source == "dji-usb"_L1) return true;
-    if (source == "rtsp"_L1 || !m_hub) return false;
+    const QJsonObject o = settings();
+    const QString chosen = o.value(u"source"_s).toString();
+    if (chosen == "rtsp"_L1 || chosen == "auto"_L1 || chosen == "dji-usb"_L1 || chosen == "dji-live"_L1) return chosen;
+    // The standard is the live stream of DJI Fly. Up to 2.2.3 it was "auto", which was not written: who gave
+    // the address of a camera on the network keeps it
+    const QString ip = o.value(u"ip"_s).toString().trimmed();
+    return ip.isEmpty() || QHostAddress(ip).isLoopback() || ip == "localhost"_L1 ? u"dji-live"_s : u"auto"_s;
+}
+
+FpvController::Source FpvController::source() const
+{
+    const QString source = sourceName();
+    if (source == "dji-live"_L1) return Source::DjiLive;
+    if (source == "dji-usb"_L1) return Source::DjiScreen;
+    if (source == "rtsp"_L1 || !m_hub) return Source::Rtsp;
     const auto s = m_hub->snapshot();
-    return s && s->connected && s->connectionType == QLatin1String(LinkManager::kDjiTcp);
+    return s && s->connected && s->connectionType == QLatin1String(LinkManager::kDjiTcp) ? Source::DjiLive : Source::Rtsp;
 }
 
 /// The DJI camera's picture, width over height, from the angles of view in its telemetry; 0 not known.
@@ -116,7 +135,7 @@ void FpvController::tellAspect()
 
 QString FpvController::url() const
 {
-    if (djiUsb()) return QLatin1String(AdbScreen::kUrl);
+    if (const Source from = source(); from != Source::Rtsp) return QLatin1String(from == Source::DjiLive ? DjiLive::kUrl : AdbScreen::kUrl);
     const QJsonObject o = settings();
     auto text = [&](const QString &key, const QString &def) {
         const QString v = o.value(key).toString().trimmed();
@@ -150,7 +169,7 @@ void FpvController::click()
     } else if (m_connecting) {   // for the background: shown when it comes
         m_quiet = false;
         emit changed();
-        showStatus(u"Connecting to camera..."_s);
+        showStatus(m_hint.isEmpty() ? u"Connecting to camera..."_s : m_hint, false, !m_hint.isEmpty());
     } else if (m_mode == 0 && m_connected) {
         m_mode = 1;
         emit changed();
@@ -195,10 +214,11 @@ void FpvController::start(bool quiet)
     }
     m_connecting = true;
     m_connected = false;
+    m_hint.clear();
     emit changed();
     if (!quiet) showStatus(u"Connecting to camera..."_s);
     tellAspect();
-    if (djiUsb()) m_aspectTimer.start();
+    if (source() == Source::DjiScreen) m_aspectTimer.start();
     QMetaObject::invokeMethod(m_stream, [s = m_stream, url = url(), fps = fps()] { s->start(url, fps); }, Qt::QueuedConnection);
 }
 
@@ -215,12 +235,13 @@ void FpvController::stop()
     if (!unseen) showStatus(u"Stream stopped"_s);
 }
 
-void FpvController::showStatus(const QString &text, bool error)
+void FpvController::showStatus(const QString &text, bool error, bool keep)
 {
     m_status = text;
     m_statusError = error;
     emit statusChanged();
-    m_statusTimer.start();
+    if (keep) m_statusTimer.stop();
+    else m_statusTimer.start();
 }
 
 } // namespace corv

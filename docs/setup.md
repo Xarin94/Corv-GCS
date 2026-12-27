@@ -21,7 +21,7 @@ vehicle.
 | Menu | Pages |
 |------|-------|
 | COMMS | [Connection](#connection) · [Cellular link](#cellular-link) · [Telemetry forward](#telemetry-forward) · [RTK / GPS inject](#rtk--gps-inject) |
-| VEHICLE SETUP | [Functional view](#functional-view) · [Accelerometer](#accelerometer) · [Compass](#compass) · [Gyro / Baro](#gyro--baro) · [Radio cal](#radio-cal) · [Joystick / RC](#joystick--rc) · [Flight modes](#flight-modes) · [Failsafe](#failsafe) · [Servo / relay](#servo--relay) · [Drone ID](#drone-id) |
+| VEHICLE SETUP | [Functional view](#functional-view) · [Accelerometer](#accelerometer) · [Compass](#compass) · [Gyro / Baro](#gyro--baro) · [Radio cal](#radio-cal) · [Joystick / RC](#joystick--rc) · [Camera](#camera) · [Flight modes](#flight-modes) · [Failsafe](#failsafe) · [Servo / relay](#servo--relay) · [Drone ID](#drone-id) |
 | TUNING | [PID tuning](#pid-tuning) · [Ext tuning](#ext-tuning) · [Vibrations](#vibrations) · [Parameters](#parameters) |
 | TOOLS | [Simulation](#simulation) · [LiDAR](#lidar) · [ROS](#ros) |
 
@@ -256,6 +256,69 @@ again at every start.
 ArduPilot: [joystick](https://ardupilot.org/copter/docs/common-joystick.html). A sub only takes pilot
 input from its own GCS system ID (`SYSID_MYGCS`, `MAV_GCS_SYSID` from firmware 4.7; 255), and reacts when the input stops for a few
 seconds ([pilot control failsafe](https://ardupilot.org/sub/docs/pilot-control-failsafe.html)).
+
+### Camera
+
+Where the FPV picture comes from, and how the camera sits on the vehicle.
+
+![The CAMERA page](images/setup-camera.jpg)
+
+#### FPV CAMERA STREAM {#fpv-camera-stream}
+
+The video for the [FPV button](flight-screen.md#fpv-video):
+
+| Field | |
+|-------|---|
+| **SOURCE** | *DJI Fly live stream (USB)*, the standard one: the [camera's picture alone](dji.md#live-view) from a DJI controller on the USB cable. *RTSP camera*: SIYI and similar, on the network. *Auto*: the first while the telemetry of the DJI controller comes over the cable, the second otherwise. *DJI controller screen (USB)*: the screen, with the figures and buttons of DJI Fly on it. |
+| **ADDRESS** | The address in use. For DJI Fly it is the one to write there, `rtmp://127.0.0.1:1935/live/dji`; for a camera the one the three fields below make, `rtsp://IP:PORT/PATH`. It can be selected and copied. |
+| **IP ADDRESS**, **RTSP PORT**, **STREAM PATH** | Of an RTSP camera only: 192.168.144.25, 8554 and /main.264, those of SIYI. |
+| **TARGET FPS** | 30 (1–60): the most frames shown a second. A stream that sends more is decoded in full and thinned out. |
+| **STREAM** | *off*, *connecting…*, or the size, codec and decoder in use, e.g. `1920×1080 · H265 · VAAPI`. |
+
+Up to version 2.2.3 the source was *Auto* unless another was chosen. An installation where the address of a camera on
+the network was typed in stays on *Auto*; one that used the SIYI address without touching it has to choose *RTSP camera*.
+
+For an RTSP camera the PC's network adapter needs a static IP in the camera's subnet (for SIYI 192.168.144.x, e.g.
+192.168.144.100). Nothing else has to be installed: the program decodes H.264 and H.265 itself. Any
+RTSP camera without a password works with its own address and path.
+
+#### CAMERA GEOLOCATION {#camera-geolocation}
+
+How the camera sits on the vehicle, so that a click on the [FPV picture](flight-screen.md#locating-points-on-the-picture)
+becomes a point on the ground. The camera is taken as **fixed to the airframe**; for a
+vehicle that sends its gimbal's attitude (a [DJI link](dji.md), a MAVLink gimbal) the direction and the
+angle of view are the gimbal's and the camera's own, as in [FRAME PREVIEW](side-panel.md), and the
+mount and lens below are not used.
+
+| Field | Default | What it is |
+|-------|---------|------------|
+| **CLICK TO LOCATE** | on | A click on the picture places a mark. Off, the picture ignores clicks. |
+| **TILT (°)** | 0 | The optical axis against the nose: up +, down −. 0 looks straight ahead, −90 straight down. |
+| **PAN (°)** | 0 | The optical axis to the right of the nose +, to the left −. |
+| **ROLL (°)** | 0 | The picture turned clockwise +, seen from behind the camera. |
+| **HORIZONTAL FOV (°)** | 81 | The angle of view across the picture at the zoom in use (SIYI A8 mini: 81°). |
+| **DISTORTION K1** | 0 | Radial lens distortion, OpenCV's k1 (negative for a barrel lens). With a value here, the FOV is the one of the focal length: 2·atan(width / 2·fx). |
+| **VIDEO DELAY (ms)** | 150 | How much later the picture arrives than the telemetry. Each frame is matched with the attitude and position of the moment it was taken. |
+| **GROUND** | Elevation data (GLO-30) | Where the ray from the camera stops: the elevation tiles, or a flat ground at the home altitude (sea, flat country, no tiles). |
+| **MAX RANGE (m)** | 5000 | Past this distance a click finds no ground. |
+| **ATTITUDE (±°)** | 1 | How far off the camera's pointing may be, for the error radius of each point. |
+| **TERRAIN (±m)** | 10 | Height error of the elevation data, for the error radius (GLO-30: about 4 m in the open, more under trees and on steep slopes; SRTM: about 10 m). |
+| **TELEMETRY** | | Attitude and position messages a second the locator receives. |
+| **LAST POINT** | | The last point placed, or why a click placed none. |
+| **MARKS** | | How many points there are; **DELETE ALL** asks first. |
+
+**Setting it up.** Measure the tilt, pan and roll of the mount on the vehicle, and take the
+angle of view from the camera's data sheet. Then fly over something easy to recognise, click it
+on the picture and watch its mark: the marks are drawn back on the picture with the pose of every
+frame, so one that stays on its object while the vehicle turns and climbs says the settings are
+right. A mark that slides ahead of the motion or trails behind it means the **VIDEO DELAY** is off;
+one that drifts as the vehicle pitches or rolls points at the tilt or the roll. If a tile is not
+yet on disk the click waits up to 3 s for it, then falls back to the flat ground at home (the mark
+says so with ▱).
+
+The error radius combines the attitude and terrain errors above; the vehicle's own GPS error is not
+in it. Close to the horizon a small error in the tilt moves the point a long way, and the radius
+grows accordingly.
 
 ### Flight modes
 

@@ -3,6 +3,7 @@
 #include "core/Clock.h"
 #include "core/DebugLog.h"
 #include "video/AdbScreen.h"
+#include "video/DjiLive.h"
 #include "video/RtspClient.h"
 
 #include <QTimer>
@@ -37,7 +38,7 @@ void FpvStream::reset()
     if (m_client) {
         m_client->disconnect(this);
         m_client->stop();
-        m_client->deleteLater();
+        if (m_client != m_live) m_client->deleteLater();
         m_client = nullptr;
     }
     m_decoder.close();
@@ -67,7 +68,9 @@ void FpvStream::start(const QString &url, int targetFps)
     LOG_I("fpv") << "starting" << url << "at up to" << std::clamp(targetFps, 1, 60) << "fps";
     m_djiScreen = url == QLatin1String(AdbScreen::kUrl);
     if (m_djiScreen) m_client = new AdbScreen(this);
+    else if (url == QLatin1String(DjiLive::kUrl)) m_client = m_live = m_live ? m_live : new DjiLive(this);
     else m_client = new RtspClient(url, this);
+    connect(m_client, &VideoSource::waiting, this, &FpvStream::waiting);
     connect(m_client, &VideoSource::playing, this, [this] {
         LOG_I("fpv") << "stream" << (m_client->codec() == VideoCodec::H265 ? "H265" : "H264") << "over" << m_client->transport().toUpper();
         if (openDecoder(true)) m_watchdog->start(kFirstFrameTimeoutMs);

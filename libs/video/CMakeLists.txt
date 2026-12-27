@@ -4,6 +4,8 @@ add_library(corv_video STATIC
     VideoSource.h
     RtspClient.h RtspClient.cpp
     AdbScreen.h AdbScreen.cpp
+    Rtmp.h Rtmp.cpp
+    DjiLive.h DjiLive.cpp
     VideoDecoder.h VideoDecoder.cpp
     FpvStream.h FpvStream.cpp
     CameraGeo.h CameraGeo.cpp

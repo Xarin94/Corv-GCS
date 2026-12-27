@@ -51,15 +51,26 @@ comes over it too.
 
 ### Live view over USB {#live-view}
 
-With the telemetry on **DJI USB (ADB)**, the **FPV** button shows the live view, without an address to type in
-(**SYS CONFIG → FPV CAMERA STREAM → SOURCE**: *Auto*, or *DJI controller (USB)* to have it without the telemetry).
+The picture of the camera alone, **without the figures and buttons of DJI Fly**, is its live stream, sent to the
+GCS over the cable instead of to a web site:
 
-- It is **the screen of the controller**, encoded by the controller: keep DJI Fly in front. The status bar
-  and the bands of photo mode are cut away; the buttons DJI Fly draws on the picture stay. The video of the
-  radio link itself is closed to other programs.
-- The cut is right on the 16:10 screen of the RC Pro 2. On another screen all of it is shown.
+1. With the cable connected and USB debugging on, press **FPV** (or switch on PEOPLE AND VEHICLES). The GCS says
+   that it is waiting for the stream.
+2. In DJI Fly, **Transmission → Live Streaming Platforms → RTMP**, write `rtmp://127.0.0.1:1935/live/dji` and
+   start the stream. If it asks for a key by itself, the address is `rtmp://127.0.0.1:1935/live` and the key `dji`.
+
+- In this order: DJI Fly gives an error when nobody answers, and does not try again by itself. Once started,
+  the stream stays up when the FPV view is closed and opened again.
+- An Air 3S with an RC Pro 2 sent 1280 × 720 at 60 pictures a second, H.264 (December 2026).
+- `127.0.0.1` is right: the cable (`adb reverse`) brings that address of the controller to the PC, with no
+  network. The GCS takes the stream from its own computer only. The sound in it is not used.
+- The stream comes later than the telemetry: set **VIDEO DELAY** in
+  [SETUP → CAMERA → CAMERA GEOLOCATION](setup.md#camera-geolocation).
+- **SETUP → CAMERA → FPV CAMERA STREAM → SOURCE** is on *DJI Fly live stream (USB)*, with the telemetry or without. *DJI controller screen (USB)* is the way of versions up to
+  2.2.3: nothing to start in DJI Fly, which has to stay in front, but **its figures and buttons are on the picture**.
+  Of the 16:10 screen of the RC Pro 2 the status bar and the bands of photo mode are cut away.
 - The GCS looks for `adb` in the `PATH`, in `adb` next to the program and in the Android SDK.
-- Nothing is sent to DJI Fly or to the aircraft.
+- Nothing is sent to the aircraft.
 
 ## Beside other vehicles
 

@@ -2,8 +2,8 @@
 // the FPV picture becomes a point on the ground, on the maps and in a list.
 //
 // The camera looks where the gimbal does, for a vehicle that sends its attitude
-// (with the angle of view of FRAME PREVIEW); else it is fixed to the airframe (SYS
-// CONFIG -> CAMERA GEOLOCATION: mount angles, angle of view, lens distortion). The
+// (with the angle of view of FRAME PREVIEW); else it is fixed to the airframe (SETUP
+// -> CAMERA: mount angles, angle of view, lens distortion). The
 // video delay is of both. The frame on screen is
 // matched with the vehicle's pose when it was taken (its arrival minus the delay,
 // from a PoseHistory fed by every telemetry update), the ray through the clicked
@@ -37,7 +37,7 @@ class CameraGeoController : public QObject
     Q_OBJECT
     QML_NAMED_ELEMENT(CamGeo)
     QML_SINGLETON
-    /// A click on the picture places a mark (SYS CONFIG -> CAMERA GEOLOCATION -> CLICK TO LOCATE).
+    /// A click on the picture places a mark (SETUP -> CAMERA -> CLICK TO LOCATE).
     Q_PROPERTY(bool enabled READ enabled NOTIFY settingsChanged)
     /// [{id, label, lat, lon, alt, error, range, time, ground, latText, lonText, errorText, rangeText, timeText}], newest first
     Q_PROPERTY(QVariantList marks READ marks NOTIFY marksChanged)
@@ -47,9 +47,9 @@ class CameraGeoController : public QObject
     Q_PROPERTY(QVariantList overlay READ overlay NOTIFY overlayChanged)
     /// Width / height of the frame on screen, 0 without video
     Q_PROPERTY(double frameAspect READ frameAspect NOTIFY overlayChanged)
-    /// The last fix or why there was none, for SYS CONFIG
+    /// The last fix or why there was none, for SETUP -> CAMERA
     Q_PROPERTY(QString lastText READ lastText NOTIFY lastChanged)
-    /// Samples a second in the pose history over the last 2 s, for SYS CONFIG
+    /// Samples a second in the pose history over the last 2 s, for SETUP -> CAMERA
     Q_PROPERTY(double attitudeHz READ attitudeHz NOTIFY lastChanged)
     Q_PROPERTY(double positionHz READ positionHz NOTIFY lastChanged)
 
@@ -59,7 +59,7 @@ public:
     static CameraGeoController *s_instance;
     static CameraGeoController *create(QQmlEngine *, QJSEngine *) { QJSEngine::setObjectOwnership(s_instance, QJSEngine::CppOwnership); return s_instance; }
 
-    /// SYS CONFIG -> CAMERA GEOLOCATION, read from camera-geo.
+    /// SETUP -> CAMERA, read from camera-geo.
     struct Config {
         bool enabled = true;
         camgeo::CameraModel camera;

@@ -3,9 +3,10 @@
 //
 // The button cycles three states: the stream full screen (CAMERA), the isolines, the
 // route, the trajectory and the traffic over it from where the camera looks (AR), off. The stream itself is an FpvStream on the video
-// thread; the source, address, port, path and frame rate are those of SYS CONFIG ->
-// FPV CAMERA STREAM (fpv-settings). With source "auto" it is the screen of the DJI
-// controller while its telemetry comes over the USB cable, the RTSP camera otherwise.
+// thread; the source, address, port, path and frame rate are those of SETUP ->
+// CAMERA (fpv-settings). With source "auto" it is the live stream of DJI Fly,
+// the camera's picture alone, while the telemetry of its controller comes over the USB
+// cable, the RTSP camera otherwise.
 #pragma once
 
 #include <QObject>
@@ -35,9 +36,10 @@ class FpvController : public QObject
     /// The line in the middle of the view; empty after 4 s
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool statusError READ statusError NOTIFY statusChanged)
-    /// The stream address the settings give (SYS CONFIG)
+    /// The stream address the settings give
     Q_PROPERTY(QString url READ url NOTIFY urlChanged)
-    Q_PROPERTY(bool djiUsb READ djiUsb NOTIFY urlChanged)
+    /// "dji-live", "rtsp", "auto" or "dji-usb": the one chosen, or the standard one
+    Q_PROPERTY(QString source READ sourceName NOTIFY urlChanged)
     Q_PROPERTY(bool available READ available CONSTANT)
 
 public:
@@ -55,8 +57,9 @@ public:
     QString status() const { return m_status; }
     bool statusError() const { return m_statusError; }
     QString url() const;
-    /// The pictures come from the screen of the DJI controller.
-    bool djiUsb() const;
+    QString sourceName() const;
+    /// Connecting, and what the pilot has to do for it; empty otherwise.
+    QString hint() const { return m_connecting ? m_hint : QString(); }
     bool available() const;
 
     /// The FPV button of the flight screen's view tools.
@@ -64,7 +67,7 @@ public:
     Q_INVOKABLE void stop();
     /// PEOPLE AND VEHICLES is on: the stream runs behind any view, and is tried again when it ends.
     void setBackground(bool on);
-    /// fpv-settings changed in SYS CONFIG.
+    /// fpv-settings changed in SETUP -> CAMERA.
     void settingsChanged() { emit urlChanged(); }
 
 signals:
@@ -74,7 +77,10 @@ signals:
 
 private:
     void start(bool quiet = false);
-    void showStatus(const QString &text, bool error = false);
+    /// keep: until the next one, not for 4 s
+    void showStatus(const QString &text, bool error = false, bool keep = false);
+    enum class Source { Rtsp, DjiLive, DjiScreen };
+    Source source() const;
     int fps() const;
     double pictureAspect() const;
     void tellAspect();
@@ -86,7 +92,7 @@ private:
     bool m_connecting = false, m_connected = false;
     bool m_background = false;
     bool m_quiet = false;            // connecting for the background: nothing on screen about it
-    QString m_info, m_status;
+    QString m_info, m_status, m_hint;
     bool m_statusError = false;
     QTimer m_statusTimer, m_aspectTimer, m_retryTimer;
     double m_aspect = 0;

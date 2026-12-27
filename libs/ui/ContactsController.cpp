@@ -298,7 +298,8 @@ void ContactsController::tick()
         // The contacts on the map grow old without pictures too
         m_tracker.update(wallMs(), {});
         publish(wallMs());
-        return setStatus(u"Waiting for the video"_s);
+        const QString hint = m_fpv->hint();
+        return setStatus(hint.isEmpty() ? u"Waiting for the video"_s : hint);
     }
     if (!m_why.isEmpty()) return setStatus(m_why);
     setStatus(u"%1 · %2/s"_s.arg(m_network).arg(double(n) * 1000 / kTickMs, 0, 'f', 1));

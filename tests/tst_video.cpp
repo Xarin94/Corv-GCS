@@ -3,6 +3,7 @@
 // 461 fallback to UDP, refusals, a camera that goes away), and one picture of each
 // codec through the decoder.
 #include "video/AdbScreen.h"
+#include "video/DjiLive.h"
 #include "video/FpvStream.h"
 #include "video/RtspClient.h"
 #include "video/VideoDecoder.h"
@@ -14,6 +15,7 @@
 #include <QTest>
 #include <QUdpSocket>
 #include <cmath>
+#include <cstring>
 
 using namespace corv;
 using namespace Qt::StringLiterals;
@@ -47,6 +49,36 @@ QString sdp264()
            "a=control:track1\r\nm=application 0 RTP/AVP 107\r\na=control:meta\r\n"_s
         .arg(QString::fromLatin1(kSps264.toBase64()), QString::fromLatin1(kPps264.toBase64()));
 }
+
+/// What DJI Fly sends, byte for byte in its order, in chunks of 128 bytes.
+namespace rtmp {
+QByteArray be(quint32 v, int n)
+{
+    QByteArray b;
+    for (int i = n - 1; i >= 0; --i) b += char(v >> (8 * i));
+    return b;
+}
+QByteArray message(int type, quint32 ts, const QByteArray &d, int id = 4)
+{
+    const bool extended = ts >= 0xFFFFFF;
+    const QByteArray more = extended ? be(ts, 4) : QByteArray();
+    QByteArray b = char(id) + (extended ? be(0xFFFFFF, 3) : be(ts, 3)) + be(quint32(d.size()), 3) + char(type) + QByteArray("\1\0\0\0", 4) + more;
+    for (qsizetype at = 0; at < d.size(); at += 128) b += (at ? char(0xC0 | id) + more : QByteArray()) + d.mid(at, 128);
+    return b;
+}
+QByteArray name(const char *s, double transaction = 1)
+{
+    return QByteArray("\2") + be(quint32(strlen(s)), 2) + s + '\0' + (transaction == 1 ? hex("3ff0000000000000") : hex("4000000000000000"));
+}
+QByteArray nal(const QByteArray &n) { return be(quint32(n.size()), 4) + n; }
+QByteArray hello()
+{
+    return '\3' + QByteArray(1536, 'a') + QByteArray(1536, 'b') + message(20, 0, name("connect")) + message(20, 0, name("createStream", 2))
+        + message(20, 0, name("publish"));
+}
+QByteArray header() { return message(9, 0, hex("1700000000" "0164000affe1") + be(kSps264.size(), 2) + kSps264 + '\1' + be(kPps264.size(), 2) + kPps264); }
+QByteArray keyPicture(quint32 ts) { return message(9, ts, hex("1701000000") + nal(kIdr264)); }
+} // namespace rtmp
 
 /// A camera: answers the session and sends what the test gives it.
 class Camera : public QTcpServer
@@ -193,6 +225,79 @@ private slots:
         QCOMPARE(out.size(), 1);
         QVERIFY(out[0].key);
         QCOMPARE(out[0].data, kStart + kVps265 + kStart + kSps265 + kStart + kPps265 + kStart + kIdr265);
+    }
+
+    // However the network cuts it: handshake, commands, sound in between, a picture larger than a
+    // chunk, a time stamp past the 24 bits
+    void rtmpSession()
+    {
+        const QByteArray large = "\x41" + QByteArray(1000, 'x');
+        const QByteArray all = rtmp::hello() + rtmp::header() + rtmp::keyPicture(40) + rtmp::message(8, 41, hex("af0121"), 5)
+            + rtmp::message(9, 57, hex("2701000000") + rtmp::nal(large)) + rtmp::keyPicture(0x1000000);
+        for (const int step : {1, 7, 1500, int(all.size())}) {
+            RtmpSession s;
+            QByteArray answers;
+            int published = 0;
+            QList<AccessUnit> out;
+            QList<qint64> times;
+            s.send = [&](const QByteArray &b) { answers += b; };
+            s.published = [&] { ++published; };
+            s.picture = [&](const AccessUnit &au, qint64 t) { out << au; times << t; };
+            for (qsizetype at = 0; at < all.size(); at += step) QVERIFY2(s.push(all.mid(at, step)), qPrintable(s.error()));
+            QCOMPARE(published, 1);
+            QVERIFY(s.isPublishing());
+            QCOMPARE(answers.left(1), QByteArray("\3"));
+            QCOMPARE(answers.mid(1 + 1536, 1536), QByteArray(1536, 'a'));   // C1 sent back
+            QVERIFY(answers.contains("NetConnection.Connect.Success") && answers.contains("NetStream.Publish.Start"));
+            QCOMPARE(out.size(), 3);
+            QVERIFY(out[0].key && !out[1].key && out[2].key);
+            QCOMPARE(out[0].data, kStart + kSps264 + kStart + kPps264 + kStart + kIdr264);
+            QCOMPARE(out[1].data, kStart + large);
+            QCOMPARE(times, QList<qint64>({40000, 57000, qint64(0x1000000) * 1000}));
+        }
+        // Not RTMP, H.265, a unit longer than its message, a message too long
+        RtmpSession other, hevc, cut, huge;
+        for (RtmpSession *s : {&other, &hevc, &cut, &huge}) s->send = [](const QByteArray &) {};
+        QVERIFY(!other.push("GET / HTTP/1.1\r\n\r\n"));
+        QVERIFY(!hevc.push(rtmp::hello() + rtmp::message(9, 0, hex("1c00000000") + QByteArray(20, 'x'))));
+        QVERIFY(hevc.error().contains(u"H.264"_s));
+        int pictures = 0;
+        cut.picture = [&](const AccessUnit &, qint64) { ++pictures; };
+        QVERIFY(cut.push(rtmp::hello() + rtmp::header() + rtmp::message(9, 0, hex("1701000000" "7fffffff" "65"))));
+        QCOMPARE(pictures, 0);
+        QVERIFY(!huge.push(rtmp::hello() + char(4) + rtmp::be(0, 3) + rtmp::be(0xFFFFFF, 3) + char(9) + QByteArray(4, '\0')));
+    }
+
+    // DJI Fly does not connect again by itself: its stream goes on while nobody looks, and is taken up again
+    void djiLive()
+    {
+        DjiLive s;
+        s.setPort(0);
+        s.setCommand(u"no-such-adb"_s, {});
+        QSignalSpy waiting(&s, &VideoSource::waiting), playing(&s, &VideoSource::playing), done(&s, &VideoSource::finished);
+        QList<AccessUnit> out;
+        connect(&s, &VideoSource::accessUnit, &s, [&](const AccessUnit &au, qint64) { out << au; });
+        s.start();
+        QTRY_COMPARE(waiting.count(), 1);   // says that adb is missing, and still takes a stream
+        QVERIFY(waiting[0][0].toString().contains(u"adb"_s));
+        QTcpSocket fly;
+        fly.connectToHost(QHostAddress::LocalHost, s.port());
+        fly.write(rtmp::hello() + rtmp::header() + rtmp::keyPicture(0));
+        QTRY_COMPARE(out.size(), 1);
+        QCOMPARE(playing.count(), 1);
+        s.stop();
+        fly.write(rtmp::keyPicture(500));
+        QTest::qWait(100);
+        QCOMPARE(out.size(), 1);
+        QCOMPARE(fly.state(), QAbstractSocket::ConnectedState);
+        s.start();
+        QTRY_COMPARE(playing.count(), 2);
+        fly.write(rtmp::keyPicture(1000));
+        QTRY_COMPARE(out.size(), 2);
+        QCOMPARE(done.count(), 0);
+        fly.disconnectFromHost();
+        QTRY_COMPARE(done.count(), 1);
+        QVERIFY(done[0][0].toString().isEmpty());
     }
 
     void rtpOrder()

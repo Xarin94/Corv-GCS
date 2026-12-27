@@ -129,13 +129,14 @@ def main():
     grab("06-map.png")
     script("set flightView swapped false")
 
-    # ── SYS CONFIG ──
-    script("tab 3")
+    # ── SETUP → CAMERA ──
+    script("set setupPage current CAMERA")
+    script("tab 2")
     time.sleep(1)
     py = get("camGeoPanel", "y")
-    rpc("set", {"object": "sysConfigFlick", "property": "contentY", "value": max(0, py - 10)})
+    rpc("set", {"object": "cameraPage", "property": "contentY", "value": max(0, py - 10)})
     time.sleep(1)
-    grab("07-sysconfig.png")
+    grab("07-camera.png")
     script("tab 0")
     print("\nall passed" if ok else "\nSOME FAILED")
 

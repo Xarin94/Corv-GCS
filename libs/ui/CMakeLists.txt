@@ -135,6 +135,7 @@ qt_add_qml_module(corv_ui
         qml/HwDetailPanel.qml
         qml/DroneIdPage.qml
         qml/LidarPage.qml
+        qml/CameraPage.qml
         qml/RosPage.qml
         qml/SensorStrip.qml
         qml/ArmDialog.qml

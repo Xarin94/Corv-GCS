@@ -194,7 +194,7 @@ void FramePreviewController::tick()
         f->centre = {o.centre->lat, o.centre->lon, o.centre->alt, false};
     }
     groundPicture::set(std::move(f));
-    show(view, shot->gimbal ? u"Gimbal"_s : u"Fixed camera (SYS CONFIG → CAMERA GEOLOCATION)"_s);
+    show(view, shot->gimbal ? u"Gimbal"_s : u"Fixed camera (SETUP → CAMERA)"_s);
 }
 
 } // namespace corv

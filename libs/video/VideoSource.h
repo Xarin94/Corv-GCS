@@ -1,5 +1,6 @@
 // VideoSource.h - where the FPV pictures come from, for FpvStream: an RTSP camera
-// (RtspClient) or the screen of a DJI controller on the USB cable (AdbScreen).
+// (RtspClient), the live stream of DJI Fly (DjiLive) or the screen of its controller
+// (AdbScreen), both on the USB cable.
 // Asynchronous, on the thread of its owner.
 #pragma once
 
@@ -26,6 +27,8 @@ public:
     virtual qint64 received() const = 0;
 
 signals:
+    /// Not playing yet, and what has to be done for it.
+    void waiting(const QString &hint);
     void playing();
     void accessUnit(const corv::AccessUnit &au, qint64 timestampUs);
     /// The connection could not be made, was refused or ended (error empty: closed by the camera).

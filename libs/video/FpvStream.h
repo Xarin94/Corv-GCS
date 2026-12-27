@@ -1,12 +1,12 @@
-// FpvStream.h - the camera's video, from its address (rtsp://, or AdbScreen::kUrl for
-// the screen of a DJI controller on the USB cable) to frames in the
+// FpvStream.h - the camera's video, from its address (rtsp://, DjiLive::kUrl for the
+// live stream of DJI Fly, AdbScreen::kUrl for the screen of its controller) to frames in the
 // VideoMailbox (the main-process half of fpv-manager.js and the decoder half of
 // FPVController.js). Lives on the video thread: start() and stop() are queued.
 //
 // A picture is decoded as soon as it is complete. Should decoding fall more than
 // kMaxQueue pictures behind, it takes up again at the next key frame rather than
 // show a video that lags further and further. At most targetFps frames a second
-// reach the 3D view (SYS CONFIG -> TARGET FPS).
+// reach the 3D view (SETUP -> CAMERA -> TARGET FPS).
 #pragma once
 
 #include "video/VideoSource.h"
@@ -19,6 +19,8 @@
 QT_FORWARD_DECLARE_CLASS(QTimer)
 
 namespace corv {
+
+class DjiLive;
 
 class FpvStream : public QObject
 {
@@ -38,6 +40,8 @@ public slots:
     void setPictureAspect(double aspect) { m_aspect = aspect; }
 
 signals:
+    /// Not started yet: what the pilot has to do for it.
+    void waiting(const QString &hint);
     /// The first picture of the stream is in the mailbox.
     void started(const QString &description, int width, int height);
     /// The stream could not start or ended on its own; error may be empty.
@@ -52,6 +56,7 @@ private:
     bool openDecoder(bool hardware);
 
     VideoSource *m_client = nullptr;
+    DjiLive *m_live = nullptr;       // once made it stays: DJI Fly does not connect again by itself
     bool m_djiScreen = false;
     double m_aspect = 0;
     VideoDecoder m_decoder;

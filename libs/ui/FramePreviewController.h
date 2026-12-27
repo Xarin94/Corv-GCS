@@ -2,7 +2,7 @@
 // of what the camera sees, drawn on the ground in the 3D view and on the mini-map.
 //
 // Where the camera points: the gimbal's attitude, for a vehicle that sends it, else the
-// airframe's with the fixed mount of SYS CONFIG -> CAMERA GEOLOCATION. How wide it sees: the angles the vehicle reports
+// airframe's with the fixed mount of SETUP -> CAMERA. How wide it sees: the angles the vehicle reports
 // (CAMERA_FOV_STATUS, zoom included), else those of its camera
 // (Ecosystem::cameraHfovDeg) or of that page, narrowed by the zoom typed in. ArduPilot sends those angles (CAM1_HFOV, CAM1_VFOV) only when asked to: asked
 // while the preview is on. The rays along the border of the picture are marched over the elevation data
@@ -68,7 +68,7 @@ public:
         camgeo::CameraPose pose;
         camgeo::CameraModel camera;
         double aspect = 16.0 / 9.0;
-        bool gimbal = false;      // else fixed to the airframe (SYS CONFIG -> CAMERA GEOLOCATION)
+        bool gimbal = false;      // else fixed to the airframe (SETUP -> CAMERA)
     };
     std::optional<Shot> shotOf(const VehicleState &s, std::int64_t now, QString *why) const;
     /// SAR SURVEY needs the angle of view too, while the preview is off.
