@@ -299,6 +299,133 @@ private slots:
         link.disconnectLink();
     }
 
+    /// The radio and the cellular module of a link speak with a SYS ID of their own (51 / 68), the same on every
+    /// link: what they say is of the vehicles on that link, and two of them are not a duplicate.
+    void radioAndModuleOfEachLink()
+    {
+        MessageBus bus;
+        LinkManager link(&bus);
+        VehicleHub hub(&link);
+        QSignalSpy warnSpy(&link, &LinkManager::linkWarning);
+        const auto radio = [](uint8_t rssi) {
+            mavlink_message_t m{};
+            mavlink_msg_radio_status_pack(51, 68, &m, rssi, 150, 100, 40, 40, 0, 0);
+            return m;
+        };
+        const auto module = [](uint32_t eci) {
+            mavlink_message_t m{};
+            const uint32_t nbEarfcn[4] = {};
+            const uint16_t nbPci[4] = {65535, 65535, 65535, 65535};
+            const int16_t nbRsrp[4] = {32767, 32767, 32767, 32767};
+            mavlink_msg_corv_cell_info_pack(51, 68, &m, eci, 100, 6300, 2, nbEarfcn, 222, 10, 12, -90, -60, nbPci, nbRsrp, -9, 14, 20, 4, 0);
+            return m;
+        };
+        const auto of = [&hub](int sysId) {
+            hub.selectVehicle(sysId);
+            return hub.snapshot();
+        };
+        injectMsg(link, radio(77), 1);   // before any vehicle: nobody's, and not a vehicle
+        QCOMPARE(int(hub.fleetSnapshot()->size()), 0);
+        injectMsg(link, makeHeartbeat(1), 1);
+        injectMsg(link, makeHeartbeat(2), 2);
+        injectMsg(link, radio(200), 1);
+        injectMsg(link, module(256 * 1000 + 1), 1);
+        injectMsg(link, radio(80), 2);
+        injectMsg(link, module(256 * 2000 + 2), 2);
+        QCOMPARE(int(hub.fleetSnapshot()->size()), 2);
+        QCOMPARE(of(1)->rssi, std::optional<int>(200));
+        QCOMPARE(of(2)->rssi, std::optional<int>(80));
+        QVERIFY(of(1)->cell.valid);
+        QCOMPARE(int(of(1)->cell.enb), 1000);
+        QCOMPARE(int(of(2)->cell.enb), 2000);
+        QCOMPARE(of(1)->linkId, 1);
+        QCOMPARE(warnSpy.count(), 0);
+
+        // A vehicle that has 51 for itself keeps its own link, whatever the radios of the others say
+        injectMsg(link, makeHeartbeat(51), 3);
+        injectMsg(link, radio(120), 1);
+        QCOMPARE(of(51)->linkId, 3);
+        QVERIFY(!of(51)->rssi);
+        QCOMPARE(of(1)->rssi, std::optional<int>(120));
+        QCOMPARE(warnSpy.count(), 0);
+    }
+
+    /// TELEMETRY FORWARD -> WebSocket: ArduPilot vehicles only, and only their own frames, both ways.
+    void arduPilotForward()
+    {
+        quint16 port = 0, djiPort = 0;
+        {
+            QUdpSocket a, b;
+            QVERIFY(a.bind(QHostAddress::LocalHost, 0) && b.bind(QHostAddress::LocalHost, 0));
+            port = a.localPort();
+            djiPort = b.localPort();
+        }
+        MessageBus bus;
+        LinkManager link(&bus);
+        QSignalSpy all(&link, &LinkManager::rawFrame), ardu(&link, &LinkManager::arduPilotFrame);
+        link.open(QLatin1String(LinkManager::kMavlinkUdp), {}, port);
+        QTRY_VERIFY(!link.activeLinks().isEmpty());
+
+        QUdpSocket copter, px4;
+        QVERIFY(copter.bind(QHostAddress::LocalHost, 0) && px4.bind(QHostAddress::LocalHost, 0));
+        const auto from = [&](QUdpSocket &s, const mavlink_message_t &m) { s.writeDatagram(MavlinkParser::serialize(m), QHostAddress::LocalHost, port); };
+        mavlink_message_t hbPx4{}, hbGimbal{};
+        mavlink_msg_heartbeat_pack(2, MAV_COMP_ID_AUTOPILOT1, &hbPx4, MAV_TYPE_QUADROTOR, MAV_AUTOPILOT_PX4, 0, 0, MAV_STATE_ACTIVE);
+        mavlink_msg_heartbeat_pack(1, MAV_COMP_ID_GIMBAL, &hbGimbal, MAV_TYPE_GIMBAL, MAV_AUTOPILOT_INVALID, 0, 0, MAV_STATE_ACTIVE);
+
+        from(copter, makeGlobalPos(1, 45, 9, 100));   // before its heartbeat: not known what it is
+        QTRY_COMPARE(all.count(), 1);
+        QCOMPARE(ardu.count(), 0);
+        from(copter, makeHeartbeat(1));
+        from(copter, hbGimbal);                        // a component without an autopilot changes nothing
+        from(copter, makeGlobalPos(1, 45, 9, 100));
+        QTRY_COMPARE(all.count(), 4);
+        QCOMPARE(ardu.count(), 3);
+        QCOMPARE(ardu.last().at(0).toInt(), 1);
+        QCOMPARE(ardu.last().at(1).toByteArray(), all.last().at(0).toByteArray());
+        from(px4, hbPx4);
+        from(px4, makeGlobalPos(2, 45, 9, 100));
+        QTRY_COMPARE(all.count(), 6);
+        QCOMPARE(ardu.count(), 3);
+
+        const auto param = [](uint8_t target) {
+            mavlink_message_t m{};
+            mavlink_msg_param_request_read_pack(255, 190, &m, target, 1, "SR0_EXTRA1", -1);
+            return MavlinkParser::serialize(m);
+        };
+        const auto params = [](QUdpSocket &s) {        // how many PARAM_REQUEST_READ have come
+            QTest::qWait(150);
+            int n = 0;
+            while (s.hasPendingDatagrams()) {
+                mavlink_message_t rx{};
+                if (decodeFirstFrame(s.receiveDatagram().data(), rx) && rx.msgid == MAVLINK_MSG_ID_PARAM_REQUEST_READ) ++n;
+            }
+            return n;
+        };
+        link.sendToArduPilot(1, param(1));
+        QCOMPARE(params(copter), 1);
+        QCOMPARE(params(px4), 0);
+        link.sendToArduPilot(1, param(2));             // for another vehicle
+        link.sendToArduPilot(2, param(2));             // not an ArduPilot
+        link.sendToArduPilot(3, param(3));             // nobody
+        link.sendToArduPilot(1, "not MAVLink");
+        QCOMPARE(params(copter), 0);
+        QCOMPARE(params(px4), 0);
+        link.setGcsMuted(true);
+        link.sendToArduPilot(1, param(1));
+        QCOMPARE(params(copter), 0);
+        link.setGcsMuted(false);
+
+        // The SYS ID taken over by another kind of autopilot
+        mavlink_msg_heartbeat_pack(1, MAV_COMP_ID_AUTOPILOT1, &hbPx4, MAV_TYPE_QUADROTOR, MAV_AUTOPILOT_GENERIC, 0, 0, MAV_STATE_ACTIVE);
+        from(copter, hbPx4);
+        QTRY_COMPARE(all.count(), 7);
+        QCOMPARE(ardu.count(), 3);
+        link.sendToArduPilot(1, param(1));
+        QCOMPARE(params(copter), 0);
+        link.disconnectLink();
+    }
+
     void paramStorePerVehicleIsolation()
     {
         MessageBus bus;

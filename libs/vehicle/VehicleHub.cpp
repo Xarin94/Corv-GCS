@@ -533,6 +533,17 @@ void VehicleHub::onMessage(const MavMessage &m)
     }
 
     auto it = m_vehicles.find(sysId);
+    // The radio or the cellular module of a link: what it says is of every vehicle heard on that link
+    if (mav::isLinkReport(m.msg) && (mav::isLinkDevice(m.msg) || it == m_vehicles.end())) {
+        bool heard = false;
+        for (auto &[_, v] : m_vehicles) {
+            if (v.state.linkId != m.linkId) continue;
+            v.mapper->apply(m, v.state);
+            heard = true;
+        }
+        if (heard) publish();
+        return;
+    }
     VehicleSlot *slot = it != m_vehicles.end() ? &it->second : nullptr;
     bool created = false;
     if (!slot) {

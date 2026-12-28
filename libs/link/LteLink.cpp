@@ -305,6 +305,18 @@ void LteTransport::connectRelay()
         connect(s, &QSslSocket::sslErrors, s, [s](const QList<QSslError> &) { s->ignoreSslErrors(); });
     } else {
         s->setPeerVerifyMode(QSslSocket::VerifyPeer);
+        // Refused, but its fingerprint is told: PIN needs it, and a self-signed relay never gets further than here
+        connect(s, &QSslSocket::sslErrors, this, [this, s](const QList<QSslError> &errors) {
+            const QSslCertificate cert = s->peerCertificate();
+            if (m_sock != s || cert.isNull()) return;
+            m_tls = QVariantMap{{u"version"_s, u"TLS"_s},
+                                {u"cipher"_s, u"refused"_s},
+                                {u"fingerprint"_s, QString::fromLatin1(cert.digest(QCryptographicHash::Sha256).toHex(':').toUpper())},
+                                {u"verified"_s, false}};
+            fail(u"The certificate of the relay is not verified (%1). If the relay is yours, press PIN to trust this certificate, then CONNECT"_s
+                     .arg(errors.isEmpty() ? QString() : errors.first().errorString()),
+                 true);
+        });
     }
     connect(s, &QSslSocket::encrypted, this, &LteTransport::onEncrypted);
     connect(s, &QSslSocket::readyRead, this, &LteTransport::onData);

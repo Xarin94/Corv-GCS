@@ -58,6 +58,10 @@ corv_test(tst_video corv_video)
 corv_test(tst_camerageo corv_video corv_vehicle)
 corv_test(tst_sar corv_video corv_scene)
 corv_test(tst_detect corv_detect Qt6::Gui)
+# WsForwardServer alone, for the same reason as below
+corv_test(tst_wsforward Qt6::WebSockets)
+target_sources(tst_wsforward PRIVATE ${CMAKE_SOURCE_DIR}/libs/ui/WsForwardServer.cpp ${CMAKE_SOURCE_DIR}/libs/ui/WsForwardServer.h)
+target_include_directories(tst_wsforward PRIVATE ${CMAKE_SOURCE_DIR}/libs)
 # TextFocusGuard alone (libs/ui is a QML module): only Qt Quick around it
 corv_test(tst_textfocus Qt6::Quick Qt6::Qml)
 target_sources(tst_textfocus PRIVATE ${CMAKE_SOURCE_DIR}/libs/ui/TextFocusGuard.cpp ${CMAKE_SOURCE_DIR}/libs/ui/TextFocusGuard.h)

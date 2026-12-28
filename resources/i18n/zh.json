@@ -1824,5 +1824,11 @@
   "No protocol is set on this port": "此端口未设置协议",
   "No driver is set on this port": "此端口未设置驱动",
   "DISCARD": "放弃",
-  "REBOOT": "重启"
+  "REBOOT": "重启",
+  "CONNECT once, then PIN": "先连接一次,再点 PIN",
+  "WebSocket (ArduConfigurator)": "WebSocket (ArduConfigurator)",
+  "For the selected ArduPilot vehicle only. In arduconfigurator.com, on this computer, choose WebSocket and %1. Without WRITE ACCESS it cannot read or change the parameters. Do not calibrate or download logs in both programs at once.": "仅用于所选的 ArduPilot 飞行器。在本机的 arduconfigurator.com 中选择 WebSocket 并填写 %1。未开启写入权限时,它无法读取或修改参数。请勿在两个程序中同时校准或下载日志。",
+  "Select a connected ArduPilot vehicle first: this output is not for DJI, INAV, Betaflight or PX4": "请先选择已连接的 ArduPilot 飞行器:此输出不适用于 DJI、INAV、Betaflight 或 PX4",
+  "Its ArduPilot vehicle is not connected: nothing is forwarded": "对应的 ArduPilot 飞行器未连接:不转发任何数据",
+  "VEHICLE ARMED: what is changed there reaches it at once": "飞行器已解锁:在那里所做的更改会立即生效"
 }

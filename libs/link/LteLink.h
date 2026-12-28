@@ -107,7 +107,7 @@ public:
         int port = 5765;
         QString moduleId;
         QString keyHex;
-        QString certSha256;   // relay certificate to pin, empty = not verified
+        QString certSha256;   // relay certificate to pin; empty: one signed by a known authority is needed
     };
     explicit LteTransport(const Options &o, QObject *parent = nullptr);
     ~LteTransport() override;

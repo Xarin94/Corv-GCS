@@ -4,7 +4,10 @@
 #include "core/DebugLog.h"
 #include "core/Settings.h"
 #include "link/LinkManager.h"
+#include "link/LinkTypes.h"
+#include "link/Mavlink.h"
 #include "services/Ltm.h"
+#include "ui/WsForwardServer.h"
 #include "vehicle/VehicleHub.h"
 #include "vehicle/VehicleState.h"
 
@@ -13,6 +16,7 @@
 #include <QJsonObject>
 #include <QSerialPort>
 #include <QUdpSocket>
+#include <algorithm>
 #include <cmath>
 
 using namespace Qt::StringLiterals;
@@ -159,6 +163,11 @@ void TelForwardController::addOutput(const QVariantMap &cfg)
         o->udp = u;
         o->listenPort = quint16(listenPort);
         o->label = u"UDP SERVER :%1"_s.arg(listenPort);
+    } else if (o->type == "websocket"_L1) {
+        o->protocol = u"mavlink"_s;
+        o->writeAccess = cfg.value(u"writeAccess"_s).toBool();
+        const QString error = addWebSocket(*o, cfg.value(u"wsPort"_s).toInt());
+        if (!error.isEmpty()) return setAddStatus(error, true);
     } else {
         return setAddStatus(u"Error: Unknown output type: %1"_s.arg(o->type), true);
     }
@@ -177,7 +186,56 @@ void TelForwardController::addOutput(const QVariantMap &cfg)
     s.insert(u"host"_s, cfg.value(u"host"_s).toString().trimmed());
     s.insert(u"port"_s, cfg.value(u"port"_s).toInt());
     s.insert(u"listenPort"_s, cfg.value(u"listenPort"_s).toInt());
+    s.insert(u"wsPort"_s, cfg.value(u"wsPort"_s).toInt());
     Settings::instance().setJson(kStorageKey, s);
+}
+
+/// Empty, or why it cannot be.
+QString TelForwardController::addWebSocket(Output &o, int port)
+{
+    if (port <= 0 || port > 65535) return u"Enter a listen port"_s;
+    const auto s = m_hub->snapshot();
+    if (s->mode != "LIVE"_L1 || !s->connected || !linktype::speaksMavlink(s->connectionType) || s->autopilotType != MAV_AUTOPILOT_ARDUPILOTMEGA)
+        return u"Select a connected ArduPilot vehicle first: this output is not for DJI, INAV, Betaflight or PX4"_s;
+    auto *ws = new WsForwardServer(this);
+    QString error;
+    if (!ws->listen(quint16(port), &error)) {
+        delete ws;
+        return u"Error: "_s + error;
+    }
+    Output *out = &o;
+    connect(m_link, &LinkManager::arduPilotFrame, ws, [this, out](int sysId, const QByteArray &frame) {
+        if (sysId != out->sysId || out->ws->clients() == 0) return;
+        out->ws->send(frame);
+        track(*out, frame.size());
+    });
+    connect(ws, &WsForwardServer::received, this, [this, out](const QByteArray &data) {
+        out->bytesRx += data.size();
+        if (out->writeAccess) m_link->sendToArduPilot(out->sysId, data);
+    });
+    connect(ws, &WsForwardServer::clientsChanged, this, &TelForwardController::outputsChanged);
+    connect(ws, &WsForwardServer::refused, this, [this, out](const QString &origin) {
+        LOG_W("telfwd") << u"#%1 refused a page of"_s.arg(out->id) << origin;
+        out->error = u"refused "_s + origin;
+        emit outputsChanged();
+    });
+    o.ws = ws;
+    o.sysId = s->systemId;
+    o.listenPort = quint16(port);
+    o.label = u"WEBSOCKET :%1 → SYS %2"_s.arg(port).arg(o.sysId);
+    return {};
+}
+
+/// What to know of a WebSocket output now: its vehicle is not there, or can be changed while it is armed.
+QString TelForwardController::warning(const Output &o) const
+{
+    if (!o.ws) return {};
+    const auto fleet = m_hub->fleetSnapshot();
+    const auto v = std::find_if(fleet->begin(), fleet->end(), [&o](const FleetVehicle &f) { return f.systemId == o.sysId; });
+    if (v == fleet->end() || !v->connected || !linktype::speaksMavlink(v->connectionType) || v->autopilotType != MAV_AUTOPILOT_ARDUPILOTMEGA)
+        return u"Its ArduPilot vehicle is not connected: nothing is forwarded"_s;
+    if (o.writeAccess && v->armed) return u"VEHICLE ARMED: what is changed there reaches it at once"_s;
+    return {};
 }
 
 void TelForwardController::removeOutput(int id)
@@ -203,8 +261,13 @@ void TelForwardController::closeOutput(Output &o)
         o.udp->close();
         o.udp->deleteLater();
     }
+    if (o.ws) {
+        o.ws->disconnect(this);
+        delete o.ws;   // with its connection to the link: no frame comes for an output that is gone
+    }
     o.serial = nullptr;
     o.udp = nullptr;
+    o.ws = nullptr;
     o.connected = false;
 }
 
@@ -220,7 +283,7 @@ void TelForwardController::received(Output &o, const QByteArray &data)
 void TelForwardController::onRawFrame(const QByteArray &frame)
 {
     for (auto &[id, o] : m_outputs)
-        if (o->connected && o->protocol == "mavlink"_L1) writeOut(*o, frame);
+        if (o->connected && o->protocol == "mavlink"_L1 && !o->ws) writeOut(*o, frame);
 }
 
 void TelForwardController::writeOut(Output &o, const QByteArray &buf)
@@ -291,13 +354,15 @@ QVariantList TelForwardController::outputs() const
                           u"%1 msg/s"_s.arg(o->msgPerSec), formatBytes(o->bytesSent) + u" TX"_s};
         if (o->bytesRx > 0) parts << formatBytes(o->bytesRx) + u" RX"_s;
         if (o->type == "udp-server"_L1) parts << u"%1 peer%2"_s.arg(o->peers.size()).arg(o->peers.size() == 1 ? "" : "s");
+        if (o->ws) parts << u"%1 client%2"_s.arg(o->ws->clients()).arg(o->ws->clients() == 1 ? "" : "s");
         if (!o->connected) parts << u"DISCONNECTED"_s;
         if (!o->error.isEmpty()) parts << u"ERR: "_s + o->error;
         list << QVariantMap{{u"id"_s, id},
                             {u"label"_s, o->label},
                             {u"rw"_s, o->writeAccess},
                             {u"connected"_s, o->connected},
-                            {u"stats"_s, parts.join(u" · "_s)}};
+                            {u"stats"_s, parts.join(u" · "_s)},
+                            {u"warning"_s, warning(*o)}};
     }
     return list;
 }

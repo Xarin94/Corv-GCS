@@ -73,7 +73,7 @@ The flight controller behind the module speaks MAVLink; the GCS keeps the module
 | **REMEMBER KEY ON THIS COMPUTER** | Stores the key encrypted by the operating system's keychain (never in plain text). |
 | **CONNECT / DISCONNECT** | Starts / stops the link. Once up, it is the vehicle link: the header shows `LTE` and the signal in dBm. |
 | **RELAY → HOST / PORT** | The relay server: the CORV relay `94.177.202.247`, port 5765, by default. |
-| **CERT SHA-256** + **PIN** | Optional TLS certificate pinning: PIN takes the fingerprint of the certificate the relay presented on the last connection, after which a different certificate is refused. |
+| **CERT SHA-256** + **PIN** | The certificate of the relay to trust. A relay with a self-signed certificate, as the CORV relay, needs it: the first **CONNECT** is refused and says so; press **PIN**, which takes the fingerprint of the certificate the relay has just presented, then **CONNECT** again. From then on a different certificate is refused. Not needed for a relay whose certificate is signed by a public authority. |
 | **LINK STATUS** | STATE, MODULE (online or not), MODULE SESSION, RELAY TLS, RECORDS IN / OUT, REJECTED (records failing authentication or replayed), TRAFFIC, LAST DATA (age), RECONNECTS, LAST ERROR. |
 | **LTE CELL MAP** | The cell the module reports (`CORV_CELL_INFO`, every 2 s): SERVING CELL (operator, eNB, sector, PCI, EARFCN with band and downlink frequency), SIGNAL (RSRP, RSRQ, SINR, RSSI), NEIGHBOURS, CELL CHANGES, MAST (position and where it comes from, or not found). **SHOW CELL SITES ON THE MAP** and **ALL OPERATORS** set the map overlay ([LTE cells](flight-screen.md#lte-cells)). The databases, first one wins: **ADDED** (files downloaded or imported here), **BUILT-IN** (Italy, San Marino, Vatican City: OpenCelliD of the installer's date, OpenCelliD June 2024, Mozilla Location Service March 2024), **DOWNLOADED** (OpenCelliD June 2024 around the vehicle, or a whole country with **DOWNLOAD 2024 COPY**), **ONLINE LOOKUPS** (serving cells found in beaconDB / the OpenCelliD API). **LOOK UP MISSING CELLS ONLINE** turns the lookup off. **OPENCELLID TOKEN** (free account at opencellid.org) enables the OpenCelliD API lookup and **DOWNLOAD FROM OPENCELLID**, today's file of the chosen country (OpenCelliD allows two downloads of a file a day). **IMPORT CSV** adds a file in the OpenCelliD or MLS layout. **CLEAR** deletes downloaded, imported and looked-up cells; the built-in ones stay. |
 
@@ -86,13 +86,38 @@ Several outputs can run at once.
 
 | Field | |
 |-------|---|
-| **OUTPUT TYPE** | **UDP Client** — sends to a HOST and PORT (another GCS on `14550`); **UDP Server** — listens on a LISTEN PORT and sends to whoever connects; **Serial Port** — a SERIAL PORT (⟳ rescans) at a BAUD RATE (2 400 – 115 200). |
+| **OUTPUT TYPE** | **UDP Client** — sends to a HOST and PORT (another GCS on `14550`); **UDP Server** — listens on a LISTEN PORT and sends to whoever connects; **Serial Port** — a SERIAL PORT (⟳ rescans) at a BAUD RATE (2 400 – 115 200); **WebSocket (ArduConfigurator)** — for a page in the browser, see [below](#arduconfigurator). |
 | **PROTOCOL** | **MAVLink Passthrough**: every packet as received; **LTM** (Lightweight Telemetry): position, attitude and status in the compact one-way format of antenna trackers and OSDs. |
 | **WRITE ACCESS (BIDIRECTIONAL)** | MAVLink only: packets received from this output are injected into the vehicle link, so a second GCS can also send commands. Leave off for display-only copies. |
 | **ADD OUTPUT** | Starts it; errors (port busy) are shown under the button. |
 
 **ACTIVE OUTPUTS** lists the running outputs with their state and a **REMOVE** button. **CURRENT
 DATA** shows the LAT, LON, ALT, HEADING and GROUNDSPEED being forwarded.
+
+#### ArduConfigurator
+
+[ArduConfigurator](https://arduconfigurator.com) is a configurator for ArduPilot that runs in the
+browser. With the **WebSocket** output it works on the vehicle CORV GCS is connected to, over the same
+link, while the serial port stays with the GCS.
+
+1. Connect the vehicle and select it. It has to be an **ArduPilot** one: the output cannot be added for
+   DJI, INAV, Betaflight or PX4, and nothing of theirs goes through it.
+2. **OUTPUT TYPE → WebSocket (ArduConfigurator)**, **LISTEN PORT** `14550`. Switch on **WRITE ACCESS**:
+   without it ArduConfigurator cannot read the parameters, nor change them. **ADD OUTPUT**.
+3. In Chrome or Edge **on the same computer** open arduconfigurator.com, choose **WebSocket** with the
+   address `ws://127.0.0.1:14550` and connect. If the browser asks whether the site may reach devices or
+   programs on this computer, allow it.
+
+- The output is for one vehicle, the one selected when it was added. With several vehicles connected,
+  the others are neither shown nor reached; add an output on another port for each.
+- Only this computer can connect, and only a page of arduconfigurator.com or one served by this
+  computer. Another site that tries is turned away and named in ACTIVE OUTPUTS.
+- To the vehicle the two programs are the same ground station. Do not calibrate, download logs or
+  transfer files in both at once: the answers would get mixed.
+- What is changed there takes effect at once, also in flight: a warning is shown while the vehicle is
+  armed.
+- On a slow radio the parameters ArduConfigurator reads take their share of the link.
+- Flashing the firmware still needs the autopilot's USB cable, and the GCS disconnected from it.
 
 ### RTK / GPS inject
 

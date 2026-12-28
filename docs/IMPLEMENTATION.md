@@ -162,7 +162,7 @@ Tutto ciò che parla con il veicolo vive nella libreria `link` e gira sul thread
 | DJI DUML | nuovo, non c'era in Electron | `DumlParser` (frame binari via Bluetooth, NDJSON via USB e Wi-Fi) e `DjiSession`; solo ascolto: nessun codice che costruisca un frame DJI; campi e conferme in `docs/dji.md`; frame con valori assurdi scartati e contati; registrato nel `.tlog` e inoltrato come un link MAVLink |
 | FTP MAVLink | `mavlink-ftp.js` | BurstReadFile con riempimento dei buchi, decodifica di `@PARAM/param.pck`, ripiego su PARAM\_REQUEST\_LIST |
 | RTK | `rtk-manager.js` | Parser RTCM3, client NTRIP, iniezione con GPS\_RTCM\_DATA |
-| Inoltro | `telforward-manager.js` | LTM (frame G, A, S, O), MAVLink passante, specchio UDP |
+| Inoltro | `telforward-manager.js` | LTM (frame G, A, S, O), MAVLink passante, specchio UDP, WebSocket locale per ArduConfigurator (solo ArduPilot) |
 | Terreno al veicolo | `TerrainFeeder.js` | Risposta a TERRAIN\_REQUEST a 20 messaggi/s, blocchi con quote ignote non inviati |
 
 **Registrazione.** Il `.tlog` mantiene il formato attuale: 8 byte di tempo in microsecondi little-endian, poi il frame. Parte alla connessione e si ferma alla disconnessione, come oggi.

@@ -30,6 +30,14 @@ namespace corv::mav {
 constexpr uint8_t kGcsSystemId = 255;
 constexpr uint8_t kGcsComponentId = 190;
 
+/// What the device that carries a link says of the link itself: the signal of a radio (RADIO_STATUS), the
+/// cell of an LTEtelem module (CORV_CELL_INFO). Most send it as 51 / 68, the same on every link: not a vehicle.
+inline bool isLinkReport(const mavlink_message_t &m)
+{
+    return m.msgid == MAVLINK_MSG_ID_RADIO_STATUS || m.msgid == MAVLINK_MSG_ID_CORV_CELL_INFO;
+}
+inline bool isLinkDevice(const mavlink_message_t &m) { return m.sysid == 51 && m.compid == 68; }
+
 /// "ATTITUDE", or "MSG_123" for an unknown id.
 QString messageName(uint32_t msgid);
 /// "MAV_CMD_NAV_TAKEOFF(22)"-style name for the debug log.

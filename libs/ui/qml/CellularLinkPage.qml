@@ -96,7 +96,7 @@ Flickable {
             CfgRow { label: "PORT"; CfgInput { id: portIn; width: 80; numeric: true; text: String(page.saved.port || 5765) } }
             CfgRow {
                 label: "CERT SHA-256"
-                CfgInput { id: certIn; width: 150; placeholderText: qsTr("Optional: pin the relay certificate"); text: page.saved.certSha256 || "" }
+                CfgInput { id: certIn; width: 150; placeholderText: qsTr("CONNECT once, then PIN"); text: page.saved.certSha256 || "" }
                 GcsButton {
                     width: 44; height: 26
                     text: "PIN"

@@ -86,6 +86,10 @@ public:
     void sendBroadcast(const mavlink_message_t &msg);
     /// Raw bytes to all open MAVLink links (telemetry forward write-access); dropped while muted.
     void sendRaw(const QByteArray &bytes);
+    /// Whole MAVLink frames of another program for one ArduPilot vehicle, passed on as they are (signature
+    /// too) on its own link. Dropped: what is for another vehicle, and everything while `sysId` is not an
+    /// ArduPilot on a MAVLink link, or the GCS is muted.
+    void sendToArduPilot(int sysId, const QByteArray &frames);
 
     void setGcsMuted(bool muted);
     bool gcsMuted() const { return m_muted.load(); }
@@ -112,6 +116,8 @@ signals:
     /// Every accepted message, on the link thread (VehicleHub listens with a direct connection).
     void message(const corv::MavMessage &m);
     void rawFrame(const QByteArray &frame);                // received MAVLink bytes (telemetry forward)
+    /// The same, of ArduPilot vehicles on a MAVLink link only, from their first heartbeat on.
+    void arduPilotFrame(int sysId, const QByteArray &frame);
     /// Cellular link status (LteTransport::status), once a second and on state changes
     void lteStatus(const QVariantMap &status);
     /// Something wrong with what arrives (no bytes, bytes but no frame, duplicate SYS ID): for the HUD.
@@ -147,6 +153,7 @@ private:
         QString endpointTag;
         QString linkDescribe;
         qint64 lastSeenMs = 0;
+        int autopilot = -1;   // MAV_AUTOPILOT of its heartbeat; -1 before the first
     };
 
     void closeEndpoint(const QString &endpointKey);
@@ -165,6 +172,7 @@ private:
     MspSession *mspSession() const;
     void deliverDecoded(int linkId, const QString &sender, const mavlink_message_t &msg);
     void refuse(const LinkSession &s, const mavlink_message_t &msg);
+    bool isArduPilot(int sysId) const;
     void onBytes(int linkId, const QByteArray &b);
     bool registerAndCheckRoute(const mavlink_message_t &msg, int linkId, const QString &peerKey,
                                const QString &endpointTag, const QString &describe, qint64 now);

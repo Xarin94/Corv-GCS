@@ -8,6 +8,10 @@
 //   - UDP client         (send to host:port, a second GCS)
 //   - UDP server         (listen; forward to every peer that talks to us,
 //                         forgotten after 60 s of silence)
+//   - WebSocket server   (for ArduConfigurator in the browser: WsForwardServer).
+//                         One ArduPilot vehicle, the one selected when it is added,
+//                         and nothing of DJI, MSP or other autopilots: see
+//                         LinkManager::arduPilotFrame and sendToArduPilot
 // MAVLink outputs can have write access: what the mirror endpoint sends is
 // injected into the vehicle link. LTM frames are built from the vehicle state
 // (G and A at 5 Hz, S at 2 Hz, O at 0.5 Hz). The list refreshes once a second.
@@ -33,6 +37,7 @@ namespace corv {
 
 class LinkManager;
 class VehicleHub;
+class WsForwardServer;
 
 class TelForwardController : public QObject
 {
@@ -40,7 +45,7 @@ class TelForwardController : public QObject
     QML_NAMED_ELEMENT(TelForward)
     QML_SINGLETON
 
-    Q_PROPERTY(QVariantList outputs READ outputs NOTIFY outputsChanged)   // [{id, label, rw, connected, stats}]
+    Q_PROPERTY(QVariantList outputs READ outputs NOTIFY outputsChanged)   // [{id, label, rw, connected, stats, warning}]
     Q_PROPERTY(QVariantMap saved READ saved CONSTANT)
     Q_PROPERTY(QString addStatus READ addStatus NOTIFY addStatusChanged)
     Q_PROPERTY(bool addError READ addError NOTIFY addStatusChanged)
@@ -53,7 +58,7 @@ public:
     static TelForwardController *s_instance;
     static TelForwardController *create(QQmlEngine *, QJSEngine *) { QJSEngine::setObjectOwnership(s_instance, QJSEngine::CppOwnership); return s_instance; }
 
-    /// {type: serial | udp-client | udp-server, protocol: mavlink | ltm, writeAccess, portPath, baudRate, host, port, listenPort}
+    /// {type: serial | udp-client | udp-server | websocket, protocol: mavlink | ltm, writeAccess, portPath, baudRate, host, port, listenPort, wsPort}
     Q_INVOKABLE void addOutput(const QVariantMap &cfg);
     Q_INVOKABLE void removeOutput(int id);
 
@@ -86,12 +91,16 @@ private:
         QSerialPort *serial = nullptr;
         QUdpSocket *udp = nullptr;
         QHash<QString, Peer> peers;   // udp-server
+        WsForwardServer *ws = nullptr;
+        int sysId = 0;                // websocket: the vehicle it is for
     };
 
     void onRawFrame(const QByteArray &frame);
     void writeOut(Output &o, const QByteArray &buf);
     void track(Output &o, qsizetype bytes);
     void received(Output &o, const QByteArray &data);
+    QString addWebSocket(Output &o, int port);
+    QString warning(const Output &o) const;
     void closeOutput(Output &o);
     void ensureTimers();
     void ltmTick(int which);

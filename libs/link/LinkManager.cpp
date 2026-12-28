@@ -188,6 +188,7 @@ void LinkManager::accept(int linkId, const QString &peerKey, const QString &send
     if (linktype::recorded(s->type)) {
         if (!m_replay) m_tlog.write(raw, now);
         emit rawFrame(raw);
+        if (isArduPilot(msg.sysid)) emit arduPilotFrame(msg.sysid, raw);
     }
     MavMessage m;
     m.msg = msg;
@@ -432,11 +433,15 @@ void LinkManager::onBytes(int linkId, const QByteArray &b)
 bool LinkManager::registerAndCheckRoute(const mavlink_message_t &msg, int linkId, const QString &peerKey,
                                         const QString &endpointTag, const QString &describe, qint64 now)
 {
-    if (msg.sysid == 0 || msg.sysid == mav::kGcsSystemId) return true;
+    // (two radios have the same SYS ID, and are not a vehicle twice)
+    if (msg.sysid == 0 || msg.sysid == mav::kGcsSystemId || mav::isLinkDevice(msg)) return true;
+    int autopilot = -1;
     if (msg.msgid == MAVLINK_MSG_ID_HEARTBEAT) {
         mavlink_heartbeat_t hb;
         mavlink_msg_heartbeat_decode(&msg, &hb);
         if (hb.type == MAV_TYPE_GCS) return false;   // ignore peer GCS heartbeats
+        // Not that of a gimbal or a companion computer, which have none
+        if (msg.compid == MAV_COMP_ID_AUTOPILOT1) autopilot = dji::isDjiMode(hb.custom_mode) ? int(MAV_AUTOPILOT_GENERIC) : int(hb.autopilot);
     }
 
     auto it = m_routes.find(msg.sysid);
@@ -455,7 +460,9 @@ bool LinkManager::registerAndCheckRoute(const mavlink_message_t &msg, int linkId
             return false;
         }
     }
-    m_routes[msg.sysid] = SysRoute{linkId, peerKey, endpointTag, describe, now};
+    // Known until the SYS ID comes from somewhere else: that may be another vehicle
+    if (autopilot < 0 && it != m_routes.end() && it->endpointTag == endpointTag) autopilot = it->autopilot;
+    m_routes[msg.sysid] = SysRoute{linkId, peerKey, endpointTag, describe, now, autopilot};
     return true;
 }
 
@@ -587,6 +594,31 @@ void LinkManager::sendRaw(const QByteArray &bytes)
         for (const auto &[id, s] : m_sessions) {
             if (s->transport && s->mavlink() && s->transport->canSend()) s->transport->write(bytes);
         }
+    });
+}
+
+/// By its own heartbeat, and on a MAVLink link: what is made here from DJI or MSP is not one.
+bool LinkManager::isArduPilot(int sysId) const
+{
+    const auto it = m_routes.constFind(sysId);
+    if (it == m_routes.cend() || it->autopilot != MAV_AUTOPILOT_ARDUPILOTMEGA) return false;
+    const LinkSession *s = findSession(it->linkId);
+    return s && s->transport && s->mavlink();
+}
+
+void LinkManager::sendToArduPilot(int sysId, const QByteArray &frames)
+{
+    post([this, sysId, frames] {
+        MavlinkParser parser([this, sysId](const mavlink_message_t &msg, const QByteArray &raw) {
+            const uint8_t target = mav::targetSystem(msg);
+            if (target != 0 && target != sysId) return notSent(u"fwd-target"_s, u"telemetry forward, for another vehicle:"_s, msg);
+            if (!isArduPilot(sysId)) return notSent(u"fwd-ardupilot"_s, u"telemetry forward, no ArduPilot vehicle with its SYS ID:"_s, msg);
+            if (m_muted) return notSent(u"tx-muted"_s, u"GCS output muted:"_s, msg);
+            const SysRoute route = m_routes.value(sysId);
+            Transport *t = findSession(route.linkId)->transport;
+            if (t->canSend()) t->writeTo(raw, route.peerKey);
+        });
+        parser.push(frames);
     });
 }
 

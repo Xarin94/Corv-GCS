@@ -145,7 +145,8 @@ replay on the flight screen, with a timeline to scrub through.
 - **LiDAR and ROS**: a Livox Mid-360 point cloud, or surfaces from LiDAR, echo sounder and sonar over rosbridge.
 - **Water, ROVs and no GPS**: lakes and seas, depth under the surface, and a relative frame without GPS.
 - **Joystick**: RC override from a gamepad, with servo and camera buttons.
-- **Telemetry forwarding**: MAVLink over UDP or serial, or LTM to an antenna tracker.
+- **Telemetry forwarding**: MAVLink over UDP or serial, LTM to an antenna tracker, or an ArduPilot
+  vehicle to [ArduConfigurator](https://arduconfigurator.com) in the browser.
 - **Simulator**: ArduPilot SITL with one click.
 - **English and Simplified Chinese**, switched while running.
 - **Offline**: imagery and elevation downloaded for an area, for a flight with no network.
