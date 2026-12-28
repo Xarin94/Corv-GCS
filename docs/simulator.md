@@ -32,7 +32,15 @@ works against it: missions, modes, parameters, failsafes, logs. ArduPilot:
 The launch waits for the elevation of the home, so the vehicle starts on the ground and not under it. The
 line underneath shows the state (*Not running*, downloading, running, an error). On Windows the
 Linux binary runs inside **WSL**, which must be installed (`wsl --install` in an administrator
-terminal, then a reboot).
+terminal, then a reboot). When a launch fails, the line says why:
+
+| *Launch failed:* | What to do |
+|------------------|------------|
+| *WSL is not ready on this computer* | `wsl --install` in an administrator terminal, then restart Windows |
+| *WSL has no Linux distribution* | `wsl --install -d Ubuntu`, then open Ubuntu once to create its user |
+| *WSL cannot start its virtual machine* | Turn virtualization on in the BIOS (often off on handhelds and gaming PCs) and install the Windows component with `wsl --install --no-distribution` |
+| *The default WSL distribution has no bash* | `wsl --install -d Ubuntu`, then `wsl --set-default Ubuntu` |
+| Anything else | The last line the simulator printed; all of it is in the debug log (`data/debug/corv-gcs-debug.log`) |
 
 | Vehicle | Model |
 |---------|-------|

@@ -71,6 +71,8 @@ private:
     void withHomeAltitude(double lat, double lon, std::function<void(std::optional<double> terrain)> done);
     void start(const QString &vehicle, const QString &version, double homeLat, double homeLon, double homeAlt, int speedup);
     void killSitl();
+    void connectWhenUp(QProcess *p, const QString &vehicle);
+    void launchFailed(const QString &reason);
     void setStatus(const QString &text);
     void beginRovSession(const QString &vehicle);
     void endRovSession();
@@ -80,6 +82,8 @@ private:
     QNetworkAccessManager *m_net = nullptr;
     QPointer<QNetworkReply> m_reply;
     QPointer<QProcess> m_proc;
+    QPointer<QProcess> m_kill;       // ends the simulator inside WSL (Windows)
+    QString m_output;                // what the running launch has printed, for the reason it failed
     QString m_status = QStringLiteral("Not running");
     QString m_downloadText = QStringLiteral("DOWNLOAD");
     bool m_busy = false;

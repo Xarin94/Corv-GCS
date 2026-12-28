@@ -93,6 +93,54 @@ private slots:
         QVERIFY(!field->hasFocus());
     }
 
+    // A page left by a shortcut or by the program: no press comes to clear the focus
+    void hiddenFieldLosesFocusWithoutAPress()
+    {
+        QQuickWindow v;
+        if (!load(v)) QSKIP("no active window on this platform");
+        TextFocusGuard guard(&v);
+        QSignalSpy left(&guard, &TextFocusGuard::textLeft);
+        QQuickItem *field = item("field");
+        field->forceActiveFocus();
+        QCOMPARE(left.count(), 0);
+        field->setVisible(false);
+        QTRY_VERIFY(!field->hasFocus());
+        QCOMPARE(left.count(), 1);
+        field->setVisible(true);   // back on the page: not selected again
+        QCoreApplication::processEvents();
+        QVERIFY(!field->hasActiveFocus());
+    }
+
+    // The speed field goes off with the link: it must not take the focus when the link is back
+    void disabledFieldDoesNotGetFocusBack()
+    {
+        QQuickWindow v;
+        if (!load(v)) QSKIP("no active window on this platform");
+        TextFocusGuard guard(&v);
+        QQuickItem *field = item("field");
+        field->forceActiveFocus();
+        field->setEnabled(false);
+        QTRY_VERIFY(!field->hasFocus());
+        field->setEnabled(true);
+        QCoreApplication::processEvents();
+        QVERIFY(!field->hasActiveFocus());
+    }
+
+    void leavingTheTextIsToldOnce()
+    {
+        QQuickWindow v;
+        if (!load(v)) QSKIP("no active window on this platform");
+        TextFocusGuard guard(&v);
+        QSignalSpy left(&guard, &TextFocusGuard::textLeft);
+        item("field")->forceActiveFocus();
+        item("entry")->forceActiveFocus();   // from a field to another: still typing
+        QCOMPARE(left.count(), 0);
+        QTest::mouseClick(&v, Qt::LeftButton, {}, QPoint(290, 190));
+        QCOMPARE(left.count(), 1);
+        QTest::mouseClick(&v, Qt::LeftButton, {}, QPoint(290, 200));
+        QCOMPARE(left.count(), 1);
+    }
+
     void readOnlyTextIsLeftAlone()
     {
         QQuickWindow v;

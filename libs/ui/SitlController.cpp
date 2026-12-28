@@ -3,6 +3,7 @@
 #include "core/DataRoot.h"
 #include "core/DebugLog.h"
 #include "link/LinkManager.h"
+#include "services/SitlProcess.h"
 #include "terrain/Hgt.h"
 #include "terrain/HgtDownloader.h"
 #include "ui/SysConfig.h"
@@ -12,7 +13,6 @@
 #include <QFile>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
-#include <QRegularExpression>
 #include <QTimer>
 #include <cmath>
 #include <memory>
@@ -62,17 +62,6 @@ constexpr double kLandLat = 47.2603, kLandLon = 11.3439;
 constexpr double kRovLat = 45.60319, kRovLon = 10.67127;    // centre of Lake Garda
 constexpr double kBoatLat = 45.4960, kBoatLon = 10.6490;    // southern basin
 
-#ifdef Q_OS_WIN
-QString wslPath(QString p)
-{
-    p.replace('\\'_L1, '/'_L1);
-    static const QRegularExpression drive(u"^([A-Za-z]):"_s);
-    const auto m = drive.match(p);
-    if (m.hasMatch()) p = u"/mnt/"_s + m.captured(1).toLower() + p.mid(2);
-    return p;
-}
-#endif
-
 } // namespace
 
 SitlController *SitlController::s_instance = nullptr;
@@ -84,9 +73,10 @@ SitlController::SitlController(ConnectionManager *conn, SysConfig *sys, QObject 
 
 SitlController::~SitlController()
 {
-    if (m_proc && m_proc->state() != QProcess::NotRunning) {
-        m_proc->kill();
-        m_proc->waitForFinished(1000);
+    if (QProcess *p = m_proc; p && p->state() != QProcess::NotRunning) {
+        m_proc = nullptr;   // nothing left to tell
+        p->kill();
+        p->waitForFinished(1000);
     }
 }
 
@@ -302,57 +292,93 @@ void SitlController::start(const QString &vehicle, const QString &version, doubl
     const QString defaults = u"default_params_%1.parm"_s.arg(vehicle);
     if (QFile::exists(QDir(sitlDir()).filePath(defaults))) args << u"--defaults"_s << defaults;
 
+    const QString bin = binaryPath(vehicle, version);
+    if (bin.isEmpty()) {
+        launchFailed(u"Invalid SITL version"_s);
+        return;
+    }
+
     auto *p = new QProcess(this);
     m_proc = p;
+    m_output.clear();
     p->setProcessChannelMode(QProcess::MergedChannels);
-    connect(p, &QProcess::readyRead, p, [p] {
-        for (const QByteArray &line : p->readAll().split('\n'))
-            if (!line.trimmed().isEmpty()) LOG_I("sitl:out") << QString::fromLocal8Bit(line.trimmed());
+#ifdef Q_OS_WIN
+    constexpr bool viaWsl = true;
+#else
+    constexpr bool viaWsl = false;
+#endif
+    connect(p, &QProcess::readyRead, this, [this, p, vehicle] {
+        const QString text = sitl::decodeOutput(p->readAll());
+        for (const QString &line : text.split('\n'_L1))
+            if (!line.trimmed().isEmpty()) LOG_I("sitl:out") << line.trimmed();
+        if (m_proc != p) return;
+        const QLatin1String mark(sitl::kShellMark);
+        const bool wasUp = m_output.contains(mark);
+        m_output += text;
+        if (m_output.size() > 65536) m_output = (wasUp ? mark + "\n"_L1 : QString()) + m_output.right(8192);
+        // The virtual machine of WSL can take long to boot: count from when Linux answers
+        if (!wasUp && m_output.contains(mark)) connectWhenUp(p, vehicle);
     });
-    connect(p, &QProcess::errorOccurred, this, [this, p](QProcess::ProcessError) {
+    connect(p, &QProcess::errorOccurred, this, [this, p](QProcess::ProcessError e) {
         LOG_E("sitl") << "process error:" << p->errorString();
-        setStatus(p->errorString());
+        if (e != QProcess::FailedToStart || m_proc != p) return;   // the others also end in finished()
+        m_proc = nullptr;
+        p->deleteLater();
+        launchFailed(viaWsl ? sitl::failureReason(QString(), 0, true) : p->errorString());
     });
     connect(p, &QProcess::finished, this, [this, p](int code, QProcess::ExitStatus) {
         LOG_I("sitl") << "process exited: code" << code;
-        if (m_proc == p) setStatus(u"SITL stopped (code %1)"_s.arg(code));
         p->deleteLater();
+        if (m_proc != p) return;   // STOP, or another launch
+        m_proc = nullptr;
+        const QString reason = sitl::failureReason(m_output, code, viaWsl);
+        if (m_busy) launchFailed(reason);
+        else setStatus(u"SITL stopped (code %1): %2"_s.arg(code).arg(reason));
     });
+    setStatus(u"Starting %1 SITL..."_s.arg(vehicle));
 #ifdef Q_OS_WIN
     // The Linux binary inside WSL, copied to a native WSL dir (SITL writes its
     // eeprom and logs in its cwd); --wipe clears a corrupted eeprom.
-    // Paths and flags go as positional arguments ($1, $2, "$@") — never interpolated into bash.
-    const QString bin = binaryPath(vehicle, version);
-    if (bin.isEmpty()) { setStatus(u"Invalid SITL version"_s); return; }
     args << u"--wipe"_s;
-    static const QString script = QStringLiteral(
-        "set -e; mkdir -p /tmp/sitl_run; cp -- \"$1\" /tmp/sitl_run/sitl_bin; "
-        "(cp -- \"$2\"/*.parm \"$2\"/*.json /tmp/sitl_run/ 2>/dev/null || true); "
-        "chmod +x /tmp/sitl_run/sitl_bin; cd /tmp/sitl_run; shift 2; exec ./sitl_bin \"$@\" 2>&1");
-    QStringList wslArgs{u"bash"_s, u"-c"_s, script, u"--"_s, wslPath(bin), wslPath(sitlDir())};
-    wslArgs.append(args);
     LOG_I("sitl") << "launching via WSL:" << args.join(' '_L1);
-    p->start(u"wsl"_s, wslArgs);
+    if (m_kill) m_kill->waitForFinished(5000);   // a STOP just before must not end the new one
+    p->start(u"wsl"_s, sitl::wslLaunch(bin, sitlDir(), args));
+    QTimer::singleShot(90000, p, [this, p] {
+        if (m_proc != p || !m_busy || m_output.contains(QLatin1String(sitl::kShellMark))) return;
+        killSitl();
+        launchFailed(u"WSL does not answer: run 'wsl --shutdown' in a terminal and try again"_s);
+    });
 #else
     p->setWorkingDirectory(sitlDir());
-    LOG_I("sitl") << "launching:" << binaryPath(vehicle, version) << args.join(' '_L1);
-    p->start(binaryPath(vehicle, version), args);
+    LOG_I("sitl") << "launching:" << bin << args.join(' '_L1);
+    p->start(bin, args);
+    connectWhenUp(p, vehicle);
 #endif
-    setStatus(u"Starting %1 SITL..."_s.arg(vehicle));
-    // SITL needs time to bind its TCP listeners; then connect to serial0 (5760)
-    QTimer::singleShot(5000, this, [this, p, vehicle] {
+}
+
+/// SITL needs time to bind its TCP listeners; then connect to serial0 (5760). A launch that
+/// failed or was stopped in the meantime has already said so: nothing more to do.
+void SitlController::connectWhenUp(QProcess *p, const QString &vehicle)
+{
+    if (m_proc != p) return;
+    QTimer::singleShot(5000, p, [this, p, vehicle] {
+        if (m_proc != p || p->state() == QProcess::NotRunning) return;
         m_busy = false;
-        if (m_proc != p || p->state() == QProcess::NotRunning) {
-            endRovSession();
-            setStatus(u"Launch failed: SITL process failed to start"_s);
-            return;
-        }
         setStatus(u"%1 SITL running"_s.arg(vehicle));
-        QTimer::singleShot(1000, this, [this, vehicle] {
+        QTimer::singleShot(1000, p, [this, p, vehicle] {
+            if (m_proc != p) return;
             m_conn->connectLink(QLatin1String(LinkManager::kMavlinkTcp), u"127.0.0.1"_s, 5760);
             setStatus(u"%1 SITL running — connected (mavlink-tcp)"_s.arg(vehicle));
         });
     });
+}
+
+void SitlController::launchFailed(const QString &reason)
+{
+    LOG_W("sitl") << "launch failed:" << reason;
+    m_busy = false;
+    endRovSession();
+    setStatus(u"Launch failed: "_s + reason);
 }
 
 void SitlController::killSitl()
@@ -361,20 +387,31 @@ void SitlController::killSitl()
         LOG_I("sitl") << "killing SITL process";
         QProcess *p = m_proc;
         m_proc = nullptr;
+#ifdef Q_OS_WIN
+        p->kill();   // wsl.exe has no window to close: terminate() would only wait
+#else
         p->terminate();
         if (!p->waitForFinished(500)) p->kill();
-    }
-#ifdef Q_OS_WIN
-    // Lingering SITL processes inside WSL
-    QProcess::execute(u"wsl"_s, {u"bash"_s, u"-c"_s,
-                                              u"pkill -9 -f sitl_bin 2>/dev/null; pkill -9 -f arducopter 2>/dev/null"_s});
 #endif
+    }
 }
 
 void SitlController::stop()
 {
     m_conn->disconnectLink();
+    const bool launched = m_proc != nullptr;
     killSitl();
+#ifdef Q_OS_WIN
+    // The end of wsl.exe can leave the simulator running inside WSL. Not waited for: starting
+    // WSL takes seconds, and the launch ends a leftover by itself.
+    if (!m_kill) {
+        m_kill = new QProcess(this);
+        connect(m_kill, &QProcess::finished, m_kill, &QObject::deleteLater);
+        connect(m_kill, &QProcess::errorOccurred, m_kill, &QObject::deleteLater);
+        m_kill->start(u"wsl"_s, sitl::wslKill());
+    }
+#endif
+    if (launched) m_busy = false;   // stopped while starting
     endRovSession();
     setStatus(u"SITL stopped"_s);
 }
