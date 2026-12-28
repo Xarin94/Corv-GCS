@@ -4,6 +4,7 @@
 
 #include <QNetworkInterface>
 #include <QSignalSpy>
+#include <QTcpServer>
 #include <QTcpSocket>
 #include <QTest>
 #include <QWebSocket>
@@ -99,9 +100,26 @@ private slots:
         QVERIFY(!error.isEmpty());
         for (const QHostAddress &address : QNetworkInterface::allAddresses()) {
             if (address.isLoopback() || address.protocol() != QAbstractSocket::IPv4Protocol) continue;
-            QTcpSocket s;
+            // The server itself must not answer: a program is let in with no origin, so only the address keeps it out
+            QWebSocket ws;
+            QSignalSpy connected(&ws, &QWebSocket::connected), failed(&ws, &QWebSocket::errorOccurred);
+            ws.open(QUrl(u"ws://%1:%2"_s.arg(address.toString()).arg(server.port())));
+            (void)QTest::qWaitFor([&] { return !connected.isEmpty() || !failed.isEmpty(); }, 2000);
+            QVERIFY2(connected.isEmpty(), qPrintable(address.toString()));
+            QCOMPARE(server.clients(), 0);
+            // A bare TCP connection opens on the macOS runners of GitHub: said, with a port nobody listens on beside it
+            QTcpSocket s, control;
             s.connectToHost(address, server.port());
-            QVERIFY2(!s.waitForConnected(500), qPrintable(address.toString()));
+            if (!s.waitForConnected(500)) continue;
+            QTcpServer closed;
+            QVERIFY(closed.listen(QHostAddress::LocalHost));
+            const quint16 unused = closed.serverPort();
+            closed.close();
+            control.connectToHost(address, unused);
+            const bool any = control.waitForConnected(500);
+            qInfo() << "TCP opens on" << address << "from" << s.localAddress() << s.localPort() << "to" << s.peerPort()
+                    << "- on a port nobody listens on:" << any;
+            QVERIFY2(any, "only the port of the server opens: it is reachable from the network");
         }
     }
 };
