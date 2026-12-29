@@ -144,7 +144,7 @@ replay on the flight screen, with a timeline to scrub through.
   estimated error, from a gimbal or a camera fixed to the airframe and the elevation data.
 - **LiDAR and ROS**: a Livox Mid-360 point cloud, or surfaces from LiDAR, echo sounder and sonar over rosbridge.
 - **Water, ROVs and no GPS**: lakes and seas, depth under the surface, and a relative frame without GPS.
-- **Joystick**: RC override from a gamepad, with servo and camera buttons.
+- **Joystick**: RC override from a gamepad, with switch (flaps, any RC channel) and look-around buttons.
 - **Telemetry forwarding**: MAVLink over UDP or serial, LTM to an antenna tracker, or an ArduPilot
   vehicle to [ArduConfigurator](https://arduconfigurator.com) in the browser.
 - **Simulator**: ArduPilot SITL with one click.

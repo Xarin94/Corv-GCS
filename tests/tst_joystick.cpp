@@ -45,11 +45,67 @@ private slots:
         const AxisConfig c = axisFromJson(toJson(b), 0);
         QCOMPARE(c.channel, 6);
         QCOMPARE(c.sourceIndex, 7);
-        const ServoConfig s = servoFromJson(QJsonObject{{"button", 2}, {"servo", 40}, {"percent", 150}}, 1);
+        const SwitchConfig s = switchFromJson(QJsonObject{{"button", 2}, {"channel", 40}, {"percent", 150}});
         QCOMPARE(s.button, 2);
-        QCOMPARE(s.servo, 10);       // 9 + index when out of 1..16
+        QCOMPARE(s.channel, 0);      // unmapped when out of 1..18
         QCOMPARE(s.percent, 100.0);
-        QCOMPARE(servoPwm(s), 2000);
+        QCOMPARE(switchPwm(s), 2000);
+        const SwitchConfig t = switchFromJson(toJson(SwitchConfig{3, 6, 45}));
+        QCOMPARE(t.button, 3);
+        QCOMPARE(t.channel, 6);
+        QCOMPARE(switchPwm(t), 1450);
+        QCOMPARE(switchFromJson(QJsonValue()).button, -1);
+    }
+
+    void switches()
+    {
+        std::vector<AxisConfig> axes;
+        for (int i = 0; i < kMinInputs; ++i) axes.push_back(defaultAxis(i));   // CH1-CH4
+        SwitchMap map{};
+        SwitchStates on{};
+        auto channels = [&](int buttons = 10) {
+            std::array<uint16_t, kChannels> ch{};
+            applySwitches(map, on, axes, buttons, ch);
+            return ch;
+        };
+        for (uint16_t c : channels()) QCOMPARE(int(c), kRelease);   // nothing mapped, nothing sent
+
+        // The flaps: zero, a press to the position, the next back to zero
+        map[0] = {0, 6, 80};
+        QCOMPARE(int(channels()[5]), 1000);
+        pressSwitch(map, on, 0);
+        QCOMPARE(int(channels()[5]), 1800);
+        pressSwitch(map, on, 0);
+        QCOMPARE(int(channels()[5]), 1000);
+
+        // Two positions of the same channel: the last pressed holds it, in either order
+        map[1] = {1, 6, 40};
+        pressSwitch(map, on, 0);
+        pressSwitch(map, on, 1);
+        QCOMPARE(int(channels()[5]), 1400);
+        pressSwitch(map, on, 0);
+        QCOMPARE(int(channels()[5]), 1800);
+        pressSwitch(map, on, 0);
+        QCOMPARE(int(channels()[5]), 1000);
+
+        // Another channel is independent
+        map[3] = {2, 18, 100};
+        pressSwitch(map, on, 3);
+        pressSwitch(map, on, 0);
+        QCOMPARE(int(channels()[17]), 2000);
+        QCOMPARE(int(channels()[5]), 1800);
+
+        // A button this device does not have: released, as an unavailable input
+        QCOMPARE(int(channels(2)[17]), kRelease);
+
+        // The channel of a stick is never taken
+        map[2] = {4, 3, 100};
+        QVERIFY(channelMapped(axes, 3));
+        on[2] = true;
+        QCOMPARE(int(channels()[2]), kRelease);
+        QVERIFY(!channelMapped(axes, 6));
+        axes[3].source = AxisConfig::Source::None;
+        QCOMPARE(int(channels()[2]), 2000);
     }
 
     void shaping()

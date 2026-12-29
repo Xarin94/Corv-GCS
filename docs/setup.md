@@ -268,15 +268,21 @@ RC channels.
 | **ENABLE RC OVERRIDE** | Asks for confirmation, then starts sending. While on, the gamepad overrides the RC receiver on the channels it maps. |
 | **GAMEPAD** + **SCAN** | The gamepads the PC sees; press a button on the pad if it does not appear, then SCAN. |
 | **SEND RATE** | 10, 25 (default) or 50 Hz. |
-| **STATUS** | Disabled, active, or **SUSPENDED** — the pad was unplugged, or sends no data because the GCS window lost focus: the RC channels are released to the receiver, and override resumes when the pad comes back. |
+| **STATUS** | Disabled, active, or **SUSPENDED** — the pad was unplugged or sends no data: the RC channels are released to the receiver, and override resumes when the pad comes back. |
 | **AXIS MAPPING** | One row per axis: **AX n**, the **RC channel** it drives, **INV** (reverse), **DZ** (dead zone 0–50 %, ignored around the centre), a live bar and value. |
 | **CHANNEL OUTPUT (PWM)** | The PWM being sent on CH1–CH18. |
-| **ENABLE SERVO BUTTONS** | Two commands, CMD 1 and CMD 2: a button, a servo output (1–16) and a position (0 % = 1000 µs, 100 % = 2000 µs). Each press sends one `MAV_CMD_DO_SET_SERVO`; works without RC override. |
-| **FPV LOOK BUTTONS** | Buttons that look around in first person while held, like the arrow keys; they work without a vehicle too. |
+| **RC SWITCH BUTTONS** | Four switches, SW 1–4: a button, an **RC channel** and a position (0 % = 1000, 100 % = 2000 PWM). A press puts the channel at that position, the next press at zero. The channel is sent with the sticks, so RC override must be on; it starts from zero each time override is enabled. Two buttons on the same channel give it two positions (half and full flaps): the last one pressed holds it. A channel already used by an input row is refused, with a warning. |
+| **FPV LOOK BUTTONS** | Buttons that look around in first person while held, like the arrow keys; they work without a vehicle too. Only while the GCS window has the focus; the sticks and the switches work in the background too. |
 
 At least eight inputs (IN 1–8), each an axis or a button and the RC channel it drives; a button moves
-its channel between 1000 and 2000. The mapping is kept; override and servo buttons are switched on
+its channel between 1000 and 2000. The mapping is kept; override is switched on
 again at every start.
+
+**Flaps on a button** (ArduPlane): give a switch a free channel, for example CH6, and set `RC6_OPTION` = 208
+(Flap) and the function of the flap output, `SERVOn_FUNCTION`, to 3 (FlapAuto) or 2 (Flap). The vehicle
+scales the channel with `RC6_MIN` and `RC6_MAX`: set them to 1000 and 2000 for the flaps to go exactly where
+the switch says. If the pad is unplugged the channel is released like the others; when it comes back, the
+switch is where it was.
 
 ArduPilot: [joystick](https://ardupilot.org/copter/docs/common-joystick.html). A sub only takes pilot
 input from its own GCS system ID (`SYSID_MYGCS`, `MAV_GCS_SYSID` from firmware 4.7; 255), and reacts when the input stops for a few

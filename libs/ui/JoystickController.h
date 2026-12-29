@@ -11,9 +11,10 @@
 // saved values back. No device data for 500 ms (unplugged): the channels are
 // released and the override waits, suspended, for the same device to return.
 //
-// Buttons: two servo commands (a press sends DO_SET_SERVO once, armed per
-// session, never persisted) and the four look directions of the first-person
-// view (as the arrow keys). Buttons count only while the window is active.
+// Buttons: four switches on an RC channel (a press puts it at the chosen
+// position, the next one at zero; sent in the same override as the sticks, all
+// at zero when it is turned on) and the four look directions of the
+// first-person view (as the arrow keys), these only while the window is active.
 // Configuration under 'datad-joystick-config', the Electron key. GUI thread.
 #pragma once
 
@@ -49,10 +50,9 @@ class JoystickController : public QObject
     Q_PROPERTY(QVariantList inputs READ inputs NOTIFY configChanged)      // [{ source, channel, inverted, deadzone }]
     Q_PROPERTY(QVariantList sourceOptions READ sourceOptions NOTIFY configChanged)
     Q_PROPERTY(QVariantList buttonOptions READ buttonOptions NOTIFY configChanged)
-    Q_PROPERTY(QVariantList servos READ servos NOTIFY configChanged)      // [{ button, servo, percent }]
+    Q_PROPERTY(QVariantList switches READ switches NOTIFY configChanged)  // [{ button, channel, percent, conflict }]
+    Q_PROPERTY(QVariantList switchStates READ switchStates NOTIFY stateChanged)   // [bool], pressed on
     Q_PROPERTY(QVariantMap view READ view NOTIFY configChanged)           // up, down, left, right → button
-    Q_PROPERTY(bool servoButtons READ servoButtons NOTIFY stateChanged)
-    Q_PROPERTY(QString servoStatus READ servoStatus NOTIFY stateChanged)
     Q_PROPERTY(QVariantList raw READ raw NOTIFY liveChanged)              // per input -1..1, null when unavailable
     Q_PROPERTY(QVariantList channels READ channels NOTIFY liveChanged)    // 18 PWM, 0 released
     Q_PROPERTY(QString pressed READ pressed NOTIFY liveChanged)
@@ -75,9 +75,8 @@ public:
     Q_INVOKABLE void askEnable();
     Q_INVOKABLE void setSendRate(int hz);
     Q_INVOKABLE void setInput(int index, const QVariantMap &patch);   // source "axis:2", channel, inverted, deadzone, expo
-    Q_INVOKABLE void setServo(int index, const QVariantMap &patch);   // button, servo, percent
+    Q_INVOKABLE void setSwitch(int index, const QVariantMap &patch);  // button, channel, percent
     Q_INVOKABLE void setViewButton(const QString &direction, int button);
-    Q_INVOKABLE void setServoButtons(bool on);
 
     bool available() const { return Gamepad::available(); }
     QVariantList devices() const { return m_deviceList; }
@@ -89,10 +88,9 @@ public:
     QVariantList inputs() const;
     QVariantList sourceOptions() const;
     QVariantList buttonOptions() const;
-    QVariantList servos() const;
+    QVariantList switches() const;
+    QVariantList switchStates() const;
     QVariantMap view() const;
-    bool servoButtons() const { return m_servoButtons; }
-    QString servoStatus() const { return m_servoStatus; }
     QVariantList raw() const;
     QVariantList channels() const;
     QString pressed() const;
@@ -127,10 +125,9 @@ private:
     int m_sendRate = 25;
     qint64 m_lastData = 0, m_lastPreview = 0;
     std::vector<joystick::AxisConfig> m_axes;
-    std::array<joystick::ServoConfig, 2> m_servoMap;
+    joystick::SwitchMap m_switchMap;
+    joystick::SwitchStates m_switchOn{};              // never saved
     std::array<int, 4> m_viewMap{{-1, -1, -1, -1}};   // up, down, left, right
-    bool m_servoButtons = false;
-    QString m_servoStatus = QStringLiteral("Disabled");
     std::array<uint16_t, joystick::kChannels> m_channels{};
     std::vector<std::optional<double>> m_raw;
     std::vector<int> m_pressed;

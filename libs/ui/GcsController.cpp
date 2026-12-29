@@ -319,6 +319,9 @@ void GcsController::wireLink()
 
 GcsController::~GcsController()
 {
+    // The RC override goes off while the link and the hub still exist: the channels released
+    // and the failsafe parameters written back before the link closes
+    if (JoystickController::s_instance) JoystickController::s_instance->setEnabled(false);
     // The replay injects into the link: its thread goes first
     m_logThread.quit();
     m_logThread.wait(3000);

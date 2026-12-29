@@ -41,7 +41,6 @@ JoystickController::JoystickController(CommandSender *cmd, VehicleHub *hub, QObj
 {
     s_instance = this;
     for (int i = 0; i < kMinInputs; ++i) m_axes.push_back(defaultAxis(i));
-    for (int i = 0; i < 2; ++i) m_servoMap[std::size_t(i)] = servoFromJson(QJsonValue(), i);
     load();
     m_raw.assign(m_axes.size(), std::nullopt);
     m_pollTimer.setInterval(kPollMs);
@@ -105,8 +104,6 @@ void JoystickController::select(int id)
 {
     if (id < 0) {
         // No device: everything off
-        m_servoButtons = false;
-        m_servoStatus = u"Disabled"_s;
         setEnabled(false);
         m_pad.close();
         m_padName.clear();
@@ -164,6 +161,7 @@ void JoystickController::setEnabled(bool on)
         }
         m_enabled = true;
         m_suspended = false;
+        m_switchOn.fill(false);   // presses made in the preview do not reach the vehicle
         if (m_hub) {
             const auto s = m_hub->snapshot();
             m_overrideSysId = s->systemId;
@@ -182,6 +180,7 @@ void JoystickController::setEnabled(bool on)
     m_sendTimer.stop();
     if (was) releaseAll();
     m_channels.fill(kRelease);
+    m_switchOn.fill(false);
     if (!was) return;
     restoreParameters();
     m_overrideSysId = 0;
@@ -354,8 +353,9 @@ void JoystickController::poll()
         const std::optional<int> pwm = channelPwm(m_axes[i], raw);
         if (pwm && m_axes[i].channel >= 1 && m_axes[i].channel <= kChannels) ch[std::size_t(m_axes[i].channel - 1)] = uint16_t(*pwm);
     }
-    m_channels = ch;
     pollButtons(st.buttons);
+    applySwitches(m_switchMap, m_switchOn, m_axes, int(st.buttons.size()), ch);
+    m_channels = ch;
     if (now - m_lastPreview >= kPreviewMs) {
         m_lastPreview = now;
         emit liveChanged();
@@ -378,27 +378,25 @@ void JoystickController::pollButtons(const std::vector<double> &buttons)
         down[i] = buttons[i] > 0.5;
         if (down[i]) m_pressed.push_back(int(i));
     }
-    // Buttons count only while the window is active
-    if (QGuiApplication::applicationState() != Qt::ApplicationActive) {
-        const std::vector<int> keep = m_pressed;
-        resetButtons();
-        m_pressed = keep;
-        return;
-    }
     auto held = [&](int b) { return b >= 0 && b < int(down.size()) && down[std::size_t(b)]; };
-    SceneItem::setGamepadLook(held(m_viewMap[0]), held(m_viewMap[1]), held(m_viewMap[2]), held(m_viewMap[3]));
+    // The look is for the view in front of the operator; the switches fly with the sticks, which
+    // go on while another window has the focus
+    const bool look = QGuiApplication::applicationState() == Qt::ApplicationActive;
+    SceneItem::setGamepadLook(look && held(m_viewMap[0]), look && held(m_viewMap[1]), look && held(m_viewMap[2]), look && held(m_viewMap[3]));
 
     // A press is an edge on the same vehicle: a button held across a reconnection or a
-    // configuration change never becomes a new servo command
+    // configuration change never moves a switch
     const auto s = m_hub->snapshot();
     const QString target = s->connected ? u"%1:%2:%3"_s.arg(s->connectionType).arg(s->systemId).arg(s->componentId) : QString();
-    if (m_prevButtons && !target.isEmpty() && target == m_buttonTarget && m_servoButtons) {
-        for (const ServoConfig &cfg : m_servoMap) {
+    if (m_prevButtons && target == m_buttonTarget) {
+        for (int i = 0; i < kSwitches; ++i) {
+            const SwitchConfig &cfg = m_switchMap[std::size_t(i)];
             const int b = cfg.button;
             if (!held(b) || b >= int(m_prevButtons->size()) || (*m_prevButtons)[std::size_t(b)]) continue;
-            const int pwm = servoPwm(cfg);
-            m_cmd->sendServoTest(cfg.servo, pwm);
-            m_servoStatus = u"Sent S%1: %2% (%3 us)"_s.arg(cfg.servo).arg(cfg.percent).arg(pwm);
+            if (cfg.channel == 0 || channelMapped(m_axes, cfg.channel)) continue;
+            pressSwitch(m_switchMap, m_switchOn, i);
+            const bool on = m_switchOn[std::size_t(i)];
+            LOG_I("joystick") << "switch" << i + 1 << "CH" << cfg.channel << "->" << (on ? switchPwm(cfg) : 1000) << (m_enabled ? "" : "(preview)");
             emit stateChanged();
         }
     }
@@ -422,21 +420,32 @@ void JoystickController::setInput(int index, const QVariantMap &patch)
         if (patch.contains(key)) o.insert(key, QJsonValue::fromVariant(patch.value(key)));
     }
     m_axes[std::size_t(index)] = axisFromJson(o, index);
+    // A switch that lost its channel to this input is at zero if it ever gets it back
+    for (std::size_t i = 0; i < m_switchMap.size(); ++i)
+        if (channelMapped(m_axes, m_switchMap[i].channel)) m_switchOn[i] = false;
     save();
+    emit stateChanged();
     emit configChanged();
 }
 
-void JoystickController::setServo(int index, const QVariantMap &patch)
+void JoystickController::setSwitch(int index, const QVariantMap &patch)
 {
-    if (index < 0 || index >= int(m_servoMap.size())) return;
-    QJsonObject o = toJson(m_servoMap[std::size_t(index)]);
-    for (const char *k : {"button", "servo", "percent"}) {
+    if (index < 0 || index >= kSwitches) return;
+    if (patch.contains(u"percent"_s) && !std::isfinite(patch.value(u"percent"_s).toDouble())) {
+        emit configChanged();   // an emptied field: the position stays, and shows again
+        return;
+    }
+    QJsonObject o = toJson(m_switchMap[std::size_t(index)]);
+    for (const char *k : {"button", "channel", "percent"}) {
         const QString key = QLatin1String(k);
         if (patch.contains(key)) o.insert(key, QJsonValue::fromVariant(patch.value(key)));
     }
-    m_servoMap[std::size_t(index)] = servoFromJson(o, index);
+    m_switchMap[std::size_t(index)] = switchFromJson(o);
+    // On another button or channel it starts from zero; a new position is taken where it is
+    if (patch.contains(u"button"_s) || patch.contains(u"channel"_s)) m_switchOn[std::size_t(index)] = false;
     resetButtons();
     save();
+    emit stateChanged();
     emit configChanged();
 }
 
@@ -447,15 +456,6 @@ void JoystickController::setViewButton(const QString &direction, int button)
     resetButtons();
     save();
     emit configChanged();
-}
-
-void JoystickController::setServoButtons(bool on)
-{
-    // Armed deliberately each session, never saved
-    m_servoButtons = on;
-    m_servoStatus = on ? u"Ready - release held buttons before commanding"_s : u"Disabled"_s;
-    resetButtons();
-    emit stateChanged();
 }
 
 void JoystickController::load()
@@ -470,8 +470,9 @@ void JoystickController::load()
         const int n = std::max(kMinInputs, std::min(64, int(axes.size())));
         for (int i = 0; i < n; ++i) m_axes.push_back(i < axes.size() && !axes.at(i).isNull() ? axisFromJson(axes.at(i), i) : defaultAxis(i));
     }
-    const QJsonArray servos = c.value(u"servoMap"_s).toArray();
-    for (int i = 0; i < 2; ++i) m_servoMap[std::size_t(i)] = servoFromJson(servos.at(i), i);
+    // 'servoMap' of the versions up to 2.2.5 named servo outputs, not channels: not taken over
+    const QJsonArray switches = c.value(u"switchMap"_s).toArray();
+    for (int i = 0; i < kSwitches; ++i) m_switchMap[std::size_t(i)] = switchFromJson(switches.at(i));
     const QJsonObject view = c.value(u"viewMap"_s).toObject();
     for (int d = 0; d < 4; ++d) {
         const QJsonValue v = view.value(QLatin1String(kDirections[d]));
@@ -481,16 +482,16 @@ void JoystickController::load()
 
 void JoystickController::save()
 {
-    QJsonArray axes, servos;
+    QJsonArray axes, switches;
     for (const AxisConfig &a : m_axes) axes.append(toJson(a));
-    for (const ServoConfig &s : m_servoMap) servos.append(toJson(s));
+    for (const SwitchConfig &s : m_switchMap) switches.append(toJson(s));
     QJsonObject view;
     for (int d = 0; d < 4; ++d) view.insert(QLatin1String(kDirections[d]), m_viewMap[std::size_t(d)]);
     Settings::instance().setJson(kConfigKey, QJsonObject{{u"gamepadIndex"_s, m_pad.isOpen() ? QJsonValue(int(m_pad.device().id)) : QJsonValue()},
                                                          {u"gamepadId"_s, m_padName},
                                                          {u"sendRateHz"_s, m_sendRate},
                                                          {u"axisMap"_s, axes},
-                                                         {u"servoMap"_s, servos},
+                                                         {u"switchMap"_s, switches},
                                                          {u"viewMap"_s, view}});
 }
 
@@ -555,7 +556,7 @@ QVariantList JoystickController::buttonOptions() const
     for (int i = 0; i < buttons; ++i)
         out << QVariantMap{{u"value"_s, QString::number(i)}, {u"label"_s, u"Button %1"_s.arg(i)}};
     QList<int> used;
-    for (const ServoConfig &s : m_servoMap) used << s.button;
+    for (const SwitchConfig &s : m_switchMap) used << s.button;
     for (int b : m_viewMap) used << b;
     std::sort(used.begin(), used.end());
     used.erase(std::unique(used.begin(), used.end()), used.end());
@@ -565,11 +566,19 @@ QVariantList JoystickController::buttonOptions() const
     return out;
 }
 
-QVariantList JoystickController::servos() const
+QVariantList JoystickController::switches() const
 {
     QVariantList out;
-    for (const ServoConfig &s : m_servoMap)
-        out << QVariantMap{{u"button"_s, s.button}, {u"servo"_s, s.servo}, {u"percent"_s, s.percent}};
+    for (const SwitchConfig &s : m_switchMap)
+        out << QVariantMap{{u"button"_s, s.button}, {u"channel"_s, s.channel}, {u"percent"_s, s.percent},
+                           {u"conflict"_s, channelMapped(m_axes, s.channel)}};
+    return out;
+}
+
+QVariantList JoystickController::switchStates() const
+{
+    QVariantList out;
+    for (bool on : m_switchOn) out << on;
     return out;
 }
 

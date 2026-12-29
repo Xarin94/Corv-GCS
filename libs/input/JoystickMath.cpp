@@ -9,6 +9,10 @@ namespace corv::joystick {
 
 namespace {
 bool validIndex(const QJsonValue &v) { return v.isDouble() && v.toDouble() == std::floor(v.toDouble()) && v.toDouble() >= 0 && v.toDouble() < 256; }
+int channelOr0(const QJsonValue &v)
+{
+    return v.isDouble() && v.toDouble() == std::floor(v.toDouble()) && v.toInt() >= 0 && v.toInt() <= kChannels ? v.toInt() : 0;
+}
 double clampOr(const QJsonValue &v, double lo, double hi, double fallback)
 {
     return v.isDouble() && std::isfinite(v.toDouble()) ? std::clamp(v.toDouble(), lo, hi) : fallback;
@@ -38,8 +42,7 @@ AxisConfig axisFromJson(const QJsonValue &v, int index)
              : type == "none"_L1   ? AxisConfig::Source::None
                                                 : AxisConfig::Source::Axis;
     a.sourceIndex = validIndex(o.value(u"sourceIndex"_s)) ? o.value(u"sourceIndex"_s).toInt() : index;
-    const QJsonValue ch = o.value(u"channel"_s);
-    a.channel = ch.isDouble() && ch.toDouble() == std::floor(ch.toDouble()) && ch.toInt() >= 0 && ch.toInt() <= kChannels ? ch.toInt() : 0;
+    a.channel = channelOr0(o.value(u"channel"_s));
     a.inverted = o.value(u"inverted"_s).toBool();
     a.deadzone = clampOr(o.value(u"deadzone"_s), 0, 0.9, 0.05);
     a.expo = clampOr(o.value(u"expo"_s), 0, 1, 0);
@@ -58,22 +61,20 @@ QJsonObject toJson(const AxisConfig &a)
             {u"expo"_s, a.expo}};
 }
 
-ServoConfig servoFromJson(const QJsonValue &v, int index)
+SwitchConfig switchFromJson(const QJsonValue &v)
 {
-    ServoConfig s;
-    s.servo = 9 + index;
+    SwitchConfig s;
     if (!v.isObject()) return s;
     const QJsonObject o = v.toObject();
     s.button = validIndex(o.value(u"button"_s)) ? o.value(u"button"_s).toInt() : -1;
-    const QJsonValue sv = o.value(u"servo"_s);
-    if (sv.isDouble() && sv.toDouble() == std::floor(sv.toDouble()) && sv.toInt() >= 1 && sv.toInt() <= 16) s.servo = sv.toInt();
+    s.channel = channelOr0(o.value(u"channel"_s));
     s.percent = clampOr(o.value(u"percent"_s), 0, 100, 100);
     return s;
 }
 
-QJsonObject toJson(const ServoConfig &s)
+QJsonObject toJson(const SwitchConfig &s)
 {
-    return {{u"button"_s, s.button}, {u"servo"_s, s.servo}, {u"percent"_s, s.percent}};
+    return {{u"button"_s, s.button}, {u"channel"_s, s.channel}, {u"percent"_s, s.percent}};
 }
 
 QString sourceKey(const AxisConfig &a)
@@ -131,6 +132,34 @@ std::optional<int> channelPwm(const AxisConfig &a, std::optional<double> raw)
     return axisToPwm(v);
 }
 
-int servoPwm(const ServoConfig &s) { return int(std::lround(1000 + s.percent * 10)); }
+int switchPwm(const SwitchConfig &s) { return int(std::lround(1000 + s.percent * 10)); }
+
+void pressSwitch(const SwitchMap &map, SwitchStates &on, int index)
+{
+    const std::size_t n = std::size_t(index);
+    const bool turnOn = !on[n];
+    for (std::size_t i = 0; i < map.size(); ++i)
+        if (map[i].channel == map[n].channel) on[i] = false;
+    on[n] = turnOn;
+}
+
+bool channelMapped(const std::vector<AxisConfig> &axes, int channel)
+{
+    return channel > 0 && std::any_of(axes.begin(), axes.end(), [channel](const AxisConfig &a) {
+        return a.source != AxisConfig::Source::None && a.channel == channel;
+    });
+}
+
+void applySwitches(const SwitchMap &map, const SwitchStates &on, const std::vector<AxisConfig> &axes, int buttons,
+                   std::array<uint16_t, kChannels> &channels)
+{
+    for (std::size_t i = 0; i < map.size(); ++i) {
+        const SwitchConfig &s = map[i];
+        if (s.button < 0 || s.button >= buttons || s.channel < 1 || s.channel > kChannels || channelMapped(axes, s.channel)) continue;
+        uint16_t &ch = channels[std::size_t(s.channel - 1)];
+        if (on[i]) ch = uint16_t(switchPwm(s));
+        else if (ch == kRelease) ch = 1000;   // unless another switch of this channel is on
+    }
+}
 
 } // namespace corv::joystick

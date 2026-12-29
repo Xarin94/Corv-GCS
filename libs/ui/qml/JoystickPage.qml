@@ -1,12 +1,13 @@
 // SETUP → JOYSTICK / RC (#subtab-joystick, JoystickUI.js): the gamepad and the
 // RC override, the mapping of 8 or more inputs to RC channels with a live bar,
-// the PWM of the 18 channels, two servo buttons and the look buttons of the
+// the PWM of the 18 channels, four switch buttons and the look buttons of the
 // first-person view. The logic is in JoystickController (singleton Joystick).
 import QtQuick
 import QtQuick.Controls.Basic
 
 Flickable {
     id: page
+    readonly property var channelOptions: [{ value: "0", label: "--" }].concat(Array.from({ length: 18 }, (_, i) => ({ value: String(i + 1), label: "CH" + (i + 1) })))
     contentWidth: width
     contentHeight: flow.implicitHeight + 48
     clip: true
@@ -97,8 +98,8 @@ Flickable {
                         onPicked: (v) => Joystick.setInput(row.index, { source: v })
                     }
                     CfgSelect {
-                        width: 64
-                        options: [{ value: "0", label: "--" }].concat(Array.from({ length: 18 }, (_, i) => ({ value: String(i + 1), label: "CH" + (i + 1) })))
+                        width: 82
+                        options: page.channelOptions
                         value: String(row.modelData.channel)
                         onPicked: (v) => Joystick.setInput(row.index, { channel: parseInt(v) })
                     }
@@ -173,48 +174,58 @@ Flickable {
         }
 
         SetupPanel {
-            title: "SERVO BUTTONS"
-            CfgCheck {
-                text: "ENABLE SERVO BUTTONS"
-                checked: Joystick.servoButtons
-                onToggled: (c) => Joystick.setServoButtons(c)
-            }
+            title: "RC SWITCH BUTTONS"
+            width: 450
             CfgNote {
-                text: qsTr("Each press sends the chosen position once; release leaves it there. Works independently of RC override while connected. 0–100% = 1000–2000 µs. Use an output configured to accept servo commands.")
+                text: qsTr("A press puts the RC channel at the chosen position, the next press at zero (0–100% = 1000–2000 PWM). Sent with the sticks while RC override is enabled, starting from zero. Two buttons on the same channel give it two positions.")
             }
             Repeater {
-                model: Joystick.servos
-                delegate: Row {
+                model: Joystick.switches
+                delegate: Column {
                     id: srow
                     required property var modelData
                     required property int index
-                    spacing: 6
-                    height: 30
-                    Text { width: 46; anchors.verticalCenter: parent.verticalCenter; text: qsTr("CMD ") + (srow.index + 1); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 11 }
-                    CfgSelect {
-                        width: 110
-                        options: Joystick.buttonOptions
-                        value: String(srow.modelData.button)
-                        onPicked: (v) => Joystick.setServo(srow.index, { button: parseInt(v) })
+                    readonly property bool on: Joystick.switchStates[index] === true
+                    spacing: 4
+                    Row {
+                        spacing: 6
+                        height: 30
+                        Text { width: 30; anchors.verticalCenter: parent.verticalCenter; text: "SW " + (srow.index + 1); color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 11 }
+                        CfgSelect {
+                            width: 130
+                            options: Joystick.buttonOptions
+                            value: String(srow.modelData.button)
+                            onPicked: (v) => Joystick.setSwitch(srow.index, { button: parseInt(v) })
+                        }
+                        CfgSelect {
+                            width: 82
+                            options: page.channelOptions
+                            value: String(srow.modelData.channel)
+                            onPicked: (v) => Joystick.setSwitch(srow.index, { channel: parseInt(v) })
+                        }
+                        CfgInput {
+                            width: 52
+                            numeric: true
+                            text: String(srow.modelData.percent)
+                            onCommitted: (t) => Joystick.setSwitch(srow.index, { percent: parseFloat(t) })
+                        }
+                        Text { width: 16; anchors.verticalCenter: parent.verticalCenter; text: "%"; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 11 }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: srow.modelData.button >= 0 && srow.modelData.channel > 0 && !srow.modelData.conflict
+                            text: Theme.tr(srow.on ? "ON" : "OFF")
+                            color: srow.on ? Theme.accentGreen : Theme.textDim
+                            font.family: Theme.fontData
+                            font.pixelSize: 11
+                        }
                     }
-                    CfgSelect {
-                        width: 90
-                        options: Array.from({ length: 16 }, (_, n) => ({ value: String(n + 1), label: "Servo " + (n + 1) }))
-                        value: String(srow.modelData.servo)
-                        onPicked: (v) => Joystick.setServo(srow.index, { servo: parseInt(v) })
+                    CfgNote {
+                        width: 410
+                        visible: srow.modelData.conflict
+                        color: Theme.accentOrange
+                        text: qsTr("This channel is already driven by RC INPUT MAPPING: the button is ignored.")
                     }
-                    CfgInput {
-                        width: 52
-                        numeric: true
-                        text: String(srow.modelData.percent)
-                        onCommitted: (t) => Joystick.setServo(srow.index, { percent: parseFloat(t) })
-                    }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: "%"; color: Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 11 }
                 }
-            }
-            CfgRow {
-                label: "STATUS"
-                Text { text: Theme.tr(Joystick.servoStatus); color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 11; width: 240; wrapMode: Text.Wrap }
             }
         }
 
