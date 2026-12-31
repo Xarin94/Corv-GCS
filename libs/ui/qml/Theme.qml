@@ -27,23 +27,24 @@ QtObject {
 
     // Spatial layout metrics
     readonly property real gutter: clamp(12, 1.05 * vw, 22)
-    readonly property real chromeTop: 52          // Unified single-row top navigation & vision bar
-    readonly property real cmdBarH: 58            // Solid full-width bottom vehicle status & command bar
+    readonly property real chromeTop: 58          // Floating spatial top islands & non-flight workspace header clearance
+    readonly property real cmdBarH: 66            // Floating tactical action dock clearance
     readonly property real leftRailW: 0
-    // Right telemetry column: sized for the 2-column aviation Speed | Altitude matrix and Propulsion card
+    // Right telemetry column (kept for narrow/fallback consumers) & Engineering Lens width
     readonly property real rightRailW: clamp(272, 18.2 * vw, 344)
     // The mini-map at rest (hover makes it larger still); touch screens have no hover, so this is the size they see
-    readonly property real minimapW: clamp(280, 22.0 * vw, 460)
-    readonly property real minimapH: clamp(194, 15.2 * vw, 318)
+    readonly property real minimapW: clamp(264, 20.5 * vw, 420)
+    readonly property real minimapH: clamp(176, 14.0 * vw, 290)
     readonly property real annunW: clamp(178, 12.8 * vw, 244)
-    readonly property real ekfBarW: clamp(308, 20.5 * vw, 410)
+    readonly property real ekfBarW: clamp(320, 21.5 * vw, 410)
     readonly property real hairline: 1
 
     // Corner radii
-    readonly property real radiusXs: 3
-    readonly property real radiusSm: 5
-    readonly property real radiusMd: 7
-    readonly property real radiusLg: 10
+    readonly property real radiusXs: 4
+    readonly property real radiusSm: 7
+    readonly property real radiusMd: 10
+    readonly property real radiusLg: 14
+    readonly property real radiusXl: 18
     readonly property real radiusPill: 999
 
     // Surfaces — Black (Obsidian) vs White (Daylight) hierarchy
@@ -73,21 +74,24 @@ QtObject {
     readonly property color accentRed: light ? "#C81E1E" : "#FF4D4D"
     readonly property color statusRed: light ? "#C81E1E" : "#FF6B6B"
 
-    // Text hierarchy
-    readonly property color textMain: light ? "#14181D" : "#F2F4F6"
-    readonly property color textMutedBright: light ? "#303841" : "#CDD3DA"
-    readonly property color textMuted: light ? "#55606C" : "#9AA3AD"
-    readonly property color textDim: light ? "#6B7682" : "#7A848F"
-    readonly property color textNav: light ? "#303841" : "#C3CAD3"
-    readonly property color hudText: light ? "#14181D" : "#FFFFFF"
-    readonly property color hudTextSub: light ? "#22282F" : "#E6EAEE"
-    readonly property color hudTextLbl: light ? "#4A5561" : "#B3BCC6"
-    readonly property color groupAmber: light ? "#55606C" : "#9AA3AD"
+    // Text hierarchy (elevated legibility over bright alpine terrain and daylight mode)
+    readonly property color textMain: light ? "#0F172A" : "#F4F7FA"
+    readonly property color textMutedBright: light ? "#24303F" : "#D4DCE5"
+    readonly property color textMuted: light ? "#475569" : "#A6B1BE"
+    readonly property color textDim: light ? "#5B6877" : "#8994A2"
+    readonly property color textNav: light ? "#24303F" : "#CFD7E0"
+    readonly property color hudText: light ? "#0F172A" : "#FFFFFF"
+    readonly property color hudTextSub: light ? "#1E293B" : "#EAF0F6"
+    readonly property color hudTextLbl: light ? "#475569" : "#BAC4D0"
+    readonly property color groupAmber: light ? "#475569" : "#A6B1BE"
     readonly property color inkOnAccent: light ? "#FFFFFF" : "#0B0D0F"
 
-    // Translucent glass & control fills (high legibility over bright 3D terrain, water and sky)
-    readonly property color glassHud: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.9) : Qt.rgba(18 / 255, 20 / 255, 23 / 255, 0.8)
-    readonly property color glassHudStrong: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.96) : Qt.rgba(18 / 255, 20 / 255, 23 / 255, 0.9)
+    // Translucent glass & floating spatial island fills (high legibility over bright 3D terrain, water and sky)
+    readonly property color glassIsland: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.93) : Qt.rgba(14 / 255, 17 / 255, 22 / 255, 0.88)
+    readonly property color glassIslandStrong: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.97) : Qt.rgba(14 / 255, 17 / 255, 22 / 255, 0.94)
+    readonly property color borderIsland: light ? Qt.rgba(15 / 255, 23 / 255, 42 / 255, 0.16) : Qt.rgba(1, 1, 1, 0.15)
+    readonly property color glassHud: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.92) : Qt.rgba(15 / 255, 18 / 255, 23 / 255, 0.86)
+    readonly property color glassHudStrong: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.97) : Qt.rgba(15 / 255, 18 / 255, 23 / 255, 0.93)
     readonly property color glassCell: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0) : Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0)
     readonly property color glassCellPrimary: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0) : Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0)
     readonly property color glassPanel: light ? Qt.rgba(255 / 255, 255 / 255, 255 / 255, 0.97) : Qt.rgba(24 / 255, 27 / 255, 31 / 255, 0.96)

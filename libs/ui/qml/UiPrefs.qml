@@ -34,6 +34,14 @@ QtObject {
     /// key -> bool, only for the entries the operator has set; anything missing is shown
     property var state: ({})
     property bool ready: false
+    /// Spatial Cockpit focus density: "zen" (pure HUD), "ops" (essential KPI + map), "eng" (engineering lens open)
+    property string density: "ops"
+
+    function setDensity(mode) {
+        if (mode !== "zen" && mode !== "ops" && mode !== "eng") return
+        density = mode
+        if (ready) Gcs.setSetting("ui-density", mode)
+    }
 
     function shown(key) {
         const v = state[key]
@@ -69,6 +77,8 @@ QtObject {
 
     Component.onCompleted: {
         try { state = JSON.parse(Gcs.setting("ui-items", "{}")) || {} } catch (e) { state = {} }
+        const d = Gcs.setting("ui-density", "ops")
+        if (d === "zen" || d === "ops" || d === "eng") density = d
         ready = true
     }
 }

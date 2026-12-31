@@ -60,6 +60,7 @@ qt_add_qml_module(corv_ui
         qml/HeaderBar.qml
         qml/HealthChips.qml
         qml/CommandBar.qml
+        qml/CommandPalette.qml
         qml/ConfirmSlider.qml
         qml/GcsSidebar.qml
         qml/Icons.qml

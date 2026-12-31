@@ -70,16 +70,59 @@ Item {
                                  ["LIDAR", "Livox Mid-360 · point cloud"], ["ROS", "rosbridge · averaged surface"]] }
     ]
 
-    // ── Left vertical navigation rail ──
+    // ── Left vertical navigation rail with instant filter & visual Functional View spotlight ──
     Rectangle {
         id: nav
-        width: 232
+        width: 244
         height: parent.height
         color: Theme.bgDrawer
         Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.borderAccent }
 
+        // Quick Filter Box at top of Setup navigation
+        Item {
+            id: filterBox
+            width: parent.width - 1
+            height: 48
+            Rectangle {
+                x: 10; y: 10
+                width: parent.width - 20
+                height: 30
+                radius: Theme.radiusPill
+                color: Theme.inputBg
+                border.width: 1
+                border.color: navFilter.activeFocus ? Theme.borderAccentMid : Theme.borderInput
+                TextField {
+                    id: navFilter
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: navFilter.text.length > 0 ? 24 : 10
+                    placeholderText: qsTr("Filter setup pages...")
+                    placeholderTextColor: Theme.textDim
+                    color: Theme.textMain
+                    font.family: Theme.fontUi
+                    font.pixelSize: 12
+                    verticalAlignment: TextInput.AlignVCenter
+                    background: Item {}
+                }
+                Text {
+                    visible: navFilter.text.length > 0
+                    anchors.right: parent.right
+                    anchors.rightMargin: 9
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "✕"
+                    color: Theme.textMuted
+                    font.pixelSize: 11
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: navFilter.text = "" }
+                }
+            }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.borderSection }
+        }
+
         Flickable {
-            anchors.fill: parent
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: filterBox.bottom
+            anchors.bottom: parent.bottom
             anchors.rightMargin: 2
             contentHeight: navCol.implicitHeight + 16
             clip: true
@@ -93,7 +136,7 @@ Item {
             Column {
                 id: navCol
                 width: nav.width - 4
-                topPadding: 10
+                topPadding: 8
                 spacing: 4
                 Repeater {
                     model: page.groups
@@ -101,7 +144,13 @@ Item {
                         id: grp
                         required property var modelData
                         readonly property string key: ({ "COMMS": "comms", "VEHICLE SETUP": "vehicle", "TUNING": "tuning", "TOOLS": "tools" })[modelData.name]
-                        property bool open: !page.collapsed[key]
+                        readonly property string q: navFilter.text.trim().toLowerCase()
+                        readonly property var shownItems: {
+                            if (!q) return modelData.items
+                            return modelData.items.filter(it => it[0].toLowerCase().indexOf(q) >= 0 || it[1].toLowerCase().indexOf(q) >= 0)
+                        }
+                        visible: shownItems.length > 0
+                        property bool open: q.length > 0 || !page.collapsed[key]
                         opacity: modelData.items.every(it => page.reason(it[0]).length > 0) ? 0.38 : 1
                         width: navCol.width
                         spacing: 2
@@ -135,7 +184,7 @@ Item {
                         }
 
                         Repeater {
-                            model: grp.open ? grp.modelData.items : []
+                            model: grp.open ? grp.shownItems : []
                             delegate: Item {
                                 id: navEntry
                                 required property var modelData

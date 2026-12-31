@@ -1,33 +1,52 @@
-// Top bar: brand and tabs on the left, what the vehicle reports of itself on the right (LINK, GNSS,
-// BATT, EKF, the vehicle shown), then the theme. The buttons of the 3D view are on the view itself.
+// Spatial Cockpit top floating chrome:
+//   left    Brand + Ctrl+K Command Palette pill · Workspace segmented pill
+//   centre  Dynamic Flight Island (Armed · Mode · Mission WP · HealthChips + auto-alert action banner)
+//   right   Focus Density switcher (Zen · Ops · Eng) · Multi-Vehicle · Update · Theme
+// Transparent over the full-bleed 3D Flight Data scene; subtle solid backdrop on Plan / Setup / Sys Config.
 import QtQuick
 import QtQuick.Controls.Basic
+import Corv.Ui
 
-Rectangle {
+Item {
     id: header
     property var window: null
     property int currentTab: 0
     readonly property var tabs: ["FLIGHT DATA", "FLIGHT PLAN", "SETUP", "SYS CONFIG"]
+    readonly property var tabLabels: ["Flight", "Plan", "Setup", "Config"]
     property bool battOpen: false
-    /// Left edge of the BATT chip, for its menu under the bar (Main)
-    readonly property real battX: rightRow.x + health.x + health.battX
+    /// Left edge of the BATT chip in window coordinates, for anchoring BatteryPanel underneath
+    readonly property real battX: island.x + islandRow.x + health.x + health.battX
     signal toggleTheme()
+    signal toggleSatellite()
+    signal toggleCamera()
+    signal toggleTrajectory()
+    signal toggleHorizonLock()
     signal openUpdate()
     signal linkRequested()
     signal gnssRequested()
     signal battRequested()
     signal ekfRequested()
+    signal paletteRequested()
 
     height: Theme.chromeTop
-    color: Theme.glassToolbar
-    // Narrow windows: tabs closer and the update pill shorter, so nothing overlaps
-    readonly property bool narrow: width < 1380
+    readonly property bool flightScreen: currentTab === 0
+    readonly property bool narrow: width < 1360
+    readonly property bool veryNarrow: width < 1180
+    readonly property bool hasState: Vehicle.connected || Replay.loaded
+    readonly property bool hasMission: hasState && Vehicle.missionCount > 0
+    readonly property bool canCommand: Vehicle.connected && !Replay.loaded && !Vehicle.receiveOnly
 
+    // Solid bar only on non-flight workspaces; on Flight Data the sky/terrain flows full-bleed behind the floating pills
     Rectangle {
-        anchors.bottom: parent.bottom
-        width: parent.width
-        height: Theme.hairline
-        color: Theme.borderTab
+        visible: !header.flightScreen
+        anchors.fill: parent
+        color: Theme.bgBar
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: Theme.hairline
+            color: Theme.borderTab
+        }
     }
 
     // Background drag area for the frameless window
@@ -51,163 +70,362 @@ Rectangle {
     Shortcut { sequence: "Ctrl+3"; onActivated: header.openTab(2) }
     Shortcut { sequence: "Ctrl+4"; onActivated: header.openTab(3) }
 
-    // ── Brand mark ──
+    // ── LEFT FLOATING CLUSTER: Brand + Ctrl+K Command Pill · Workspace Switcher Pill ──
     Row {
-        id: brand
-        x: 16
+        id: leftCluster
+        x: 12
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
+        z: 5
 
-        // Minimal geometric telemetry diamond/chevron mark
-        Canvas {
-            id: brandCanvas
-            width: 16
-            height: 16
+        // Brand & Command Palette trigger pill
+        Rectangle {
+            id: cmdPill
+            objectName: "btnCommandPalette"
             anchors.verticalCenter: parent.verticalCenter
-            readonly property color strokeCol: Theme.textMain
-            onStrokeColChanged: requestPaint()
-            onPaint: {
-                const ctx = getContext("2d")
-                ctx.clearRect(0, 0, width, height)
-                ctx.strokeStyle = strokeCol.toString()
-                ctx.lineWidth = 1.6
-                ctx.beginPath()
-                ctx.moveTo(8, 1.5)
-                ctx.lineTo(14.5, 13.5)
-                ctx.lineTo(8, 10.2)
-                ctx.lineTo(1.5, 13.5)
-                ctx.closePath()
-                ctx.stroke()
+            width: cmdRow.implicitWidth + 18
+            height: 36
+            radius: Theme.radiusPill
+            color: cmdMouse.containsMouse ? Theme.toggleBgHover : Theme.glassIsland
+            border.color: cmdMouse.containsMouse ? Theme.borderHover : Theme.borderIsland
+            border.width: 1
+            Behavior on color { ColorAnimation { duration: 120 } }
+
+            Row {
+                id: cmdRow
+                anchors.centerIn: parent
+                spacing: 7
+
+                Canvas {
+                    width: 15; height: 15
+                    anchors.verticalCenter: parent.verticalCenter
+                    readonly property color strokeCol: Theme.accentBlue
+                    onStrokeColChanged: requestPaint()
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.clearRect(0, 0, width, height)
+                        ctx.strokeStyle = strokeCol.toString()
+                        ctx.lineWidth = 1.8
+                        ctx.beginPath()
+                        ctx.moveTo(7.5, 1.2)
+                        ctx.lineTo(13.8, 13.0)
+                        ctx.lineTo(7.5, 9.8)
+                        ctx.lineTo(1.2, 13.0)
+                        ctx.closePath()
+                        ctx.stroke()
+                    }
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "CORV"
+                    color: Theme.textMain
+                    font.family: Theme.fontDisplay
+                    font.pixelSize: 13
+                    font.weight: Font.Bold
+                    font.letterSpacing: 0.8
+                }
+
+                Rectangle {
+                    visible: !header.veryNarrow
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: kbdTxt.implicitWidth + 10
+                    height: 19
+                    radius: Theme.radiusPill
+                    color: Theme.bgControl
+                    border.color: Theme.borderSubtle
+                    border.width: 1
+                    Text {
+                        id: kbdTxt
+                        anchors.centerIn: parent
+                        text: "Ctrl+K"
+                        color: Theme.textMuted
+                        font.family: Theme.fontData
+                        font.pixelSize: 10
+                        font.weight: Font.DemiBold
+                    }
+                }
+            }
+
+            MouseArea {
+                id: cmdMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: header.paletteRequested()
+            }
+            HoverTip { text: "Open Command Palette — search commands, views, setup pages and parameters (Ctrl+K)" }
+        }
+
+        // Segmented Workspace Switcher Pill
+        Rectangle {
+            id: tabPill
+            anchors.verticalCenter: parent.verticalCenter
+            width: tabRow.implicitWidth + 8
+            height: 36
+            radius: Theme.radiusPill
+            color: Theme.glassIsland
+            border.color: Theme.borderIsland
+            border.width: 1
+
+            Row {
+                id: tabRow
+                anchors.centerIn: parent
+                spacing: 2
+
+                Repeater {
+                    model: header.tabs
+                    delegate: Item {
+                        id: tabBtn
+                        required property string modelData
+                        required property int index
+                        readonly property bool active: header.currentTab === index
+                        readonly property bool off: index === 1 && !Plan.missionsSupported
+                        opacity: off ? 0.35 : 1
+                        width: label.implicitWidth + (header.veryNarrow ? 16 : 22)
+                        height: 28
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: Theme.radiusPill
+                            color: tabBtn.active ? Theme.accentBlue : (tabMouse.containsMouse && !tabBtn.off ? Theme.hoverWash : "transparent")
+                            Behavior on color { ColorAnimation { duration: 130 } }
+                        }
+
+                        Text {
+                            id: label
+                            anchors.centerIn: parent
+                            text: Theme.tr(header.tabLabels[tabBtn.index])
+                            color: tabBtn.active ? Theme.inkOnAccent : tabMouse.containsMouse ? Theme.textMain : Theme.textMutedBright
+                            font.family: Theme.fontUi
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+
+                        MouseArea {
+                            id: tabMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: tabBtn.off ? Qt.ForbiddenCursor : Qt.PointingHandCursor
+                            onClicked: header.openTab(tabBtn.index)
+                        }
+                        ToolTip.visible: off && tabMouse.containsMouse
+                        ToolTip.text: Theme.tr(Plan.noMissionReason)
+                        ToolTip.delay: 400
+                    }
+                }
             }
         }
+    }
+
+    // ── CENTER: DYNAMIC FLIGHT ISLAND (Mode · Mission · HealthChips + Auto-Alert Escalation) ──
+    Rectangle {
+        id: island
+        objectName: "dynamicIsland"
+        readonly property int alertLevel: Vehicle.connected ? health.maxAlertLevel : 0
+        readonly property color alertTone: alertLevel >= 2 ? Theme.statusRed : Theme.accentOrange
+        readonly property real idealX: Math.round((header.width - width) / 2)
+        readonly property real minX: leftCluster.x + leftCluster.width + 10
+        readonly property real maxX: rightRow.x - width - 10
+
+        x: Math.max(minX, Math.min(idealX, maxX))
+        anchors.verticalCenter: parent.verticalCenter
+        width: islandRow.implicitWidth + 18
+        height: 40
+        radius: Theme.radiusPill
+        color: Theme.glassIslandStrong
+        border.width: alertLevel >= 1 ? 1.5 : 1
+        border.color: alertLevel >= 1 ? Qt.rgba(alertTone.r, alertTone.g, alertTone.b, 0.78) : Theme.borderIsland
+        z: 6
+        Behavior on border.color { ColorAnimation { duration: 180 } }
 
         Row {
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 5
-            Text {
-                text: "CORV"
-                color: Theme.textMain
-                font.family: Theme.fontDisplay
-                font.pixelSize: 15
-                font.weight: Font.Bold
-                font.letterSpacing: 1.0
+            id: islandRow
+            anchors.centerIn: parent
+            spacing: 8
+
+            // Armed & Flight Mode pill (hidden on very narrow screens so health chips always breathe)
+            Row {
+                visible: !header.veryNarrow
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 8; height: 8; radius: 4
+                    color: !header.hasState ? Theme.textDim
+                         : Vehicle.armed ? Theme.accentGreen : Theme.modeColor(Vehicle.modeClass)
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: header.hasState ? Theme.tr(Vehicle.flightMode) : qsTr("No Vehicle")
+                    color: header.hasState ? Theme.textMain : Theme.textMuted
+                    font.family: Theme.fontUi
+                    font.pixelSize: 12
+                    font.weight: Font.Bold
+                }
+
+                // Active mission waypoint progress chip inside the island
+                Rectangle {
+                    visible: header.hasMission && !header.narrow
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: wpTxt.implicitWidth + 12
+                    height: 22
+                    radius: Theme.radiusPill
+                    color: Theme.bgControl
+                    Text {
+                        id: wpTxt
+                        anchors.centerIn: parent
+                        text: "WP " + Vehicle.missionSeq + "/" + Vehicle.missionCount
+                        color: Theme.textMutedBright
+                        font.family: Theme.fontData
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                        font.features: { "tnum": 1 }
+                    }
+                }
             }
-            Text {
-                visible: !header.narrow
-                text: "GCS"
-                color: Theme.textDim
-                font.family: Theme.fontDisplay
-                font.pixelSize: 13
-                font.weight: Font.Medium
-                font.letterSpacing: 1.0
-                anchors.baseline: parent.children[0].baseline
+
+            Rectangle {
+                visible: !header.veryNarrow
+                anchors.verticalCenter: parent.verticalCenter
+                width: 1; height: 18
+                color: Theme.borderSubtle
+            }
+
+            // System health: LINK · GNSS · BATT · EKF
+            HealthChips {
+                id: health
+                objectName: "healthChips"
+                anchors.verticalCenter: parent.verticalCenter
+                compact: header.width < 1560
+                tight: header.width < 1340
+                battOpen: header.battOpen
+                onLinkRequested: header.linkRequested()
+                onGnssRequested: header.gnssRequested()
+                onBattRequested: header.battRequested()
+                onEkfRequested: header.ekfRequested()
             }
         }
     }
-    Item {
-        x: brand.x
-        y: brand.y - 4
-        width: brand.width
-        height: brand.height + 8
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
-        TapHandler { onTapped: Qt.openUrlExternally("https://www.corvsystems.com") }
-        HoverTip { text: "www.corvsystems.com" }
-    }
 
-    // Subtle vertical divider
+    // Dynamic Flight Island auto-escalation action strip (appears only on caution/warning during flight)
     Rectangle {
-        id: brandDiv
-        x: brand.x + brand.width + 16
-        anchors.verticalCenter: parent.verticalCenter
-        width: 1
-        height: 18
-        color: Theme.borderSubtle
-    }
+        id: alertStrip
+        objectName: "islandAlertStrip"
+        readonly property bool shown: header.flightScreen && health.maxAlertLevel >= 1 && health.alertSummary.length > 0 && !header.battOpen && Vehicle.connected
+        visible: shown
+        anchors.horizontalCenter: island.horizontalCenter
+        y: island.y + island.height + 6
+        width: alertRow.implicitWidth + 20
+        height: 32
+        radius: Theme.radiusPill
+        color: health.maxAlertLevel >= 2
+               ? (Theme.light ? Qt.rgba(220 / 255, 38 / 255, 38 / 255, 0.94) : Qt.rgba(127 / 255, 29 / 255, 29 / 255, 0.94))
+               : (Theme.light ? Qt.rgba(180 / 255, 83 / 255, 9 / 255, 0.94) : Qt.rgba(120 / 255, 53 / 255, 15 / 255, 0.94))
+        border.width: 1
+        border.color: health.maxAlertLevel >= 2 ? Theme.statusRed : Theme.accentOrange
+        z: 7
 
-    // ── Tabs: plain words, the open one underlined ──
-    Row {
-        id: tabRow
-        x: brandDiv.x + 10
-        height: parent.height
-        Repeater {
-            model: header.tabs
-            delegate: Item {
-                id: tabBtn
-                required property string modelData
-                required property int index
-                readonly property bool active: header.currentTab === index
-                readonly property bool off: index === 1 && !Plan.missionsSupported
-                opacity: off ? 0.35 : 1
-                width: label.implicitWidth + (header.width < 1160 ? 14 : header.narrow ? 18 : 28)
-                height: tabRow.height
-                Rectangle {
-                    anchors.fill: parent
-                    color: tabMouse.containsMouse && !tabBtn.off && !tabBtn.active ? Theme.hoverWash : "transparent"
-                    Behavior on color { ColorAnimation { duration: 130 } }
-                }
+        Row {
+            id: alertRow
+            anchors.centerIn: parent
+            spacing: 10
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "⚠  " + health.alertSummary
+                color: "#FFFFFF"
+                font.family: Theme.fontUi
+                font.pixelSize: 12
+                font.weight: Font.Bold
+            }
+
+            Rectangle {
+                visible: header.canCommand && Vehicle.armed && (health.alertSource === "batt" || health.alertSource === "ekf")
+                anchors.verticalCenter: parent.verticalCenter
+                width: rtlAct.implicitWidth + 14
+                height: 22
+                radius: Theme.radiusPill
+                color: "#FFB020"
                 Text {
-                    id: label
+                    id: rtlAct
                     anchors.centerIn: parent
-                    text: Theme.tr(tabBtn.modelData)
-                    color: tabBtn.active ? Theme.textMain : tabMouse.containsMouse ? Theme.textMutedBright : Theme.textMuted
+                    text: qsTr("RTL Now")
+                    color: "#0B0D0F"
                     font.family: Theme.fontUi
-                    font.pixelSize: header.narrow ? 11 : 12
-                    font.weight: Font.DemiBold
-                    font.letterSpacing: 0.4
-                }
-                Rectangle {
-                    visible: tabBtn.active
-                    anchors.bottom: parent.bottom
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: label.implicitWidth
-                    height: 3
-                    topLeftRadius: 1.5
-                    topRightRadius: 1.5
-                    color: Theme.accentBlue
+                    font.pixelSize: 11
+                    font.weight: Font.Bold
                 }
                 MouseArea {
-                    id: tabMouse
                     anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: tabBtn.off ? Qt.ForbiddenCursor : Qt.PointingHandCursor
-                    onClicked: header.openTab(tabBtn.index)
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: Gcs.returnToLaunch()
                 }
-                ToolTip.visible: off && tabMouse.containsMouse
-                ToolTip.text: Theme.tr(Plan.noMissionReason)
-                ToolTip.delay: 400
+            }
+
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: inspAct.implicitWidth + 14
+                height: 22
+                radius: Theme.radiusPill
+                color: Qt.rgba(1, 1, 1, 0.18)
+                Text {
+                    id: inspAct
+                    anchors.centerIn: parent
+                    text: health.alertSource === "batt" ? qsTr("Cells")
+                        : health.alertSource === "ekf" ? qsTr("Open EKF")
+                        : health.alertSource === "gnss" ? qsTr("GNSS")
+                        : qsTr("Link")
+                    color: "#FFFFFF"
+                    font.family: Theme.fontUi
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (health.alertSource === "batt") header.battRequested()
+                        else if (health.alertSource === "ekf") header.ekfRequested()
+                        else if (health.alertSource === "gnss") header.gnssRequested()
+                        else header.linkRequested()
+                    }
+                }
             }
         }
     }
 
-    // ── Right cluster: update · system health · vehicle · theme ──
+    // ── RIGHT FLOATING CLUSTER: Update · Multi-Vehicle · Theme ──
     Row {
         id: rightRow
         anchors.right: parent.right
-        anchors.rightMargin: 116      // Clears the 3 frameless window buttons cleanly
+        anchors.rightMargin: 122      // Clears the frosted window controls pill cleanly
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 10
+        spacing: 8
+        z: 5
 
         // Update notice pill
         Rectangle {
             id: updateBtn
             visible: Updates.notice
             anchors.verticalCenter: parent.verticalCenter
-            width: updText.implicitWidth + 20
-            height: 26
+            width: updText.implicitWidth + 18
+            height: 32
             radius: Theme.radiusPill
-            color: updMouse.containsMouse ? Theme.accentA(0.22) : Theme.accentA(0.12)
+            color: updMouse.containsMouse ? Theme.accentA(0.24) : Theme.accentA(0.14)
             border.color: Theme.accentA(0.55)
             border.width: 1
             Text {
                 id: updText
                 anchors.centerIn: parent
-                text: (Updates.state === "downloading" ? (header.narrow ? "" : qsTr("DOWNLOADING ")) + (Updates.progress * 100).toFixed(0) + " %"
-                       : header.width < 1260 ? "↑" : header.narrow ? qsTr("UPDATE") : qsTr("UPDATE ") + Updates.latest)
+                text: (Updates.state === "downloading" ? (Updates.progress * 100).toFixed(0) + "%"
+                       : header.narrow ? "↑" : qsTr("Update ") + Updates.latest)
                 color: Theme.accentIce
                 font.family: Theme.fontUi
                 font.pixelSize: 11
                 font.weight: Font.DemiBold
-                font.letterSpacing: 0.8
             }
             MouseArea {
                 id: updMouse
@@ -218,20 +436,6 @@ Rectangle {
             }
         }
 
-        // System health: LINK · GNSS · BATT · EKF
-        HealthChips {
-            id: health
-            objectName: "healthChips"
-            anchors.verticalCenter: parent.verticalCenter
-            compact: header.width < 1640
-            tight: header.width < 1400
-            battOpen: header.battOpen
-            onLinkRequested: header.linkRequested()
-            onGnssRequested: header.gnssRequested()
-            onBattRequested: header.battRequested()
-            onEkfRequested: header.ekfRequested()
-        }
-
         // Active Vehicle SYS ID dropdown selector
         Rectangle {
             id: vehSelector
@@ -240,11 +444,11 @@ Rectangle {
             readonly property bool hasVehicles: Vehicle.vehicleCount > 0
             visible: UiPrefs.showVehicleId || Vehicle.vehicleCount > 1
             width: vehBtnRow.implicitWidth + 18
-            height: 26
-            radius: Theme.radiusSm
-            color: vehPopup.visible ? Theme.bgActiveTab : (vehMouse.containsMouse && hasVehicles ? Theme.bgControlHover : Theme.bgRecessed)
+            height: 36
+            radius: Theme.radiusPill
+            color: vehPopup.visible ? Theme.bgActiveTab : (vehMouse.containsMouse && hasVehicles ? Theme.toggleBgHover : Theme.glassIsland)
             border.color: vehPopup.visible ? Theme.borderAccentMid
-                        : (vehMouse.containsMouse && hasVehicles ? Theme.borderHover : Theme.borderSubtle)
+                        : (vehMouse.containsMouse && hasVehicles ? Theme.borderHover : Theme.borderIsland)
             border.width: 1
             Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -253,16 +457,11 @@ Rectangle {
                 anchors.centerIn: parent
                 spacing: 6
 
-                // Color square matching this vehicle's assigned list color
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 9
-                    height: 9
-                    radius: 1.5
+                    width: 9; height: 9; radius: 2
                     color: vehSelector.hasVehicles ? Vehicle.assignedColor : Theme.textDim
                     opacity: vehSelector.hasVehicles ? 1.0 : 0.45
-                    border.width: 1
-                    border.color: Theme.veil(0.32)
                 }
 
                 Text {
@@ -271,40 +470,34 @@ Rectangle {
                                                   : (Vehicle.connected ? ("ID " + Vehicle.systemId) : "NO MAV")
                     color: vehSelector.hasVehicles ? Theme.textMain : Theme.textDim
                     font.family: Theme.fontData
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     font.weight: Font.DemiBold
-                    font.letterSpacing: 0.5
                 }
 
                 Rectangle {
                     visible: Vehicle.vehicleCount > 1
                     anchors.verticalCenter: parent.verticalCenter
                     width: countLbl.implicitWidth + 8
-                    height: 15
-                    radius: 7.5
-                    color: Theme.accentA(0.20)
-                    border.color: Theme.accentA(0.45)
-                    border.width: 1
+                    height: 16; radius: 8
+                    color: Theme.accentA(0.22)
                     Text {
                         id: countLbl
                         anchors.centerIn: parent
                         text: String(Vehicle.vehicleCount)
                         color: Theme.accentIce
                         font.family: Theme.fontData
-                        font.pixelSize: 9
+                        font.pixelSize: 10
                         font.weight: Font.Bold
                     }
                 }
 
                 SvgIcon {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 10
-                    height: 10
+                    width: 10; height: 10
                     parts: [{ d: "M5 9l7 7 7-7", stroke: 2.1, cap: "round" }]
                     rotation: vehPopup.visible ? 180 : 0
                     Behavior on rotation { NumberAnimation { duration: 130 } }
                     color: vehSelector.hasVehicles ? Theme.textMuted : Theme.textDim
-                    opacity: vehSelector.hasVehicles ? 1.0 : 0.45
                 }
             }
 
@@ -319,36 +512,36 @@ Rectangle {
 
             HoverTip {
                 text: vehSelector.hasVehicles
-                      ? qsTr("Select primary vehicle SYS ID (selected vehicle uses red trail & 3D model)")
-                      : qsTr("No vehicle connected — primary SYS ID selected automatically on connection")
+                      ? qsTr("Select primary vehicle SYS ID")
+                      : qsTr("No vehicle connected")
             }
 
             Popup {
                 id: vehPopup
                 x: Math.min(0, vehSelector.width - width)
-                y: vehSelector.height + 4
-                width: 228
-                padding: 4
+                y: vehSelector.height + 6
+                width: 236
+                padding: 5
                 closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
                 background: Rectangle {
                     color: Theme.bgPopup
                     border.color: Theme.borderHover
                     border.width: 1
-                    radius: Theme.radiusMd
+                    radius: Theme.radiusLg
                 }
 
                 contentItem: Column {
-                    spacing: 2
+                    spacing: 3
                     Repeater {
                         model: Vehicle.vehicles
                         delegate: Rectangle {
                             id: vRow
                             required property var modelData
                             required property int index
-                            width: 220
-                            height: 30
-                            radius: Theme.radiusXs
+                            width: 226
+                            height: 32
+                            radius: Theme.radiusSm
                             color: modelData.selected
                                    ? Qt.rgba(255 / 255, 59 / 255, 48 / 255, 0.14)
                                    : (vRowMouse.containsMouse ? Theme.bgControlHover : "transparent")
@@ -359,33 +552,25 @@ Rectangle {
                                 x: 8
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 8
-
-                                // Assigned vehicle square color (matches map square & trail color)
                                 Rectangle {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: 10
-                                    height: 10
-                                    radius: 1.5
+                                    width: 10; height: 10; radius: 2
                                     color: vRow.modelData.color
-                                    border.width: 1
-                                    border.color: Theme.veil(0.38)
                                 }
-
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "ID " + vRow.modelData.sysId
                                     color: Theme.textMain
                                     font.family: Theme.fontData
-                                    font.pixelSize: 11
+                                    font.pixelSize: 12
                                     font.weight: Font.Bold
                                 }
-
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: vRow.modelData.typeName
                                     color: Theme.textMuted
                                     font.family: Theme.fontUi
-                                    font.pixelSize: 10
+                                    font.pixelSize: 11
                                     elide: Text.ElideRight
                                     width: 78
                                 }
@@ -396,25 +581,20 @@ Rectangle {
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 5
-
                                 Rectangle {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: 6
-                                    height: 6
-                                    radius: 3
+                                    width: 6; height: 6; radius: 3
                                     color: vRow.modelData.selected ? "#FF3B30"
                                          : (vRow.modelData.alive ? Theme.accentGreen : Theme.statusRed)
                                 }
-
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: vRow.modelData.selected ? "PRIMARY" : (vRow.modelData.armed ? "ARM" : (vRow.modelData.alive ? "LIVE" : "LOST"))
                                     color: vRow.modelData.selected ? "#FF6B63"
                                          : (vRow.modelData.armed ? Theme.accentOrange : Theme.textDim)
                                     font.family: Theme.fontUi
-                                    font.pixelSize: 9
+                                    font.pixelSize: 10
                                     font.weight: Font.Bold
-                                    font.letterSpacing: 0.6
                                 }
                             }
 
@@ -434,11 +614,27 @@ Rectangle {
             }
         }
 
-        SquareButton {
+        // Theme switch circular glass button
+        Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            icon: Icons.theme
-            tooltip: Theme.light ? "Switch to Black (Dark) mode" : "Switch to White (Light) mode"
-            onClicked: header.toggleTheme()
+            width: 36; height: 36; radius: 18
+            color: thmMouse.containsMouse ? Theme.toggleBgHover : Theme.glassIsland
+            border.color: thmMouse.containsMouse ? Theme.borderHover : Theme.borderIsland
+            border.width: 1
+            SvgIcon {
+                anchors.centerIn: parent
+                width: 16; height: 16
+                parts: Icons.theme
+                color: Theme.textMain
+            }
+            MouseArea {
+                id: thmMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: header.toggleTheme()
+            }
+            HoverTip { text: Theme.light ? "Switch to Obsidian (Dark) mode" : "Switch to Daylight (Light) mode" }
         }
     }
 }

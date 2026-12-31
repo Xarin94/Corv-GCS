@@ -227,6 +227,20 @@ QVariantList VehicleModel::nearestTraffic() const
     return out;
 }
 
+QVariantMap VehicleModel::collisionAlert() const
+{
+    const TrafficCollisionAlert ca = computeTrafficCollision(*m_s);
+    return QVariantMap{
+        {u"active"_s, ca.active},
+        {u"callsign"_s, ca.callsign},
+        {u"alt"_s, ca.alt},
+        {u"deltaH"_s, ca.deltaH},
+        {u"closingSpeed"_s, ca.closingSpeed},
+        {u"dist"_s, ca.dist},
+        {u"bearing"_s, ca.bearing}
+    };
+}
+
 QString VehicleModel::autopilotName() const
 {
     switch (m_s->autopilotType) {

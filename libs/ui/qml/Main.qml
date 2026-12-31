@@ -1,6 +1,8 @@
-// Main frameless application window: the top bar (tabs, system health, vehicle), the
-// workspace, and the bottom bar with the commands. FLIGHT DATA floats its instruments,
-// view tools and telemetry column over the 3D view.
+// Main frameless application window — Spatial Cockpit (Zero-Chrome):
+//   - FLIGHT DATA runs 100% full-bleed across the entire window behind the floating top islands
+//     (Command Pill · Dynamic Flight Island · Focus Density) and floating bottom Tactical Action Dock.
+//   - FLIGHT PLAN, SETUP, and SYS CONFIG sit cleanly between top chrome and bottom dock.
+//   - Ctrl+K opens the global CommandPalette from any workspace.
 import QtQuick
 import QtQuick.Controls.Basic
 import Corv.Ui
@@ -20,48 +22,26 @@ Window {
     onHeightChanged: Theme.winH = height
     Component.onCompleted: { Theme.winW = width; Theme.winH = height }
 
-    HeaderBar {
-        id: header
-        objectName: "header"
-        window: win
-        width: parent.width
-        z: 20
-        onToggleTheme: {
-            Theme.light = !Theme.light
-            flightView.scene.lightTheme = Theme.light
-        }
-        onOpenUpdate: updateDialog.open = true
-        onLinkRequested: {
-            setupPage.current = Vehicle.linkType === "LTE" ? "CELLULAR LINK" : "CONNECTION"
-            header.currentTab = 2
-        }
-        onGnssRequested: {
-            setupPage.current = "RTK / GPS INJECT"
-            header.currentTab = 2
-        }
-        battOpen: batteryPanel.open
-        onBattRequested: batteryPanel.open = !batteryPanel.open
-        onEkfRequested: {
-            Ekf.enabled = !(header.currentTab === 0 && Ekf.enabled)
-            header.currentTab = 0
-        }
+    // 100% Full-Bleed Flight Data workspace (renders behind floating islands & dock!)
+    FlightDataView {
+        id: flightView
+        objectName: "flightView"
+        anchors.fill: parent
+        visible: header.currentTab === 0
+        windowHeight: win.height
+        windowTop: 0
+        z: 0
     }
 
+    // Framed workspaces (Flight Plan, Setup, Sys Config) safely clear top islands & bottom dock
     Item {
         id: content
         x: 0
         y: Theme.chromeTop
         width: parent.width
         height: parent.height - Theme.chromeTop - Theme.cmdBarH
+        z: 2
 
-        FlightDataView {
-            id: flightView
-            objectName: "flightView"
-            anchors.fill: parent
-            visible: header.currentTab === 0
-            windowHeight: win.height
-            windowTop: content.y
-        }
         FlightPlanPage {
             objectName: "planPage"
             anchors.fill: parent
@@ -81,24 +61,62 @@ Window {
         }
     }
 
-    // The BATT menu, under the chip that opens it
+    // Floating Spatial Top Chrome + Dynamic Flight Island
+    HeaderBar {
+        id: header
+        objectName: "header"
+        window: win
+        width: parent.width
+        z: 20
+        onToggleTheme: {
+            Theme.light = !Theme.light
+            flightView.scene.lightTheme = Theme.light
+        }
+        onToggleSatellite: flightView.scene.schematic = !flightView.scene.schematic
+        onToggleCamera: flightView.scene.thirdPerson = !flightView.scene.thirdPerson
+        onToggleTrajectory: flightView.scene.trajectory = !flightView.scene.trajectory
+        onToggleHorizonLock: flightView.hud.pitchLocked = !flightView.hud.pitchLocked
+        onOpenUpdate: updateDialog.open = true
+        onPaletteRequested: commandPalette.open ? commandPalette.close() : commandPalette.show()
+        onLinkRequested: {
+            setupPage.current = Vehicle.linkType === "LTE" ? "CELLULAR LINK" : "CONNECTION"
+            header.currentTab = 2
+        }
+        onGnssRequested: {
+            setupPage.current = "RTK / GPS INJECT"
+            header.currentTab = 2
+        }
+        battOpen: batteryPanel.open
+        onBattRequested: batteryPanel.open = !batteryPanel.open
+        onEkfRequested: {
+            if (header.currentTab === 0 && flightView.lensOpen && flightView.lensTab === "ekf") {
+                flightView.closeLens()
+            } else {
+                header.currentTab = 0
+                flightView.openLens("ekf")
+            }
+        }
+    }
+
+    // The BATT menu, anchored directly under the Dynamic Island's BATT chip
     BatteryPanel {
         id: batteryPanel
         objectName: "batteryPanel"
-        z: 21
+        z: 25
         x: Math.max(8, Math.min(parent.width - width - 8, header.battX - 12))
-        y: Theme.chromeTop + 8
+        y: Theme.chromeTop + 4
         onCloseRequested: open = false
         onThresholdsRequested: {
             open = false
             header.currentTab = 0
-            flightView.sidebarOpen = true
+            flightView.openLens("options")
         }
     }
 
-    // Solid full-width bottom bar: flight state, system health, commands, safety
+    // Bottom Tactical Action Dock (floating pill over Flight Data; clean bar on other tabs)
     CommandBar {
         id: commandBar
+        floating: header.currentTab === 0
         x: 0
         y: parent.height - Theme.cmdBarH
         width: parent.width
@@ -110,17 +128,17 @@ Window {
                                        Vehicle.preArm === 1)
     }
 
-    // Floating LOG REPLAY scrubber pod centred above the solid bottom bar
+    // Floating LOG REPLAY scrubber pod centred above the Tactical Action Dock
     ReplayTimeline {
         objectName: "replayTimeline"
         visible: Replay.loaded
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: Theme.cmdBarH + 12
+        anchors.bottomMargin: Theme.cmdBarH + 10
         z: 50
     }
 
-    // Slide-to-confirm for TAKEOFF and LAND, centred directly over the bar's command group
+    // Slide-to-confirm for TAKEOFF, RESTART, and LAND, centred directly over the dock
     ConfirmSlider {
         id: confirmSlider
         objectName: "confirmSlider"
@@ -128,6 +146,27 @@ Window {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Theme.cmdBarH + 10
         z: 60
+    }
+
+    // Global Command Palette (Ctrl+K)
+    CommandPalette {
+        id: commandPalette
+        objectName: "commandPalette"
+        z: 92
+        onOpenTab: (i) => header.openTab(i)
+        onOpenSetup: (pageName) => { setupPage.current = pageName; header.currentTab = 2 }
+        onOpenLens: (tabKey) => { header.currentTab = 0; flightView.openLens(tabKey) }
+        onToggleTheme: { Theme.light = !Theme.light; flightView.scene.lightTheme = Theme.light }
+        onToggleBattery: batteryPanel.open = !batteryPanel.open
+        onToggleCamera: flightView.scene.thirdPerson = !flightView.scene.thirdPerson
+        onToggleSchematic: flightView.scene.schematic = !flightView.scene.schematic
+        onToggleHorizonLock: flightView.hud.pitchLocked = !flightView.hud.pitchLocked
+        onToggleTrajectory: flightView.scene.trajectory = !flightView.scene.trajectory
+        onConfirmAction: (action) => confirmSlider.show(action)
+        onArmRequested: armDialog.show(Vehicle.armed,
+                                       !Vehicle.groundSpeedOnly && ((Vehicle.homeSet && Vehicle.altRel > 2) || Vehicle.groundspeed > 1.5 || Vehicle.airspeed > 1.5),
+                                       Vehicle.preArm === 1)
+        onClearTrail: { Gcs.clearTrails(); flightView.scene.clearTrail() }
     }
 
     MissionLibrary {

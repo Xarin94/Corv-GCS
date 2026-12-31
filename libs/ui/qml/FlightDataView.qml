@@ -1,8 +1,11 @@
-// FLIGHT DATA screen — full-bleed 3D / FPV view with the HUD, the alert (CAS) column on its left
-// and the 2D map PiP bottom-left; the right TELEMETRY column groups every live value by
-// function in glass cards over the scene (FLIGHT · NAVIGATION · TRAFFIC · CELLULAR LINK); the rotor
-// load floats right of the mini-map, with no card and no title;
-// vehicle health (battery included) and commands are in the bottom bar (CommandBar). Left edge: the EKF STATUS · SENSORS · FFT · GCS OPTIONS drawers.
+// FLIGHT DATA screen — Spatial Cockpit (Zero-Chrome Full-Bleed):
+//   - 100% full-bleed 3D / FPV / 2D Map canvas extending behind all floating islands
+//   - 3 Focus Density modes (Zen · Ops · Eng) controlled from the top-right pill or Ctrl+K
+//   - Bottom-left: floating 2D Map PiP + Rotor Load / Gimbal / Camera Marks
+//   - Bottom-right: Direct-Manipulation Essential KPI Pod (click Speed for cruise speed,
+//     click Altitude to cycle MSL/HAE/Home/AGL) + labeled horizontal View Tools pill
+//   - Left: Unified Engineering & GCS Lens (Options · EKF · Sensors · FFT · ADS-B · LTE)
+//     replacing the four rotated vertical edge tabs.
 import QtQuick
 import QtQuick.Controls.Basic
 import Corv.Ui
@@ -13,11 +16,26 @@ Item {
     property alias scene: scene
     property alias hud: hud
     property bool sidebarOpen: false
-    /// Where the instruments beside the mini-map end (ROTOR LOAD, gimbal), 0 without any: the BATT menu goes past them
+    property bool lensOpen: false
+    property string lensTab: "options"    // "options" | "ekf" | "sensors" | "fft" | "traffic" | "lte"
+    property bool speedEditorOpen: false
+    /// Where the instruments beside the mini-map end (ROTOR LOAD, gimbal), 0 without any
     readonly property real floatRight: rotorFloat.visible ? rotorFloat.x + rotorFloat.width : 0
     property bool loaded: false
     property bool swapped: false
     property bool zoneBlink: false
+    property bool collisionBlink: true
+    property real windowHeight: 900
+    property real windowTop: 0
+
+    readonly property var colAlert: Vehicle.collisionAlert
+    readonly property bool collisionActive: !!colAlert.active && !Replay.loaded
+    readonly property bool compactKpi: width < 1340
+    readonly property bool canCommand: Vehicle.connected && !Replay.loaded && !Vehicle.receiveOnly
+    readonly property bool hasMission: (Vehicle.connected || Replay.loaded) && Vehicle.missionCount > 0
+    readonly property bool navActive: Vehicle.hasNav && Vehicle.wpDist > 0
+        && ["AUTO", "GUIDED", "RTL", "SMART_RTL", "QRTL", "AUTO_RTL"].indexOf(Vehicle.flightMode) >= 0
+
     Timer {
         interval: 400
         repeat: true
@@ -25,36 +43,73 @@ Item {
         onTriggered: view.zoneBlink = !view.zoneBlink
         onRunningChanged: if (!running) view.zoneBlink = false
     }
-    property real windowHeight: 900
-    property real windowTop: 0
+    Timer {
+        interval: 380
+        repeat: true
+        running: view.collisionActive
+        onTriggered: view.collisionBlink = !view.collisionBlink
+        onRunningChanged: if (!running) view.collisionBlink = true
+    }
 
-    // Mutual exclusion across the 4 left-edge slide-out drawers
-    onSidebarOpenChanged: if (sidebarOpen) { Ekf.enabled = false; Sensors.enabled = false; Fft.enabled = false }
+    // Unified Engineering & GCS Lens state orchestration (keeps Ekf/Sensors/Fft controllers in sync)
+    property bool _syncingLens: false
+    function openLens(tab) {
+        if (_syncingLens) return
+        _syncingLens = true
+        lensTab = tab
+        lensOpen = true
+        sidebarOpen = (tab === "options")
+        Ekf.enabled = (tab === "ekf")
+        Sensors.enabled = (tab === "sensors")
+        Fft.enabled = (tab === "fft")
+        _syncingLens = false
+    }
+    function closeLens() {
+        if (_syncingLens) return
+        _syncingLens = true
+        lensOpen = false
+        sidebarOpen = false
+        Ekf.enabled = false
+        Sensors.enabled = false
+        Fft.enabled = false
+        _syncingLens = false
+    }
+
+    onSidebarOpenChanged: {
+        if (_syncingLens) return
+        if (sidebarOpen) openLens("options")
+        else if (lensTab === "options" && lensOpen) closeLens()
+    }
     Connections {
         target: Ekf
-        function onEnabledChanged() { if (Ekf.enabled) view.sidebarOpen = false }
+        function onEnabledChanged() {
+            if (view._syncingLens) return
+            if (Ekf.enabled) view.openLens("ekf")
+            else if (view.lensTab === "ekf" && view.lensOpen) view.closeLens()
+        }
     }
     Connections {
         target: Sensors
-        function onEnabledChanged() { if (Sensors.enabled) view.sidebarOpen = false }
+        function onEnabledChanged() {
+            if (view._syncingLens) return
+            if (Sensors.enabled) view.openLens("sensors")
+            else if (view.lensTab === "sensors" && view.lensOpen) view.closeLens()
+        }
     }
     Connections {
         target: Fft
-        function onEnabledChanged() { if (Fft.enabled) view.sidebarOpen = false }
-    }
-
-    // Engineering tabs hidden: a drawer left open closes
-    Connections {
-        target: UiPrefs
-        function onStateChanged() {
-            if (!UiPrefs.showEdgeTabs) { Ekf.enabled = false; Sensors.enabled = false; Fft.enabled = false }
+        function onEnabledChanged() {
+            if (view._syncingLens) return
+            if (Fft.enabled) view.openLens("fft")
+            else if (view.lensTab === "fft" && view.lensOpen) view.closeLens()
         }
     }
 
-    readonly property bool leftBarOpen: Ekf.enabled || Sensors.enabled || Fft.enabled
-    readonly property real leftDrawerW: leftBarOpen ? Theme.ekfBarW : (sidebarOpen ? side.width : 0)
+    readonly property real leftDrawerW: lensOpen ? (lensPanel.width + 16) : 0
     onVisibleChanged: { Ekf.shown = visible; Sensors.shown = visible; Fft.shown = visible }
-    Component.onCompleted: { Ekf.shown = visible; Sensors.shown = visible; Fft.shown = visible }
+    Component.onCompleted: {
+        Ekf.shown = visible; Sensors.shown = visible; Fft.shown = visible
+    }
 
     function hudLookMatrix(yaw, pitch, w, h, fovDeg) {
         if (yaw === 0 && pitch === 0) return Qt.matrix4x4()
@@ -77,234 +132,6 @@ Item {
     Shortcut { sequence: "M"; enabled: view.visible; onActivated: scene.schematic = !scene.schematic }
     Shortcut { sequence: "C"; enabled: view.visible; onActivated: scene.thirdPerson = !scene.thirdPerson }
 
-    function cell(i) {
-        const raw = SysConfig.hudCells[i]
-        if (!raw) return { label: "", value: "---", unit: "", color: "" }
-        // Automatic switch for ArduRover & ArduSub: Airspeed/TAS is replaced by Ground Speed
-        const swapAsToGs = Vehicle.groundSpeedOnly && raw.field === "as"
-        const gsCell = swapAsToGs && SysConfig.hudCells[1] && SysConfig.hudCells[1].field === "gs" ? SysConfig.hudCells[1] : null
-        const field = swapAsToGs ? "gs" : raw.field
-        const label = swapAsToGs ? (gsCell ? gsCell.label : "Ground Spd") : raw.label
-        const m = (gsCell ? gsCell.multiplier : raw.multiplier) || 1
-        let unit = swapAsToGs ? (gsCell ? gsCell.unit : (raw.unit || "m/s")) : raw.unit
-        if (field === "alt" && unit) unit = unit.replace("MSL", AltRef.tag)   // the button on the bottom bar
-        let v = "---", col = ""
-        switch (field) {
-        case "as": v = (Vehicle.airspeed * m).toFixed(1); break
-        case "gs": v = (Vehicle.groundspeed * m).toFixed(1); break
-        case "vs": v = (Vehicle.climb * m).toFixed(1); break
-        case "gload": {
-            const g = Vehicle.gLoad
-            v = (g * m).toFixed(1)
-            col = g >= -1 && g <= 4 ? Theme.hudTextSub : g >= -2 && g <= 6 ? Theme.accentOrange : Theme.statusRed
-            break
-        }
-        case "alt": v = String(Math.round(AltRef.value * m)); break
-        case "agl":
-            v = isNaN(Vehicle.terrainAgl) ? "---" : String(Math.round(Vehicle.terrainAgl * m))
-            if (GeoZones.overHeight) col = view.zoneBlink ? Theme.statusRed : Theme.accentOrange
-            break
-        case "lidar": {
-            const r = Vehicle.rangefinder
-            if (!isNaN(r) && r > 0) {
-                v = (r * m).toFixed(2)
-                col = r < 1 ? Theme.statusRed : r <= 10 ? Theme.accentOrange : ""
-            } else if (Vehicle.rangefinderNoContact) {
-                return { label: label, value: Theme.tr("NO CONTACT"), unit: "", color: Theme.textMuted }
-            }
-            break
-        }
-        case "roll": v = (Vehicle.rollDeg * m).toFixed(1); break
-        case "pitch": v = (Vehicle.pitchDeg * m).toFixed(1); break
-        case "yaw": v = ((((Vehicle.headingDeg + 360) % 360) * m)).toFixed(0).padStart(3, "0"); break
-        case "battV": v = (Vehicle.batteryVoltage * m).toFixed(1); break
-        case "battA": v = (Vehicle.batteryCurrent * m).toFixed(1); break
-        case "battPct": v = Vehicle.batteryRemaining < 0 ? "---" : String(Math.round(Vehicle.batteryRemaining * m)); break
-        case "gpsSat": v = String(Vehicle.gpsNumSat * m); break
-        case "gpsHdop": v = (Vehicle.gpsHdop * m).toFixed(1); break
-        case "linkQ": v = String(Math.round(Vehicle.linkQuality * m)); break
-        case "vibX": v = (Vehicle.vibX * m).toFixed(1); break
-        case "vibY": v = (Vehicle.vibY * m).toFixed(1); break
-        case "vibZ": v = (Vehicle.vibZ * m).toFixed(1); break
-        case "aoa": v = (Vehicle.aoaDeg * m).toFixed(1); break
-        case "ssa": v = (Vehicle.ssaDeg * m).toFixed(1); break
-        case "rtkBaseline": v = (Vehicle.rtkBaseline * m).toFixed(0); break
-        case "rtkAccuracy": v = (Vehicle.rtkAccuracy * m).toFixed(0); break
-        }
-        return { label: label, value: v, unit: unit, color: col }
-    }
-
-    component TfcRow: Item {
-        id: tr
-        property var cells: ["", "", ""]
-        property bool header: false
-        property bool first: false
-        property bool empty: false
-        property bool last: false
-        property real rowPad: 4
-        height: rowText.implicitHeight + (last ? 0 : rowPad)
-        Row {
-            id: rowText
-            width: parent.width
-            Repeater {
-                model: 3
-                delegate: Text {
-                    required property int index
-                    width: rowText.width * (index === 0 ? 0.46 : 0.27)
-                    horizontalAlignment: index === 0 ? Text.AlignLeft : Text.AlignRight
-                    text: tr.header ? Theme.tr(tr.cells[index]) : tr.cells[index]
-                    elide: Text.ElideRight
-                    font.family: tr.header ? Theme.fontUi : Theme.fontData
-                    font.pixelSize: tr.header ? 9 : 11
-                    font.weight: tr.header ? Font.Bold : Font.Medium
-                    font.letterSpacing: tr.header ? 0.7 : 0
-                    font.features: { "tnum": 1 }
-                    color: tr.header || tr.empty ? Theme.textMuted : tr.first ? Theme.textMain : Theme.textMutedBright
-                    opacity: tr.empty ? 0.45 : 1
-                }
-            }
-        }
-        Rectangle {
-            visible: !tr.last && tr.header
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: 1
-            color: Theme.veil(0.08)
-        }
-    }
-
-    // One functional group of the telemetry column: a smoked-glass card floating over the 3D
-    // scene, with a header that folds it; as wide as the column. A foldable card (TRAFFIC, CELLULAR
-    // LINK) folds to its title by itself while the column is too short for every card open, and a
-    // click on the title opens it then (the column scrolls).
-    component RailSection: Rectangle {
-        id: rs
-        property string title
-        property bool foldable: false
-        property bool expanded: true        // the operator's choice, with room enough
-        property bool openWhenTight: false  // the operator's choice, while the column is short
-        readonly property bool open: foldable && rail.tight ? openWhenTight : expanded
-        readonly property real fullHeight: rsHead.height + rsCol.implicitHeight + 10
-        property alias badge: rsBadge.sourceComponent
-        default property alias body: rsCol.data
-
-        width: parent ? parent.width : 0
-        height: rsHead.height + (open ? rsCol.implicitHeight + 10 : 0)
-        radius: Theme.radiusMd
-        color: Theme.glassHud
-        border.color: Theme.borderGlass
-        border.width: 1
-        clip: true
-
-        Item {
-            id: rsHead
-            width: parent.width
-            height: 26
-            Row {
-                x: 10
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 5
-                SvgIcon {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 9; height: 9
-                    parts: [{ d: "M5 9l7 7 7-7", stroke: 2.3, cap: "round" }]
-                    rotation: rs.open ? 0 : -90
-                    Behavior on rotation { NumberAnimation { duration: 140 } }
-                    color: Theme.textMuted
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Theme.tr(rs.title)
-                    color: Theme.hudTextSub
-                    font.family: Theme.fontUi
-                    font.pixelSize: 10
-                    font.weight: Font.Bold
-                    font.letterSpacing: 0.8
-                }
-            }
-            Loader {
-                id: rsBadge
-                anchors.right: parent.right
-                anchors.rightMargin: 10
-                anchors.verticalCenter: parent.verticalCenter
-            }
-            Rectangle {
-                visible: rs.open
-                anchors.bottom: parent.bottom
-                x: 10
-                width: parent.width - 20
-                height: 1
-                color: Theme.borderSection
-            }
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    if (rs.foldable && rail.tight) rs.openWhenTight = !rs.openWhenTight
-                    else rs.expanded = !rs.expanded
-                }
-            }
-        }
-
-        Column {
-            id: rsCol
-            visible: rs.open
-            x: 9
-            y: rsHead.height + 5
-            width: rs.width - 18
-            spacing: 5
-        }
-    }
-
-    // Label · value · unit row of the rail; an optional arrow shows a bearing relative to the nose
-    component RailRow: Item {
-        id: rr
-        property string label
-        property string value
-        property string unit
-        property color valueColor: Theme.textMain
-        property real arrow: NaN
-        property color arrowColor: Theme.textMutedBright
-        property string tip
-        width: parent ? parent.width : 0
-        height: 20
-        Text {
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            text: Theme.tr(rr.label)
-            color: Theme.textMuted
-            font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 0.8
-        }
-        Row {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 5
-            SvgIcon {
-                visible: !isNaN(rr.arrow)
-                anchors.verticalCenter: parent.verticalCenter
-                width: 13; height: 13
-                parts: [{ d: "M12 2.5 L18 18.5 L12 14.5 L6 18.5 Z", fill: true }]
-                color: rr.arrowColor
-                rotation: isNaN(rr.arrow) ? 0 : rr.arrow
-            }
-            Text {
-                id: rrVal
-                anchors.verticalCenter: parent.verticalCenter
-                text: rr.value
-                color: rr.valueColor
-                font.family: Theme.fontData; font.pixelSize: 12; font.weight: Font.Medium; font.features: { "tnum": 1 }
-            }
-            Text {
-                visible: rr.unit.length > 0
-                anchors.baseline: rrVal.baseline
-                text: rr.unit
-                color: Theme.textMuted
-                font.family: Theme.fontData; font.pixelSize: 10
-            }
-        }
-        HoverTip { text: rr.tip }
-    }
-
     function fmtDist(m) {
         if (!isFinite(m)) return "--"
         return Math.abs(m) >= 1000 ? (m / 1000).toFixed(m >= 10000 ? 1 : 2) + " km" : Math.round(m) + " m"
@@ -316,31 +143,35 @@ Item {
     }
     function relBearing(b) { return isFinite(b) ? b - Vehicle.headingDeg : NaN }
 
-    // ── Full-width 3D / FPV view and HUD (extends behind the left drawers and the right cards) ──
+    // ── FULL-BLEED 3D / FPV / 2D MAP CANVAS ──
     Item {
         id: flight
-        x: 0
-        width: view.width
-        height: view.height
+        anchors.fill: parent
         clip: true
 
         readonly property bool smallHovered: view.swapped ? sceneHover.hovered : mapHover.hovered
-        readonly property real hoverH: Math.round(Math.sqrt(Theme.winW * Theme.winH / (5 * 260 / 180)))
-        readonly property real hoverW: Math.round(hoverH * 260 / 180)
+        readonly property real restMiniW: view.lensOpen ? Math.min(220, Theme.minimapW) : (view.width < 1300 ? 226 : 284)
+        readonly property real restMiniH: Math.round(restMiniW * 0.66)
+        readonly property real hoverW: Math.min(360, Math.round(restMiniW * 1.24))
+        readonly property real hoverH: Math.round(hoverW * 0.66)
+        readonly property bool showMiniFrame: true
 
-        // PiP Corner Frame (bottom-left, glides clear when a left drawer opens)
+        // PiP Corner Frame (bottom-left, glides clear when Engineering Lens opens, hides in Zen mode)
         Rectangle {
             id: miniFrame
-            x: view.leftDrawerW + Theme.gutter
-            width: flight.smallHovered ? flight.hoverW : Theme.minimapW
-            height: flight.smallHovered ? flight.hoverH : Theme.minimapH
-            y: flight.height - Theme.gutter - height
+            visible: flight.showMiniFrame
+            x: view.leftDrawerW + 14
+            width: flight.smallHovered ? flight.hoverW : flight.restMiniW
+            height: flight.smallHovered ? flight.hoverH : flight.restMiniH
+            readonly property bool clearsDock: (x + width) > (flight.width / 2 - 300)
+            y: flight.height - (clearsDock ? Theme.cmdBarH + 10 : 14) - height
             z: 5
             radius: Theme.radiusLg
             color: "#0B0D0F"
-            Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-            Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-            Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+            Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+            Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+            Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+            Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
         }
 
         SceneItem {
@@ -359,7 +190,7 @@ Item {
             quality: SysConfig.renderQuality
             videoMode: Fpv.mode
             horizonLock: hud.pitchLocked
-            lookKeys: !view.swapped && Fpv.mode === 0   // the picture is turned by the camera only
+            lookKeys: !view.swapped && Fpv.mode === 0
             readonly property bool locating: !view.swapped && Fpv.mode > 0 && CamGeo.enabled
             onClicked: (x, y) => {
                 if (view.swapped) view.swapped = false
@@ -371,15 +202,13 @@ Item {
                     } else {
                         Gcs.notify("Click on the terrain to place the target", "warning")
                     }
-                }
-                else if (locating) CamGeo.locateView(x, y, width, height)
+                } else if (locating) CamGeo.locateView(x, y, width, height)
             }
             HoverHandler {
                 id: sceneHover
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
                 cursorShape: view.swapped ? Qt.PointingHandCursor : (Target.picking || scene.locating ? Qt.CrossCursor : Qt.ArrowCursor)
             }
-            // AR shows the predicted trajectory too; leaving it, the switch is as it was
             property bool arOwnsTrajectory: false
             Connections {
                 target: Fpv
@@ -418,6 +247,7 @@ Item {
 
         MapItem {
             id: miniMap
+            visible: view.swapped || flight.showMiniFrame
             x: view.swapped ? 0 : miniFrame.x + 2
             y: view.swapped ? 0 : miniFrame.y + 2
             width: view.swapped ? flight.width : miniFrame.width - 4
@@ -433,16 +263,17 @@ Item {
             }
         }
 
-        // PiP label chip (with explicit vector swap affordance icon)
+        // PiP label chip
         Rectangle {
+            visible: flight.showMiniFrame
             x: miniFrame.x + 8
             y: miniFrame.y + 8
             z: 8
-            width: pipRow.implicitWidth + 12
-            height: 20
-            radius: Theme.radiusXs
-            color: Theme.glassHudStrong
-            border.color: Theme.borderGlass
+            width: pipRow.implicitWidth + 14
+            height: 22
+            radius: Theme.radiusPill
+            color: Theme.glassIslandStrong
+            border.color: Theme.borderIsland
             border.width: 1
             Row {
                 id: pipRow
@@ -450,32 +281,28 @@ Item {
                 spacing: 5
                 SvgIcon {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 10; height: 10
-                    viewBox: 16
+                    width: 10; height: 10; viewBox: 16
                     parts: [{ d: "M10 2h4v4M14 2L9.5 6.5M6 14H2v-4M2 14l4.5-4.5", stroke: 1.7, cap: "round", join: "round" }]
                     color: Theme.textMuted
                 }
                 Text {
-                    id: pipLbl
                     anchors.verticalCenter: parent.verticalCenter
-                    text: view.swapped ? "3D VIEW" : "2D MAP"
-                    color: Theme.textMutedBright
+                    text: view.swapped ? qsTr("3D View") : qsTr("2D Map")
+                    color: Theme.textMain
                     font.family: Theme.fontUi
-                    font.pixelSize: 9
-                    font.weight: Font.Bold
-                    font.letterSpacing: 1
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
                 }
             }
         }
 
-        // Map zoom capsule: anchored at the stationary bottom-left of the PiP (never shifts when PiP
-        // expands up-right on hover), or bottom-left beside the PiP when swapped to full-screen 2D map.
+        // Map zoom controls
         Row {
             id: mapZoom
             objectName: "mapZoom"
             readonly property real btnSize: view.swapped ? 32 : 26
-            visible: true
-            opacity: view.swapped || mapHover.hovered || mzStripHover.hovered ? 1.0 : 0.82
+            visible: flight.showMiniFrame
+            opacity: view.swapped || mapHover.hovered || mzStripHover.hovered ? 1.0 : 0.85
             Behavior on opacity { NumberAnimation { duration: 140 } }
             x: view.swapped ? miniFrame.x + miniFrame.width + 10 : miniFrame.x + 8
             y: view.swapped ? miniFrame.y + miniFrame.height - mapZoom.btnSize : miniFrame.y + miniFrame.height - mapZoom.btnSize - 8
@@ -492,10 +319,10 @@ Item {
                     visible: index < 2 || view.swapped
                     width: mapZoom.btnSize
                     height: mapZoom.btnSize
-                    radius: Theme.radiusSm
+                    radius: Theme.radiusPill
                     opacity: usable ? 1 : 0.38
-                    color: mzHover.hovered && usable ? Theme.toggleBgHover : Theme.toggleBg
-                    border.color: mzHover.hovered && usable ? Theme.borderHover : Theme.borderInput
+                    color: mzHover.hovered && usable ? Theme.toggleBgHover : Theme.glassIslandStrong
+                    border.color: mzHover.hovered && usable ? Theme.borderHover : Theme.borderIsland
                     border.width: 1
                     Text {
                         anchors.centerIn: parent
@@ -523,28 +350,25 @@ Item {
 
         // PiP border bezel
         Rectangle {
-            x: miniFrame.x
-            y: miniFrame.y
-            width: miniFrame.width
-            height: miniFrame.height
+            visible: flight.showMiniFrame
+            x: miniFrame.x; y: miniFrame.y
+            width: miniFrame.width; height: miniFrame.height
             z: 7
             radius: Theme.radiusLg
             color: "transparent"
-            border.color: flight.smallHovered ? Theme.veil(0.28) : Theme.veil(0.14)
+            border.color: flight.smallHovered ? Theme.borderHover : Theme.borderIsland
             border.width: 1
         }
 
-        // ROTOR LOAD (or SAIL · RUDDER) floating at the bottom, right of the mini-map, with no card
-        // and no title: the flap indicator beside the motors when an output carries flaps (SHOW
-        // ROTOR LOAD), and the camera gimbal when the vehicle has one
+        // ROTOR LOAD / FLAPS / GIMBAL floating cleanly beside the mini-map
         Row {
             id: rotorFloat
             objectName: "rotorFloat"
             visible: rotor.shown || gimbal.shown
-            x: miniFrame.x + miniFrame.width + Theme.gutter + (view.swapped ? mapZoom.width + 10 : 0)
+            x: miniFrame.x + miniFrame.width + 14 + (view.swapped ? mapZoom.width + 10 : 0)
             y: miniFrame.y + miniFrame.height - height
             z: 7
-            spacing: 18
+            spacing: 16
             Column {
                 visible: rotor.flapShown
                 anchors.bottom: parent.bottom
@@ -556,7 +380,7 @@ Item {
                     font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 0.8
                 }
                 FlapIndicatorItem {
-                    width: 220
+                    width: 200
                     height: Math.round(width * 0.44)
                     percent: rotor.flapPercent
                 }
@@ -565,17 +389,16 @@ Item {
                 id: rotor
                 objectName: "rotorLoad"
                 anchors.bottom: parent.bottom
-                width: sail ? 300 : heli ? 250 : power ? 130 : 170
-                height: 150
+                width: sail ? 280 : heli ? 230 : power ? 120 : 160
+                height: 140
                 visible: shown
             }
-            // Camera gimbal: its tilt drawn, tilt and pan in figures, red at their ends
             GimbalItem {
                 id: gimbal
                 objectName: "gimbal"
                 anchors.bottom: parent.bottom
-                width: 172
-                height: 170
+                width: 164
+                height: 162
                 visible: shown
             }
         }
@@ -584,10 +407,7 @@ Item {
         Item {
             id: camMarksOverlay
             objectName: "camMarksOverlay"
-            x: scene.x
-            y: scene.y
-            width: scene.width
-            height: scene.height
+            x: scene.x; y: scene.y; width: scene.width; height: scene.height
             z: 1.5
             visible: Fpv.mode > 0 && !view.swapped && CamGeo.overlay.length > 0
             Repeater {
@@ -597,8 +417,7 @@ Item {
                     required property var modelData
                     readonly property point p: CamGeo.frameToView(modelData.u, modelData.v, camMarksOverlay.width, camMarksOverlay.height)
                     readonly property color c: modelData.selected ? Theme.accentBlue : Theme.modeManual
-                    x: p.x
-                    y: p.y
+                    x: p.x; y: p.y
                     Rectangle { x: -10; y: -10; width: 20; height: 20; radius: 10; color: "transparent"; border.color: Qt.rgba(0, 0, 0, 0.8); border.width: 4 }
                     Rectangle { x: -10; y: -10; width: 20; height: 20; radius: 10; color: "transparent"; border.color: cm.c; border.width: 2 }
                     Repeater {
@@ -611,40 +430,29 @@ Item {
                     }
                     Rectangle {
                         x: 12; y: -24
-                        width: cmLbl.implicitWidth + 10
-                        height: 18
-                        radius: Theme.radiusXs
-                        color: Qt.rgba(9 / 255, 11 / 255, 16 / 255, 0.82)
-                        border.color: Qt.rgba(cm.c.r, cm.c.g, cm.c.b, 0.5)
-                        border.width: 1
-                        Text {
-                            id: cmLbl
-                            anchors.centerIn: parent
-                            text: cm.modelData.label
-                            color: cm.c
-                            font.family: Theme.fontData
-                            font.pixelSize: 11
-                            font.bold: true
-                        }
+                        width: cmLbl.implicitWidth + 10; height: 18; radius: Theme.radiusXs
+                        color: Qt.rgba(9 / 255, 11 / 255, 16 / 255, 0.86)
+                        border.color: Qt.rgba(cm.c.r, cm.c.g, cm.c.b, 0.5); border.width: 1
+                        Text { id: cmLbl; anchors.centerIn: parent; text: cm.modelData.label; color: cm.c; font.family: Theme.fontData; font.pixelSize: 11; font.bold: true }
                     }
                 }
             }
         }
 
-        // High-visibility Basic-T HUD (inset-aware so side readouts clear CAS and the telemetry column)
+        // Conformal Basic-T HUD (100% full-bleed geometry, topInset clears Dynamic Flight Island!)
         HudItem {
             id: hud
             anchors.fill: parent
             z: 1
             visible: !scene.thirdPerson || Fpv.mode > 0
-            leftInset: Math.max(38, view.leftDrawerW + Theme.gutter)
-            // Low windows bring the view tools up to the height of the instruments: they stay clear of them
-            rightInset: rail.width + (view.height < 740 ? 72 : 20)
-            // The compass stands between what is at the bottom left and the view tools, over the strips
+            topInset: Theme.chromeTop + 4
+            leftInset: Math.max(24, view.leftDrawerW + 14)
+            rightInset: 24
             bottomLeft: camMarksPanel.visible ? camMarksPanel.x + camMarksPanel.width
                       : rotorFloat.visible ? rotorFloat.x + rotorFloat.width
-                      : miniFrame.x + (view.swapped ? miniFrame.width + mapZoom.width + 10 : miniFrame.width)
-            bottomInset: flight.stripLift + (lidarStrip.visible ? 40 : 0) + (rosStrip.visible ? 40 : 0) + (sarStrip.visible ? 40 : 0)
+                      : flight.showMiniFrame ? miniFrame.x + miniFrame.width + (view.swapped ? mapZoom.width + 10 : 0)
+                      : 20
+            bottomInset: Theme.cmdBarH + 14 + flight.stripLift + (lidarStrip.visible ? 40 : 0) + (rosStrip.visible ? 40 : 0) + (sarStrip.visible ? 40 : 0)
             tapesEnabled: UiPrefs.showTapes
             maxAgl: GeoZones.maxAgl
             maxFirm: GeoZones.maxFirm
@@ -654,8 +462,8 @@ Item {
             targetActive: Target.active
             targetLat: Target.lat
             targetLon: Target.lon
-            messagesLeft: miniFrame.x
-            messagesBottom: miniFrame.height + Theme.gutter + 20
+            messagesLeft: view.leftDrawerW + 16
+            messagesBottom: (flight.showMiniFrame ? miniFrame.height + 28 : Theme.cmdBarH + 20)
             smoothing: SysConfig.smoothingTau
             lightScene: scene.schematic && scene.lightTheme
             readonly property real lookAngle: Math.acos(Math.max(-1, Math.min(1, Math.cos(scene.lookYaw) * Math.cos(scene.lookPitch))))
@@ -663,74 +471,56 @@ Item {
             transform: Matrix4x4 { matrix: view.hudLookMatrix(scene.lookYaw, scene.lookPitch, hud.width, hud.height, hud.fovDeg) }
         }
 
-        // Top-left Crew Alerting System (CAS / WCA) stack, bounded cleanly above the mini-map
+        // Top-left Crew Alerting System (CAS / WCA) stack, cleanly below top floating pills
         Flickable {
             id: casScroll
             z: 4
-            x: Math.max(38, view.leftDrawerW + Theme.gutter)
-            y: Theme.gutter
+            x: view.leftDrawerW + 14
+            y: Theme.chromeTop + 10
             width: Theme.annunW
-            height: Math.min(casCol.implicitHeight, Math.max(96, miniFrame.y - Theme.gutter * 2 - 8))
+            height: Math.min(casCol.implicitHeight, Math.max(96, (flight.showMiniFrame ? miniFrame.y : view.height - 80) - y - 12))
             contentWidth: width
             contentHeight: casCol.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             interactive: contentHeight > height
-            Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+            Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
             Column {
                 id: casCol
                 width: parent.width
                 spacing: 6
-                AnnunciatorColumn {
-                    id: annunCol
-                    width: Theme.annunW
-                    height: implicitHeight
-                }
-                ZoneAnnunciators {
-                    width: Theme.annunW
-                }
+                AnnunciatorColumn { id: annunCol; width: Theme.annunW; height: implicitHeight }
+                ZoneAnnunciators { width: Theme.annunW }
             }
         }
 
-        // CAMERA GEOLOCATION marks panel, at the bottom right of the mini-map (and of the rotor load)
+        // CAMERA GEOLOCATION marks panel
         Rectangle {
             id: camMarksPanel
             objectName: "camMarksPanel"
             visible: CamGeo.count > 0 && !Replay.loaded
             readonly property real rowH: Theme.fsSm + 12
-            x: rotorFloat.visible ? rotorFloat.x + rotorFloat.width + Theme.gutter
-                                  : miniFrame.x + miniFrame.width + Theme.gutter + (view.swapped ? mapZoom.btnSize + 10 : 0)
+            x: rotorFloat.visible ? rotorFloat.x + rotorFloat.width + 12
+                                  : (flight.showMiniFrame ? miniFrame.x + miniFrame.width + 12 + (view.swapped ? mapZoom.btnSize + 10 : 0) : 14)
             z: 7
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: Theme.gutter
-            width: Math.min(flight.width - x - rail.width - 80, 390)
+            anchors.bottomMargin: Theme.cmdBarH + 14
+            width: Math.min(flight.width - x - kpiPod.width - 36, 380)
             height: cmCol.implicitHeight + 18
-            radius: Theme.radiusMd
-            color: Theme.glassHudStrong
-            border.color: Theme.borderInput
+            radius: Theme.radiusLg
+            color: Theme.glassIslandStrong
+            border.color: Theme.borderIsland
             border.width: 1
             Column {
                 id: cmCol
-                x: 12; y: 9
-                width: camMarksPanel.width - 24
-                spacing: 5
+                x: 12; y: 9; width: camMarksPanel.width - 24; spacing: 5
                 Item {
-                    width: parent.width
-                    height: 18
+                    width: parent.width; height: 18
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: Theme.tr("Camera Marks") + "  " + CamGeo.count; color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold }
                     Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: Theme.tr("CAMERA MARKS") + "  " + CamGeo.count
-                        color: Theme.textMuted
-                        font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 0.8
-                    }
-                    Text {
-                        id: cmClear
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: Theme.tr("CLEAR")
-                        color: cmClearHover.hovered ? Theme.statusRed : Theme.textDim
-                        font.family: Theme.fontUi; font.pixelSize: 10; font.weight: Font.DemiBold
+                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                        text: Theme.tr("Clear"); color: cmClearHover.hovered ? Theme.statusRed : Theme.textDim; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold
                         HoverHandler { id: cmClearHover; cursorShape: Qt.PointingHandCursor }
                         TapHandler { onTapped: CamGeo.clear() }
                     }
@@ -738,25 +528,18 @@ Item {
                 ListView {
                     id: cmList
                     objectName: "camMarksList"
-                    width: parent.width
-                    height: Math.min(count, 4) * camMarksPanel.rowH
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    model: CamGeo.marks
+                    width: parent.width; height: Math.min(count, 4) * camMarksPanel.rowH; clip: true
+                    boundsBehavior: Flickable.StopAtBounds; model: CamGeo.marks
                     delegate: Rectangle {
                         id: mr
                         required property var modelData
                         readonly property bool sel: modelData.id === CamGeo.selectedId
-                        width: cmList.width
-                        height: camMarksPanel.rowH
-                        radius: Theme.radiusXs
+                        width: cmList.width; height: camMarksPanel.rowH; radius: Theme.radiusXs
                         color: sel ? Theme.accentA(0.16) : mrHover.hovered ? Theme.veil(0.05) : "transparent"
                         HoverHandler { id: mrHover }
                         TapHandler { onTapped: CamGeo.select(mr.sel ? 0 : mr.modelData.id) }
                         Row {
-                            x: 6
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 8
+                            x: 6; anchors.verticalCenter: parent.verticalCenter; spacing: 8
                             Text { width: 28; text: mr.modelData.label; color: mr.sel ? Theme.accentBlue : Theme.modeManual; font.family: Theme.fontData; font.pixelSize: 11; font.bold: true }
                             Text {
                                 text: mr.modelData.latText + "  " + mr.modelData.lonText
@@ -766,26 +549,19 @@ Item {
                             Text {
                                 text: mr.modelData.errorText + (mr.modelData.ground === "flat" ? " ▱" : "")
                                 color: mr.modelData.error >= 0 && mr.modelData.error <= 25 ? Theme.textMuted : Theme.accentOrange
-                                font.family: Theme.fontData; font.pixelSize: 10
-                                anchors.verticalCenter: parent.verticalCenter
+                                font.family: Theme.fontData; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter
                             }
                         }
                         Row {
-                            anchors.right: parent.right
-                            anchors.rightMargin: 4
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 4
+                            anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter; spacing: 4
                             Repeater {
                                 model: [["⌖", "Set as GCS target", Theme.accentOrange], ["⧉", "Copy coordinates", Theme.accentBlue], ["✕", "Delete", Theme.statusRed]]
                                 delegate: Text {
                                     id: mb
                                     required property var modelData
                                     required property int index
-                                    width: 20
-                                    horizontalAlignment: Text.AlignHCenter
-                                    text: modelData[0]
-                                    color: mbHover.hovered ? modelData[2] : Theme.textDim
-                                    font.pixelSize: 12
+                                    width: 20; horizontalAlignment: Text.AlignHCenter; text: modelData[0]
+                                    color: mbHover.hovered ? modelData[2] : Theme.textDim; font.pixelSize: 12
                                     HoverHandler { id: mbHover; cursorShape: Qt.PointingHandCursor }
                                     TapHandler {
                                         onTapped: {
@@ -795,9 +571,7 @@ Item {
                                             else CamGeo.remove(id)
                                         }
                                     }
-                                    ToolTip.visible: mbHover.hovered
-                                    ToolTip.text: Theme.tr(modelData[1])
-                                    ToolTip.delay: 500
+                                    ToolTip.visible: mbHover.hovered; ToolTip.text: Theme.tr(modelData[1]); ToolTip.delay: 500
                                 }
                             }
                         }
@@ -806,19 +580,17 @@ Item {
             }
         }
 
-        // Center-top transient notifications: under the HUD's mode line, one below
-        // the other.
-        readonly property real bannerBaseY: hud.visible ? hud.modeLineBottom + 12 : 20
+        // Center-top transient notifications: cleanly below Dynamic Island & HUD mode line
+        readonly property real bannerBaseY: Math.max(Theme.chromeTop + 42, hud.visible ? hud.modeLineBottom + 12 : Theme.chromeTop + 42)
 
         ModeBanner {
             id: modeBanner
-            muted: hud.visible   // the HUD frames a new mode by itself
+            muted: hud.visible
             z: 8
             anchors.horizontalCenter: parent.horizontalCenter
             y: flight.bannerBaseY
         }
 
-        // FPV stream status pill
         Rectangle {
             id: fpvPill
             z: 9
@@ -829,7 +601,7 @@ Item {
             width: fpvText.implicitWidth + 32
             height: 32
             radius: Theme.radiusPill
-            color: Theme.glassHudStrong
+            color: Theme.glassIslandStrong
             border.color: Fpv.statusError ? Theme.redA(0.55) : Theme.borderAccentMid
             border.width: 1
             Text {
@@ -837,11 +609,10 @@ Item {
                 anchors.centerIn: parent
                 text: Theme.tr(Fpv.status)
                 color: Fpv.statusError ? Theme.statusRed : Theme.textMain
-                font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; font.letterSpacing: 0.9
+                font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold
             }
         }
 
-        // Armed inside a UAS geographical zone alert banner
         Rectangle {
             id: zoneArm
             z: 8
@@ -851,135 +622,125 @@ Item {
             y: flight.bannerBaseY + (modeBanner.visible ? 42 : 0) + (fpvPill.visible ? 40 : 0)
             width: Math.max(zaTitle.implicitWidth, zaDetail.implicitWidth) + 40
             height: zaCol.implicitHeight + 18
-            radius: Theme.radiusMd
-            color: a.level === "warn" ? Qt.rgba(0.45, 0.05, 0.06, 0.92) : Qt.rgba(0.38, 0.24, 0.02, 0.92)
+            radius: Theme.radiusLg
+            color: a.level === "warn" ? Qt.rgba(0.45, 0.05, 0.06, 0.94) : Qt.rgba(0.38, 0.24, 0.02, 0.94)
             border.color: a.level === "warn" ? Theme.accentRed : Theme.accentOrange
             border.width: 1
             Column {
                 id: zaCol
-                anchors.centerIn: parent
-                spacing: 3
-                Text {
-                    id: zaTitle
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: Theme.tr(zoneArm.a.title || "")
-                    color: Theme.textMain
-                    font.family: Theme.fontDisplay; font.pixelSize: Theme.fsMd; font.weight: Font.Bold; font.letterSpacing: 0.8
-                }
-                Text {
-                    id: zaDetail
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: Theme.tr(zoneArm.a.detail || "")
-                    color: Theme.textMutedBright
-                    font.family: Theme.fontUi; font.pixelSize: Theme.fsXs
-                }
+                anchors.centerIn: parent; spacing: 3
+                Text { id: zaTitle; anchors.horizontalCenter: parent.horizontalCenter; text: Theme.tr(zoneArm.a.title || ""); color: "#FFFFFF"; font.family: Theme.fontDisplay; font.pixelSize: Theme.fsMd; font.weight: Font.Bold }
+                Text { id: zaDetail; anchors.horizontalCenter: parent.horizontalCenter; text: Theme.tr(zoneArm.a.detail || ""); color: "#E2E8F0"; font.family: Theme.fontUi; font.pixelSize: Theme.fsXs }
             }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: GeoZones.closeArmAlert() }
             HoverTip { text: "Click to close" }
         }
 
-        // LiDAR and ROS live strips (lifted cleanly above ReplayTimeline when a log is open)
-        readonly property real stripLift: Replay.loaded ? 56 : 0
-        SensorStrip {
-            id: lidarStrip
-            z: 8
-            visible: Lidar.enabled
+        // Flashing Red ADS-B Collision Alert Banner (public repo: callsign, other alt, ΔH, signed ΔV + approaching / − receding)
+        Rectangle {
+            id: collisionBanner
+            objectName: "collisionAlertBanner"
+            visible: view.collisionActive
+            z: 14
             anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 14 + flight.stripLift
-            title: "LIDAR"
-            state: Lidar.stripState
-            label: Lidar.stripLabel
-            count: Lidar.stripCount
-            // The mesh is of the obstacle map of a DJI aircraft only
+            y: flight.bannerBaseY + (modeBanner.visible ? 42 : 0) + (fpvPill.visible ? 40 : 0) + (zoneArm.visible ? zoneArm.height + 8 : 0)
+            width: colAlertRow.implicitWidth + 30
+            height: 48
+            radius: Theme.radiusLg
+            color: view.collisionBlink ? Qt.rgba(0.72, 0.06, 0.08, 0.96) : Qt.rgba(0.32, 0.04, 0.05, 0.92)
+            border.width: 2
+            border.color: view.collisionBlink ? "#FF4D4D" : "#B91C1C"
+            Behavior on color { ColorAnimation { duration: 140 } }
+
+            Row {
+                id: colAlertRow
+                anchors.centerIn: parent
+                spacing: 14
+
+                // Arrival direction arrow + flashing red warning icon
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+                    SvgIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 18; height: 18
+                        parts: [{ d: "M12 2.5 L18.5 18.5 L12 14.5 L5.5 18.5 Z", fill: true }]
+                        color: view.collisionBlink ? "#FFFFFF" : "#FCA5A5"
+                        rotation: view.collisionActive ? view.relBearing(view.colAlert.bearing) : 0
+                    }
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 1
+                        Text {
+                            text: qsTr("TRAFFIC COLLISION") + "  ·  " + (view.colAlert.callsign || "---")
+                            color: "#FFFFFF"
+                            font.family: Theme.fontDisplay
+                            font.pixelSize: 13
+                            font.weight: Font.Bold
+                            font.letterSpacing: 0.6
+                        }
+                        Text {
+                            readonly property real dh: view.colAlert.deltaH || 0
+                            readonly property real dv: view.colAlert.closingSpeed || 0
+                            readonly property real altOther: view.colAlert.alt || 0
+                            readonly property real distM: view.colAlert.dist || 0
+                            text: "ALT " + Math.round(altOther) + " m   ·   ΔH "
+                                  + (dh >= 0 ? "+" : "−") + Math.round(Math.abs(dh)) + " m   ·   ΔV "
+                                  + (dv >= 0 ? "+" : "−") + Math.abs(dv).toFixed(1) + " m/s ("
+                                  + (dv >= 0 ? qsTr("approaching") : qsTr("receding")) + ")   ·   "
+                                  + view.fmtDist(distM)
+                            color: "#FEE2E2"
+                            font.family: Theme.fontData
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            font.features: { "tnum": 1 }
+                        }
+                    }
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: view.openLens("traffic")
+            }
+            HoverTip { text: "ADS-B collision alert — click to open Traffic list" }
+        }
+
+        // LiDAR / ROS / SAR live strips (lifted cleanly above the floating Tactical Action Dock + Replay)
+        readonly property real stripLift: Theme.cmdBarH + 8 + (Replay.loaded ? 56 : 0)
+        SensorStrip {
+            id: lidarStrip; z: 8; visible: Lidar.enabled
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom; anchors.bottomMargin: flight.stripLift
+            title: "LIDAR"; state: Lidar.stripState; label: Lidar.stripLabel; count: Lidar.stripCount
             readonly property bool dji: Lidar.cfg.source === "dji" && !Lidar.demo
             buttons: [{ text: "CLEAR MAP", tip: "Clear the accumulated map" }, { text: "SAVE", tip: "Save the points of the map as .ply" }]
-                     .concat(dji ? [{ text: Lidar.drawLabel, minWidth: 62, on: Lidar.cfg.drawAs !== "points",
-                                      tip: "Draw the map as points, as a 3D mesh averaged from them, or both" }] : [])
+                     .concat(dji ? [{ text: Lidar.drawLabel, minWidth: 62, on: Lidar.cfg.drawAs !== "points", tip: "Draw as points, mesh, or both" }] : [])
             onClicked: (i) => i === 0 ? Lidar.clearMap() : i === 1 ? Lidar.saveMap() : Lidar.cycleDraw()
         }
         SensorStrip {
-            id: rosStrip
-            z: 8
-            visible: Ros.enabled
+            id: rosStrip; z: 8; visible: Ros.enabled
             anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: (lidarStrip.visible ? 54 : 14) + flight.stripLift
-            title: "ROS"
-            state: Ros.stripState
-            label: Ros.stripLabel
-            count: Ros.stripText
-            buttons: [{ text: Ros.colorLabel, minWidth: 46, on: Ros.colorMode === "distance", rough: Ros.colorMode === "rough",
-                        tip: "Colour: grey lines; or a solid surface, red (near) to blue (far) by distance from the vehicle; or a solid surface by roughness: blue where it departs from its local plane no more than on average, red well above that" },
-                      { text: Ros.shown ? "VIEW ON" : "VIEW OFF", off: !Ros.shown, tip: "Show or hide the surface (it keeps accumulating)" },
-                      { text: "CLEAR", tip: "Clear the averaged surface" }]
+            anchors.bottom: parent.bottom; anchors.bottomMargin: flight.stripLift + (lidarStrip.visible ? 42 : 0)
+            title: "ROS"; state: Ros.stripState; label: Ros.stripLabel; count: Ros.stripText
+            buttons: [{ text: Ros.colorLabel, minWidth: 46, on: Ros.colorMode === "distance", rough: Ros.colorMode === "rough", tip: "Surface colour mode" },
+                      { text: Ros.shown ? "VIEW ON" : "VIEW OFF", off: !Ros.shown, tip: "Show or hide surface" },
+                      { text: "CLEAR", tip: "Clear averaged surface" }]
             onClicked: (i) => i === 0 ? Ros.cycleColor() : i === 1 ? Ros.toggleView() : Ros.clearSurface()
         }
-
         SensorStrip {
-            id: sarStrip
-            objectName: "sarStrip"
-            z: 8
-            visible: Sar.enabled
+            id: sarStrip; objectName: "sarStrip"; z: 8; visible: Sar.enabled
             anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 14 + (lidarStrip.visible ? 40 : 0) + (rosStrip.visible ? 40 : 0) + flight.stripLift
-            title: "SAR"
-            state: Sar.stripState
-            label: Sar.stripLabel
-            count: Sar.stripCount
-            buttons: [{ text: "RESET MAP", tip: "Forget the ground checked so far and start the search again" }]
+            anchors.bottom: parent.bottom; anchors.bottomMargin: flight.stripLift + (lidarStrip.visible ? 42 : 0) + (rosStrip.visible ? 42 : 0)
+            title: "SAR"; state: Sar.stripState; label: Sar.stripLabel; count: Sar.stripCount
+            buttons: [{ text: "RESET MAP", tip: "Reset search coverage" }]
             onClicked: Sar.resetMap()
-        }
-
-        // View tools: what the 3D view shows, one column beside the telemetry (the header keeps to status)
-        Rectangle {
-            objectName: "viewTools"
-            z: 8
-            x: rail.x - width - 12
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: Theme.gutter
-            width: 42
-            height: toolCol.implicitHeight + 8
-            radius: Theme.radiusMd
-            color: Theme.glassHudStrong
-            border.color: Theme.borderGlass
-            border.width: 1
-            Column {
-                id: toolCol
-                x: 3
-                y: 4
-                spacing: 2
-                SquareButton {
-                    objectName: "btnFpv"
-                    icon: Icons.fpv
-                    active: Fpv.active || Fpv.connecting
-                    accent: Fpv.mode === 2 ? Theme.accentGreen : Theme.accentBlue
-                    opacity: Fpv.connecting ? 0.6 : 1
-                    tooltip: Fpv.tip
-                    onClicked: Fpv.click()
-                }
-                SquareButton { icon: Icons.satellite; active: !scene.schematic; tooltip: "Satellite imagery (M) — off: schematic isoline view"; onClicked: scene.schematic = !scene.schematic }
-                SquareButton { label: scene.thirdPerson ? "3P" : "1P"; active: scene.thirdPerson; tooltip: "Toggle 1st/3rd person camera (C)"; onClicked: scene.thirdPerson = !scene.thirdPerson }
-                SquareButton { visible: UiPrefs.showViewTools || hud.pitchLocked; icon: Icons.tilt; active: hud.pitchLocked; tooltip: "Horizon-lock view — pitch always level (T)"; onClicked: hud.pitchLocked = !hud.pitchLocked }
-                SquareButton { visible: UiPrefs.showViewTools || scene.trajectory; icon: Icons.trajectory; active: scene.trajectory; tooltip: "Predicted trajectory corridor (P)"; onClicked: scene.trajectory = !scene.trajectory }
-                Text {
-                    objectName: "fpsText"
-                    visible: UiPrefs.showFps
-                    width: 36
-                    horizontalAlignment: Text.AlignHCenter
-                    text: (scene.fps > 0 ? scene.fps.toFixed(0) : "--") + " fps"
-                    color: Theme.textDim
-                    font.family: Theme.fontData
-                    font.pixelSize: 9
-                }
-            }
         }
 
         // RELOADING MAP indicator pill
         Rectangle {
-            z: 9
-            objectName: "reloadIndicator"
+            z: 9; objectName: "reloadIndicator"
             readonly property var l: scene.load
             readonly property bool wanted: view.loaded && !Vehicle.relativeMode && l.covered === false && !l.hgtMissing
             property bool shown: false
@@ -987,395 +748,706 @@ Item {
             Timer { id: reloadTimer; interval: parent.wanted ? 250 : 500; onTriggered: parent.shown = parent.wanted }
             visible: shown
             anchors.centerIn: parent
-            width: reloadText.implicitWidth + 44
-            height: 38
+            width: reloadText.implicitWidth + 44; height: 38; radius: Theme.radiusPill
+            color: Theme.glassIslandStrong; border.color: Theme.borderIsland; border.width: 1
+            Text { id: reloadText; anchors.centerIn: parent; text: qsTr("Reloading map..."); color: Theme.textMain; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold }
+        }
+    }
+
+    // ── BOTTOM-RIGHT: DIRECT-MANIPULATION ENRICHED KPI POD + LABELED VIEW TOOLS PILL ──
+    Column {
+        id: rightBottomCluster
+        objectName: "telemetryRail"
+        anchors.right: parent.right
+        anchors.rightMargin: 14
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 12
+        spacing: 8
+        z: 12
+
+        // Inline Cruise Speed Direct-Manipulation Popover (opens when clicking Speed KPI)
+        Rectangle {
+            id: speedPopover
+            visible: view.speedEditorOpen && view.canCommand
+            anchors.right: parent.right
+            width: spdPopRow.implicitWidth + 24
+            height: 44
             radius: Theme.radiusPill
-            color: Theme.glassHudStrong
-            border.color: Theme.borderInput
+            color: Theme.glassIslandStrong
+            border.color: Theme.borderAccentMid
             border.width: 1
-            Text {
-                id: reloadText
+
+            function sendCruise() {
+                const v = parseFloat(cruiseInput.text.replace(",", "."))
+                if (!view.canCommand || !(v > 0)) return
+                Gcs.setMissionSpeed(v)
+                speedSent.restart()
+                view.speedEditorOpen = false
+            }
+            Timer { id: speedSent; interval: 1500 }
+
+            MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (w) => w.accepted = true }
+
+            Row {
+                id: spdPopRow
                 anchors.centerIn: parent
-                text: qsTr("RELOADING MAP...")
-                color: Theme.textMain
-                font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold; font.letterSpacing: 0.8
+                spacing: 8
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Cruise Speed")
+                    color: Theme.textMutedBright
+                    font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.DemiBold
+                }
+                TextField {
+                    id: cruiseInput
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 54; height: 28
+                    text: Plan.missionSpeed > 0 ? Plan.missionSpeed.toFixed(0) : "10"
+                    selectByMouse: true
+                    padding: 0
+                    horizontalAlignment: TextInput.AlignHCenter
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: Theme.textMain
+                    font.family: Theme.fontData; font.pixelSize: 13; font.weight: Font.Bold
+                    validator: DoubleValidator { bottom: 0.5; top: 100; decimals: 1 }
+                    onAccepted: speedPopover.sendCruise()
+                    background: Rectangle {
+                        radius: Theme.radiusSm; color: Theme.inputBg
+                        border.width: 1; border.color: cruiseInput.activeFocus ? Theme.accentBlue : Theme.borderInput
+                    }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "m/s"
+                    color: Theme.textMuted; font.family: Theme.fontData; font.pixelSize: 11
+                }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 48; height: 28; radius: Theme.radiusPill
+                    color: Theme.accentBlue
+                    Text { anchors.centerIn: parent; text: qsTr("Set"); color: Theme.inkOnAccent; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Bold }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: speedPopover.sendCruise() }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "✕"
+                    color: Theme.textMuted; font.pixelSize: 12
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: view.speedEditorOpen = false }
+                }
+            }
+        }
+
+        // Floating Horizontal Labeled View Controls Pill (no cryptic vertical icons!)
+        Rectangle {
+            id: viewToolsPill
+            objectName: "viewTools"
+            anchors.right: parent.right
+            width: vtRow.implicitWidth + 10
+            height: 34
+            radius: Theme.radiusPill
+            color: Theme.glassIsland
+            border.color: Theme.borderIsland
+            border.width: 1
+
+            component ViewChip: Rectangle {
+                id: vc
+                property string label
+                property bool active: false
+                property color tone: Theme.accentBlue
+                property string tip: ""
+                property bool hasDot: false
+                property color dotColor: Theme.accentOrange
+                signal clicked()
+                implicitWidth: vcRow.implicitWidth + 14
+                height: 26
+                radius: Theme.radiusPill
+                color: active ? Qt.rgba(tone.r, tone.g, tone.b, 0.22) : (vm.containsMouse ? Theme.hoverWash : "transparent")
+                border.width: active ? 1 : 0
+                border.color: Qt.rgba(tone.r, tone.g, tone.b, 0.65)
+                Row {
+                    id: vcRow
+                    anchors.centerIn: parent
+                    spacing: 5
+                    Rectangle { visible: vc.hasDot; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; radius: 3; color: vc.dotColor }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Theme.tr(vc.label)
+                        color: vc.active ? vc.tone : (vm.containsMouse ? Theme.textMain : Theme.textMutedBright)
+                        font.family: Theme.fontUi
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                    }
+                }
+                MouseArea { id: vm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: vc.clicked() }
+                HoverTip { text: vc.tip }
+            }
+
+            Row {
+                id: vtRow
+                anchors.centerIn: parent
+                spacing: 3
+
+                ViewChip {
+                    label: scene.thirdPerson ? "3P" : "1P"
+                    active: scene.thirdPerson
+                    tip: "Toggle 1st / 3rd person camera (C)"
+                    onClicked: scene.thirdPerson = !scene.thirdPerson
+                }
+                ViewChip {
+                    label: scene.schematic ? "Map" : "Sat"
+                    active: scene.schematic
+                    tip: "Satellite imagery / Synthetic isoline chart (M)"
+                    onClicked: scene.schematic = !scene.schematic
+                }
+                ViewChip {
+                    objectName: "btnFpv"
+                    label: "FPV"
+                    active: Fpv.active || Fpv.connecting
+                    tone: Fpv.mode === 2 ? Theme.accentGreen : Theme.accentBlue
+                    opacity: Fpv.connecting ? 0.6 : 1
+                    tip: Fpv.tip
+                    onClicked: Fpv.click()
+                }
+                ViewChip {
+                    visible: UiPrefs.showViewTools || scene.trajectory
+                    label: "Traj"
+                    active: scene.trajectory
+                    tip: "Predicted trajectory corridor (P)"
+                    onClicked: scene.trajectory = !scene.trajectory
+                }
+                ViewChip {
+                    visible: UiPrefs.showViewTools || hud.pitchLocked
+                    label: "Lock"
+                    active: hud.pitchLocked
+                    tip: "Horizon-lock view — pitch always level (T)"
+                    onClicked: hud.pitchLocked = !hud.pitchLocked
+                }
+                ViewChip {
+                    label: "Lens"
+                    active: view.lensOpen
+                    hasDot: Vehicle.nearestTraffic.length > 0 && !view.lensOpen
+                    dotColor: Theme.accentBlue
+                    tip: "Open Engineering & GCS Lens (Options · EKF · Sensors · FFT · ADS-B · LTE)"
+                    onClicked: view.lensOpen ? view.closeLens() : view.openLens(view.lensTab)
+                }
+                Text {
+                    objectName: "fpsText"
+                    visible: UiPrefs.showFps && !view.compactKpi
+                    anchors.verticalCenter: parent.verticalCenter
+                    leftPadding: 4; rightPadding: 4
+                    text: (scene.fps > 0 ? scene.fps.toFixed(0) : "--") + " fps"
+                    color: Theme.textDim
+                    font.family: Theme.fontData
+                    font.pixelSize: 10
+                }
+            }
+        }
+
+        // Enriched Direct-Manipulation KPI Pod (GS · IAS · V/S · ALT · AGL · G-Load/LiDAR · Home · WP · Time)
+        Rectangle {
+            id: kpiPod
+            anchors.right: parent.right
+            width: kpiRow.implicitWidth + 24
+            height: 76
+            radius: Theme.radiusXl
+            color: Theme.glassIslandStrong
+            border.color: Theme.borderIsland
+            border.width: 1
+
+            MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (w) => w.accepted = true }
+
+            Row {
+                id: kpiRow
+                anchors.centerIn: parent
+                spacing: view.compactKpi ? 12 : 16
+
+                // 1. SPEED CELL (Primary GS/IAS + complementary speed & V/S; click to set cruise speed)
+                Item {
+                    id: spdKpi
+                    width: spdCol.implicitWidth
+                    height: 60
+                    anchors.verticalCenter: parent.verticalCenter
+                    readonly property bool useAir: !Vehicle.groundSpeedOnly && Vehicle.vehicleTypeName === "Plane" && Vehicle.airspeed > 0.5
+                    readonly property real val: useAir ? Vehicle.airspeed : Vehicle.groundspeed
+
+                    Column {
+                        id: spdCol
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 1
+                        Row {
+                            spacing: 4
+                            Text {
+                                text: spdKpi.useAir ? qsTr("Airspeed") : qsTr("Ground")
+                                color: spdHover.hovered && view.canCommand ? Theme.accentBlue : Theme.textMuted
+                                font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.DemiBold
+                            }
+                            Text {
+                                visible: view.canCommand && UiPrefs.showMissionSpeed
+                                text: "✎"
+                                color: Theme.accentBlue
+                                font.pixelSize: 10
+                            }
+                        }
+                        Row {
+                            spacing: 3
+                            Text {
+                                id: spdNum
+                                text: spdKpi.val.toFixed(1)
+                                color: Theme.textMain
+                                font.family: Theme.fontFlight; font.pixelSize: 21; font.weight: Font.Bold; font.features: { "tnum": 1 }
+                            }
+                            Text {
+                                anchors.baseline: spdNum.baseline
+                                text: "m/s"
+                                color: Theme.textMuted
+                                font.family: Theme.fontData; font.pixelSize: 11
+                            }
+                        }
+                        Row {
+                            spacing: 6
+                            Text {
+                                visible: !Vehicle.groundSpeedOnly
+                                text: spdKpi.useAir ? ("GS " + Vehicle.groundspeed.toFixed(1)) : ("IAS " + Vehicle.airspeed.toFixed(1))
+                                color: Theme.textMuted
+                                font.family: Theme.fontData; font.pixelSize: 10; font.features: { "tnum": 1 }
+                            }
+                            Text {
+                                text: "V/S " + (Vehicle.climb >= 0 ? "+" : "−") + Math.abs(Vehicle.climb).toFixed(1)
+                                color: Theme.textMutedBright
+                                font.family: Theme.fontData; font.pixelSize: 10; font.features: { "tnum": 1 }
+                            }
+                        }
+                    }
+                    HoverHandler { id: spdHover; cursorShape: view.canCommand ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                    TapHandler { enabled: view.canCommand; onTapped: view.speedEditorOpen = !view.speedEditorOpen }
+                    HoverTip {
+                        text: (view.canCommand ? qsTr("Click to change cruise speed · ") : "")
+                              + "GS " + Vehicle.groundspeed.toFixed(1) + " m/s · IAS " + Vehicle.airspeed.toFixed(1)
+                              + " m/s · V/S " + (Vehicle.climb >= 0 ? "+" : "") + Vehicle.climb.toFixed(1)
+                              + " m/s"
+                    }
+                }
+
+                Rectangle { width: 1; height: 46; anchors.verticalCenter: parent.verticalCenter; color: Theme.borderSubtle }
+
+                // 2. ALTITUDE & CLEARANCE CELL (Primary AltRef + AGL + G-Load / LiDAR; click to cycle AltRef)
+                Item {
+                    id: altKpi
+                    width: altCol.implicitWidth
+                    height: 60
+                    anchors.verticalCenter: parent.verticalCenter
+                    readonly property string aglTxt: isNaN(Vehicle.terrainAgl) ? "--" : String(Math.round(Vehicle.terrainAgl))
+                    readonly property bool hasLidar: !isNaN(Vehicle.rangefinder) && Vehicle.rangefinder > 0
+                    readonly property color gCol: Vehicle.gLoad >= -1 && Vehicle.gLoad <= 4 ? Theme.textMutedBright
+                                                : Vehicle.gLoad >= -2 && Vehicle.gLoad <= 6 ? Theme.accentOrange : Theme.statusRed
+
+                    Column {
+                        id: altCol
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 1
+                        Row {
+                            spacing: 5
+                            Text {
+                                text: Vehicle.relativeMode ? "REL" : (AltRef.tag + " ↻")
+                                color: Vehicle.relativeMode ? Theme.textMuted : Theme.accentBlue
+                                font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold
+                            }
+                            Text {
+                                text: "· " + altKpi.aglTxt + " AGL"
+                                color: GeoZones.overHeight ? (view.zoneBlink ? Theme.statusRed : Theme.accentOrange) : Theme.textMuted
+                                font.family: Theme.fontData; font.pixelSize: 11; font.features: { "tnum": 1 }
+                            }
+                        }
+                        Row {
+                            spacing: 3
+                            Text {
+                                id: altNum
+                                text: String(Math.round(AltRef.value))
+                                color: Theme.textMain
+                                font.family: Theme.fontFlight; font.pixelSize: 21; font.weight: Font.Bold; font.features: { "tnum": 1 }
+                            }
+                            Text {
+                                anchors.baseline: altNum.baseline
+                                text: "m"
+                                color: Theme.textMuted
+                                font.family: Theme.fontData; font.pixelSize: 11
+                            }
+                        }
+                        Row {
+                            spacing: 7
+                            Text {
+                                text: Vehicle.gLoad.toFixed(1) + " G"
+                                color: altKpi.gCol
+                                font.family: Theme.fontData; font.pixelSize: 10; font.features: { "tnum": 1 }
+                            }
+                            Text {
+                                visible: altKpi.hasLidar
+                                text: "LiDAR " + Vehicle.rangefinder.toFixed(1) + "m"
+                                color: Vehicle.rangefinder < 1 ? Theme.statusRed : Vehicle.rangefinder <= 10 ? Theme.accentOrange : Theme.textMutedBright
+                                font.family: Theme.fontData; font.pixelSize: 10; font.features: { "tnum": 1 }
+                            }
+                        }
+                    }
+                    HoverHandler { cursorShape: Vehicle.relativeMode ? Qt.ArrowCursor : Qt.PointingHandCursor }
+                    TapHandler { enabled: !Vehicle.relativeMode; onTapped: AltRef.next() }
+                    HoverTip { text: AltRef.tip + (altKpi.hasLidar ? " · LiDAR " + Vehicle.rangefinder.toFixed(2) + " m" : "") }
+                }
+
+                Rectangle { visible: !view.compactKpi; width: 1; height: 46; anchors.verticalCenter: parent.verticalCenter; color: Theme.borderSubtle }
+
+                // 3. NAVIGATION · WAYPOINT · ATTITUDE · FLIGHT TIME
+                Item {
+                    visible: !view.compactKpi
+                    width: navCol.implicitWidth
+                    height: 60
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Column {
+                        id: navCol
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 3
+
+                        // Row 1: Home / Target bearing + distance
+                        Row {
+                            spacing: 6
+                            SvgIcon {
+                                visible: Vehicle.homeSet || Target.active
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 12; height: 12
+                                parts: [{ d: "M12 2.5 L18 18.5 L12 14.5 L6 18.5 Z", fill: true }]
+                                color: Target.active ? Theme.accentOrange : Theme.accentBlue
+                                rotation: Target.active ? Target.relativeBearing : (Vehicle.homeSet ? view.relBearing(Vehicle.homeBearing) : 0)
+                            }
+                            Text {
+                                objectName: "railTarget"
+                                visible: Target.active
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "TGT " + view.fmtDist(Target.distance)
+                                color: Theme.accentOrange
+                                font.family: Theme.fontData; font.pixelSize: 12; font.weight: Font.Bold; font.features: { "tnum": 1 }
+                            }
+                            Text {
+                                objectName: "railHome"
+                                visible: !Target.active
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "HOME " + ((Vehicle.connected || Replay.loaded) && Vehicle.homeSet ? view.fmtDist(Vehicle.homeDistance) : "--")
+                                color: Theme.textMain
+                                font.family: Theme.fontData; font.pixelSize: 12; font.weight: Font.Bold; font.features: { "tnum": 1 }
+                            }
+                        }
+
+                        // Row 2: Active Waypoint + ETA + XTK (or Heading + Pitch/Roll when idle/3P)
+                        Row {
+                            spacing: 6
+                            Text {
+                                visible: view.navActive
+                                text: "WP " + view.fmtDist(Vehicle.wpDist)
+                                      + (Vehicle.groundspeed > 0.5 ? (" · " + view.fmtTime(Vehicle.wpDist / Vehicle.groundspeed)) : "")
+                                color: Theme.textMutedBright
+                                font.family: Theme.fontData; font.pixelSize: 11; font.features: { "tnum": 1 }
+                            }
+                            Text {
+                                visible: !view.navActive
+                                text: "HDG " + (((Vehicle.headingDeg + 360) % 360)).toFixed(0).padStart(3, "0") + "°"
+                                      + " · R " + Vehicle.rollDeg.toFixed(0) + "° P " + Vehicle.pitchDeg.toFixed(0) + "°"
+                                color: Theme.textMutedBright
+                                font.family: Theme.fontData; font.pixelSize: 10; font.features: { "tnum": 1 }
+                            }
+                        }
+
+                        // Row 3: Flight Timer + XTK or ADS-B count
+                        Row {
+                            spacing: 6
+                            SvgIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 11; height: 11
+                                parts: Icons.clock
+                                color: Theme.textMuted
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: Vehicle.flightTime.startsWith("00:") ? Vehicle.flightTime.substring(3) : Vehicle.flightTime
+                                color: Vehicle.armed ? Theme.textMain : Theme.textMuted
+                                font.family: Theme.fontData; font.pixelSize: 11; font.weight: Font.DemiBold; font.features: { "tnum": 1 }
+                            }
+                            Text {
+                                visible: view.navActive
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "· XTK " + (Vehicle.xtrackError >= 0 ? "+" : "−") + Math.abs(Vehicle.xtrackError).toFixed(0) + "m"
+                                color: Math.abs(Vehicle.xtrackError) > 50 ? Theme.accentOrange : Theme.textMuted
+                                font.family: Theme.fontData; font.pixelSize: 10; font.features: { "tnum": 1 }
+                            }
+                            Text {
+                                visible: !view.navActive && Vehicle.nearestTraffic.length > 0
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "· " + Vehicle.nearestTraffic.length + " ADS-B"
+                                color: view.collisionActive ? Theme.statusRed : Theme.accentBlue
+                                font.family: Theme.fontData; font.pixelSize: 10; font.weight: Font.Bold
+                            }
+                        }
+                    }
+
+                    HoverTip {
+                        text: (Vehicle.relativeMode ? "Relative mode" : (Vehicle.lat.toFixed(5) + ", " + Vehicle.lon.toFixed(5)))
+                              + (view.navActive ? (" · WP " + view.fmtDist(Vehicle.wpDist) + " · XTK " + Vehicle.xtrackError.toFixed(1) + " m") : "")
+                              + " · Roll " + Vehicle.rollDeg.toFixed(1) + "° · Pitch " + Vehicle.pitchDeg.toFixed(1) + "°"
+                    }
+                }
             }
         }
     }
 
-    // ── Right TELEMETRY column: functional smoked-glass subsystem cards (NASA OpenMCT / Airbus EIS):
-    //   1. FLIGHT      — Aviation 2-column Speed/Load (left) | Altitude/Clearance (right) matrix
-    //   2. NAVIGATION  — Mission progress, active waypoint, cross-track, home, target, coordinates
-    //   3. TRAFFIC     — Nearest ADS-B contacts
-    //   4. CELLULAR    — Serving LTE cell & RF link telemetry
-    // The rotor load floats right of the mini-map, with no card and no title.
-    Item {
-        id: rail
-        objectName: "telemetryRail"
-        x: view.width - width - 14
-        y: 12
-        width: Theme.rightRailW
-        height: view.height - 24
-        z: 12
+    // ── LEFT: UNIFIED FLOATING ENGINEERING & GCS LENS ──
+    // Replaces the 4 rotated vertical edge tabs (GCS OPTIONS, EKF STATUS, SENSORS, FFT)
+    // plus hosts ADS-B Traffic and Cellular LTE in one crisp horizontally-tabbed frosted card!
+    Rectangle {
+        id: lensPanel
+        objectName: "engineeringLens"
+        x: view.lensOpen ? 12 : -(width + 24)
+        y: Theme.chromeTop + 8
+        width: Math.max(336, Theme.ekfBarW)
+        height: view.height - Theme.chromeTop - 22
+        radius: Theme.radiusXl
+        color: Theme.glassIslandStrong
+        border.color: Theme.borderIsland
+        border.width: 1
+        clip: true
+        z: 15
+        visible: x > -(width + 20)
+        Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
-        // Progressive disclosure: FLIGHT and NAVIGATION stay open; secondary cards fold to their headers when short
-        readonly property real fullNeed: 8 + [flightSec, navSec, trafficSec, cellSec]
-            .reduce((sum, c) => sum + (c.visible ? c.fullHeight + 8 : 0), 0)
-        readonly property bool tight: fullNeed > height
-        readonly property bool hasMission: (Vehicle.connected || Replay.loaded) && Vehicle.missionCount > 0
-        readonly property real missionFrac: !hasMission ? 0
-            : Vehicle.missionCount <= 1 ? (Vehicle.missionSeq > 0 ? 1 : 0)
-            : Math.max(0, Math.min(1, Vehicle.missionSeq / (Vehicle.missionCount - 1)))
-        readonly property bool navActive: Vehicle.hasNav && Vehicle.wpDist > 0
-            && ["AUTO", "GUIDED", "RTL", "SMART_RTL", "QRTL", "AUTO_RTL"].indexOf(Vehicle.flightMode) >= 0
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (w) => w.accepted = true }
 
-        Flickable {
-            // From the bottom up, no taller than the cards: over them a click or a drag is the view's
-            anchors.bottom: parent.bottom
+        // Top horizontal segmented tab header + close button
+        Item {
+            id: lensHead
             width: parent.width
-            height: Math.min(parent.height, contentHeight)
-            contentWidth: width
-            contentHeight: railCol.implicitHeight + 8
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {
-                width: 3
-                policy: ScrollBar.AsNeeded
-                contentItem: Rectangle { radius: 1.5; color: Theme.veil(0.18) }
-                background: Item {}
+            height: 44
+
+            Row {
+                x: 10
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 3
+
+                Repeater {
+                    model: [
+                        { key: "options", label: "Options" },
+                        { key: "ekf", label: "EKF" },
+                        { key: "sensors", label: "Sensors" },
+                        { key: "fft", label: "FFT" },
+                        { key: "traffic", label: "ADS-B" },
+                        { key: "lte", label: "LTE" }
+                    ]
+                    delegate: Rectangle {
+                        id: lt
+                        required property var modelData
+                        readonly property bool active: view.lensTab === modelData.key
+                        width: ltTxt.implicitWidth + 12
+                        height: 26
+                        radius: Theme.radiusPill
+                        color: active ? Theme.accentBlue : (ltMouse.containsMouse ? Theme.hoverWash : "transparent")
+                        Behavior on color { ColorAnimation { duration: 120 } }
+
+                        Text {
+                            id: ltTxt
+                            anchors.centerIn: parent
+                            text: Theme.tr(lt.modelData.label)
+                            color: lt.active ? Theme.inkOnAccent : (ltMouse.containsMouse ? Theme.textMain : Theme.textMutedBright)
+                            font.family: Theme.fontUi
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                        }
+
+                        MouseArea {
+                            id: ltMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: view.openLens(lt.modelData.key)
+                        }
+                    }
+                }
             }
 
-            Column {
-                id: railCol
-                width: rail.width
-                spacing: 10
+            Rectangle {
+                anchors.right: parent.right
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                width: 26; height: 26; radius: 13
+                color: lensCloseMouse.containsMouse ? Theme.hoverWash : "transparent"
+                Text { anchors.centerIn: parent; text: "✕"; color: lensCloseMouse.containsMouse ? Theme.textMain : Theme.textMuted; font.pixelSize: 11 }
+                MouseArea { id: lensCloseMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: view.closeLens() }
+            }
 
-                // ── FLIGHT: Basic-T 2-column matrix (Left: Speed/Load [0,1,2] · Right: Altitude/AGL [3,4,5]) ──
-                // For ArduRover & ArduSub (`Vehicle.groundSpeedOnly`), Cell 0 automatically switches from
-                // Airspeed/TAS to Ground Speed, and a duplicate Ground Speed in Cell 1 collapses cleanly.
-                RailSection {
-                    id: flightSec
-                    objectName: "railFlight"
-                    title: "FLIGHT"
-                    readonly property bool singleGsMode: Vehicle.groundSpeedOnly
-                        && SysConfig.hudCells.length >= 2
-                        && SysConfig.hudCells[0].field === "as"
-                        && SysConfig.hudCells[1].field === "gs"
-                    /// The speed and the altitude are not repeated here while the HUD tapes show them: which of
-                    /// the left cells and of the right ones that is, -1 when either has none (the two go
-                    /// together, so the columns stay level). A cell in another unit stays.
-                    readonly property bool tapes: hud.visible && hud.tapesShown && !singleGsMode && leftTwin >= 0 && rightTwin >= 0
-                    readonly property int leftTwin: twin([0, 1, 2], Vehicle.vehicleTypeName === "Plane" ? "as" : "gs")
-                    readonly property int rightTwin: twin([3, 4, 5], "alt")
-                    function twin(cells, field) {
-                        const c = SysConfig.hudCells
-                        const i = cells.findIndex(k => c[k] && c[k].field === field && (c[k].multiplier || 1) === 1)
-                        return i < 0 ? -1 : cells[i]
-                    }
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width; height: 1
+                color: Theme.borderSection
+            }
+        }
+
+        // Lens Content Area
+        Item {
+            y: lensHead.height
+            width: parent.width
+            height: parent.height - lensHead.height
+            clip: true
+
+            GcsSidebar {
+                id: side
+                visible: view.lensTab === "options"
+                embedded: true
+                width: parent.width
+                height: parent.height
+                color: "transparent"
+                onClearTrail: { Gcs.clearTrails(); miniMap.clearTrail(); scene.clearTrail() }
+                onCloseRequested: view.closeLens()
+            }
+
+            EkfPanel {
+                visible: view.lensTab === "ekf"
+                width: parent.width
+                height: parent.height
+                color: "transparent"
+            }
+
+            SensorsPanel {
+                visible: view.lensTab === "sensors"
+                width: parent.width
+                height: parent.height
+                color: "transparent"
+            }
+
+            FftPanel {
+                visible: view.lensTab === "fft"
+                width: parent.width
+                height: parent.height
+                color: "transparent"
+            }
+
+            // ADS-B Traffic Lens Tab
+            Item {
+                visible: view.lensTab === "traffic"
+                anchors.fill: parent
+
+                Column {
+                    x: 16; y: 14
+                    width: parent.width - 32
+                    spacing: 10
 
                     Row {
-                        id: flightCols
-                        width: parent.width
-                        spacing: 6
-                        readonly property real cw: (width - 6) / 2
-
-                        // Left column: Speed & Load ([0, 1, 2], or [0=GS, 2] on ArduRover / ArduSub)
-                        Column {
-                            width: flightCols.cw
-                            spacing: 6
-                            DataCell {
-                                visible: !flightSec.tapes || flightSec.leftTwin !== 0
-                                readonly property var c: view.cell(0)
-                                width: parent.width
-                                height: flightSec.singleGsMode ? Math.max(implicitHeight, rightFlightCol.implicitHeight - cellLeftBottom.implicitHeight - 6) : implicitHeight
-                                primary: !flightSec.tapes
-                                compact: flightSec.tapes
-                                label: c.label
-                                value: c.value
-                                unit: c.unit
-                                valueColor: c.color ? c.color : Theme.hudText
-                            }
-                            DataCell {
-                                visible: !flightSec.singleGsMode && (!flightSec.tapes || flightSec.leftTwin !== 1)
-                                readonly property var c: view.cell(1)
-                                width: parent.width
-                                compact: true
-                                label: c.label
-                                value: c.value
-                                unit: c.unit
-                                valueColor: c.color ? c.color : Theme.hudTextSub
-                            }
-                            DataCell {
-                                id: cellLeftBottom
-                                visible: !flightSec.tapes || flightSec.leftTwin !== 2
-                                readonly property var c: view.cell(2)
-                                width: parent.width
-                                compact: true
-                                label: c.label
-                                value: c.value
-                                unit: c.unit
-                                valueColor: c.color ? c.color : Theme.hudTextSub
-                            }
-                        }
-
-                        // Right column: Altitude & Clearance ([3, 4, 5])
-                        Column {
-                            id: rightFlightCol
-                            width: flightCols.cw
-                            spacing: 6
-                            Repeater {
-                                model: [3, 4, 5]
-                                delegate: DataCell {
-                                    required property int modelData
-                                    visible: !flightSec.tapes || flightSec.rightTwin !== modelData
-                                    readonly property var c: view.cell(modelData)
-                                    width: rightFlightCol.width
-                                    primary: modelData === 3 && !flightSec.tapes
-                                    compact: !primary
-                                    label: c.label
-                                    value: c.value
-                                    unit: c.unit
-                                    valueColor: c.color ? c.color : (modelData === 3 ? Theme.hudText : Theme.hudTextSub)
-                                }
-                            }
-                        }
-                    }
-
-                    // Attitude strip: only when the HUD, which already shows it, is hidden (3rd person view)
-                    Rectangle {
-                        visible: !hud.visible
-                        width: parent.width
-                        height: 38
-                        radius: Theme.radiusSm
-                        color: Theme.glassCell
-                        border.color: Theme.borderSubtle
-                        border.width: 1
-                        Row {
-                            anchors.fill: parent
-                            anchors.leftMargin: 4
-                            anchors.rightMargin: 4
-                            Repeater {
-                                model: [
-                                    ["ROLL", Vehicle.rollDeg.toFixed(1) + "°"],
-                                    ["PITCH", Vehicle.pitchDeg.toFixed(1) + "°"],
-                                    ["HDG", (((Vehicle.headingDeg + 360) % 360)).toFixed(0).padStart(3, "0") + "°"],
-                                    ["V/S", (Vehicle.climb >= 0 ? "+" : "") + Vehicle.climb.toFixed(1)]
-                                ]
-                                delegate: Column {
-                                    required property var modelData
-                                    width: parent.width / 4
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 1
-                                    Text {
-                                        width: parent.width
-                                        horizontalAlignment: Text.AlignHCenter
-                                        text: parent.modelData[0]
-                                        color: Theme.textMuted
-                                        font.family: Theme.fontUi; font.pixelSize: 9; font.weight: Font.Bold; font.letterSpacing: 0.7
-                                    }
-                                    Text {
-                                        width: parent.width
-                                        horizontalAlignment: Text.AlignHCenter
-                                        text: parent.modelData[1]
-                                        color: Theme.hudTextSub
-                                        font.family: Theme.fontData; font.pixelSize: 11; font.features: { "tnum": 1 }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // ── NAVIGATION: mission progress, active waypoint, home, target, position ──
-                RailSection {
-                    id: navSec
-                    objectName: "railNav"
-                    title: "NAVIGATION"
-                    readonly property color mCol: Vehicle.flightMode === "AUTO" ? Theme.accentGreen : Theme.accentBlue
-
-                    RailRow {
-                        objectName: "railMission"
-                        label: "MISSION"
-                        value: rail.hasMission ? "WP " + Vehicle.missionSeq + " / " + Vehicle.missionCount : qsTr("none")
-                        valueColor: rail.hasMission ? Theme.textMain : Theme.textDim
-                        unit: rail.hasMission ? "· " + Math.round(rail.missionFrac * 100) + "%" : ""
-                        tip: rail.hasMission ? qsTr("Mission progress: waypoint %1 of %2").arg(Vehicle.missionSeq).arg(Vehicle.missionCount)
-                                             : qsTr("No mission on the vehicle")
-                    }
-
-                    // Progress track with a tick per waypoint (up to 24)
-                    Rectangle {
-                        id: msnTrack
-                        visible: rail.hasMission
-                        width: parent.width
-                        height: 6
-                        radius: 3
-                        color: Theme.bgTrack
-                        Rectangle {
-                            height: parent.height
-                            width: Math.max(rail.missionFrac > 0 ? 6 : 0, parent.width * rail.missionFrac)
-                            radius: 3
-                            color: navSec.mCol
-                            Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                        }
-                        Repeater {
-                            model: Vehicle.missionCount > 2 && Vehicle.missionCount <= 24 ? Vehicle.missionCount - 2 : 0
-                            delegate: Rectangle {
-                                required property int index
-                                x: Math.round(msnTrack.width * (index + 1) / (Vehicle.missionCount - 1))
-                                width: 1
-                                height: msnTrack.height
-                                color: Theme.glassHud
-                            }
-                        }
-                    }
-
-                    RailRow {
-                        objectName: "railWp"
-                        visible: rail.navActive
-                        label: "TO WP"
-                        value: view.fmtDist(Vehicle.wpDist)
-                        tip: "Distance to the active waypoint (NAV_CONTROLLER_OUTPUT)"
-                    }
-                    RailRow {
-                        objectName: "railEte"
-                        visible: UiPrefs.showNavDetail && rail.navActive && Vehicle.groundspeed > 0.5
-                        label: "TIME TO WP"
-                        value: view.fmtTime(Vehicle.wpDist / Vehicle.groundspeed)
-                        tip: "Time to the active waypoint at the present ground speed"
-                    }
-                    RailRow {
-                        visible: UiPrefs.showNavDetail && rail.navActive
-                        label: "CROSS-TRACK"
-                        value: (Vehicle.xtrackError >= 0 ? "+" : "−") + Math.abs(Vehicle.xtrackError).toFixed(1)
-                        unit: "m"
-                        valueColor: Math.abs(Vehicle.xtrackError) > 50 ? Theme.accentOrange : Theme.textMain
-                        tip: "Distance from the planned track to the active waypoint"
-                    }
-                    RailRow {
-                        objectName: "railHome"
-                        label: "HOME"
-                        value: (Vehicle.connected || Replay.loaded) && Vehicle.homeSet ? view.fmtDist(Vehicle.homeDistance) : "--"
-                        arrow: Vehicle.homeSet ? view.relBearing(Vehicle.homeBearing) : NaN
-                        tip: "Straight-line distance to home; the arrow points home, relative to the nose"
-                    }
-                    RailRow {
-                        objectName: "railTarget"
-                        visible: Target.active
-                        label: "TARGET"
-                        value: view.fmtDist(Target.distance)
-                        valueColor: Theme.accentOrange
-                        arrow: Target.relativeBearing
-                        arrowColor: Theme.accentOrange
-                        tip: "Distance to the GCS target; the arrow points at it, relative to the nose"
-                    }
-
-                    Rectangle { visible: UiPrefs.showNavDetail; width: parent.width; height: 1; color: Theme.borderSection }
-
-                    // Compact side-by-side LAT · LON in GPS mode; 3-axis velocity rows in relative mode
-                    Row {
-                        visible: UiPrefs.showNavDetail && !Vehicle.relativeMode
                         width: parent.width
                         spacing: 8
-                        Repeater {
-                            model: [["LAT", Vehicle.lat.toFixed(6)], ["LON", Vehicle.lon.toFixed(6)]]
-                            delegate: Row {
-                                required property var modelData
-                                required property int index
-                                width: (parent.width - 8) / 2
-                                spacing: 5
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: parent.modelData[0]
-                                    color: Theme.textMuted
-                                    font.family: Theme.fontUi; font.pixelSize: 9; font.weight: Font.Bold; font.letterSpacing: 0.7
-                                }
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width - 26
-                                    horizontalAlignment: Text.AlignRight
-                                    elide: Text.ElideRight
-                                    text: parent.modelData[1]
-                                    color: Theme.textMain
-                                    font.family: Theme.fontData; font.pixelSize: 11; font.weight: Font.Medium; font.features: { "tnum": 1 }
-                                }
-                            }
-                        }
-                    }
-
-                    Repeater {
-                        model: UiPrefs.showNavDetail && Vehicle.relativeMode ? [["VN · NORTH", Vehicle.vn], ["VE · EAST", Vehicle.ve], ["VD · DOWN", Vehicle.vd]] : []
-                        delegate: RailRow {
-                            required property var modelData
-                            label: modelData[0]
-                            value: (modelData[1] >= 0 ? "+" : "−") + Math.abs(modelData[1]).toFixed(2)
-                            unit: "m/s"
-                        }
-                    }
-                }
-
-                // ── TRAFFIC: the nearest ADS-B aircraft ──
-                RailSection {
-                    id: trafficSec
-                    objectName: "railTraffic"
-                    foldable: true
-                    visible: SysConfig.adsbEnabled && !Replay.loaded
-                    title: "TRAFFIC"
-                    readonly property int n: Math.min(4, Vehicle.nearestTraffic.length)
-                    badge: Component {
                         Text {
-                            text: Vehicle.nearestTraffic.length > 0 ? Vehicle.nearestTraffic.length + " ADS-B" : "ADS-B"
-                            color: Theme.textDim
-                            font.family: Theme.fontData; font.pixelSize: 10
+                            text: qsTr("ADS-B Traffic")
+                            color: Theme.textMain
+                            font.family: Theme.fontDisplay; font.pixelSize: 13; font.weight: Font.Bold
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: Vehicle.nearestTraffic.length > 0 ? ("(" + Vehicle.nearestTraffic.length + ")") : ""
+                            color: Theme.accentBlue
+                            font.family: Theme.fontData; font.pixelSize: 12; font.weight: Font.Bold
                         }
                     }
 
                     Text {
-                        visible: trafficSec.n === 0
-                        text: qsTr("No traffic reported")
-                        color: Theme.textDim
-                        font.family: Theme.fontUi; font.pixelSize: 11
-                    }
-                    Column {
-                        id: tfcCol
-                        visible: trafficSec.n > 0
+                        visible: Vehicle.nearestTraffic.length === 0
                         width: parent.width
-                        spacing: 4
-                        TfcRow { width: tfcCol.width; rowPad: 4; header: true; cells: ["CALLSIGN", "ALT (m)", "DIST (km)"] }
+                        wrapMode: Text.Wrap
+                        text: SysConfig.adsbEnabled ? qsTr("No nearby ADS-B aircraft reported.") : qsTr("ADS-B traffic is disabled in GCS Options / Sys Config.")
+                        color: Theme.textMuted
+                        font.family: Theme.fontUi; font.pixelSize: 12
+                    }
+
+                    Column {
+                        visible: Vehicle.nearestTraffic.length > 0
+                        width: parent.width
+                        spacing: 6
+
+                        Row {
+                            width: parent.width
+                            Text { width: parent.width * 0.44; text: qsTr("Callsign"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold }
+                            Text { width: parent.width * 0.28; horizontalAlignment: Text.AlignRight; text: qsTr("Alt (m)"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold }
+                            Text { width: parent.width * 0.28; horizontalAlignment: Text.AlignRight; text: qsTr("Dist (km)"); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 11; font.weight: Font.Bold }
+                        }
+                        Rectangle { width: parent.width; height: 1; color: Theme.borderSection }
+
                         Repeater {
-                            model: trafficSec.n
-                            delegate: TfcRow {
+                            model: Math.min(12, Vehicle.nearestTraffic.length)
+                            delegate: Rectangle {
                                 required property int index
                                 readonly property var t: Vehicle.nearestTraffic[index]
-                                width: tfcCol.width
-                                rowPad: 4
-                                first: index === 0
-                                last: index === trafficSec.n - 1
-                                cells: t ? [t.callsign, t.alt, t.dist] : ["---", "---", "---"]
+                                width: parent.width
+                                height: 30
+                                radius: Theme.radiusSm
+                                color: index === 0 ? Theme.orangeA(0.12) : Theme.bgRecessed
+                                border.width: 1
+                                border.color: index === 0 ? Theme.orangeA(0.4) : Theme.borderSubtle
+
+                                Row {
+                                    x: 10
+                                    width: parent.width - 20
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    Text { width: parent.width * 0.44; text: t ? t.callsign : "---"; color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 12; font.weight: Font.Bold; elide: Text.ElideRight }
+                                    Text { width: parent.width * 0.28; horizontalAlignment: Text.AlignRight; text: t ? String(t.alt) : "---"; color: Theme.textMutedBright; font.family: Theme.fontData; font.pixelSize: 12 }
+                                    Text { width: parent.width * 0.28; horizontalAlignment: Text.AlignRight; text: t ? String(t.dist) : "---"; color: index === 0 ? Theme.accentOrange : Theme.textMain; font.family: Theme.fontData; font.pixelSize: 12; font.weight: Font.DemiBold }
+                                }
                             }
                         }
                     }
                 }
+            }
 
-                // ── CELLULAR LINK: serving cell of the LTE module (CORV_CELL_INFO) ──
-                RailSection {
-                    id: cellSec
-                    objectName: "railCell"
-                    foldable: true
-                    readonly property var cr: Lte.cellRows
-                    readonly property color cellColor: cr.changed ? Theme.accentOrange : Theme.textMain
-                    visible: !Replay.loaded && !!cr.live
-                    title: "CELLULAR LINK"
-                    Repeater {
-                        model: [["LTE CELL", cellSec.cr.cell, ""], ["FREQ · PCI", cellSec.cr.band, ""], ["RSSI", cellSec.cr.rssi, "dBm"],
-                                ["RSRP · SINR", cellSec.cr.sig, "dBm · dB"], ["NEIGHBOURS", cellSec.cr.nb, ""],
-                                ["CELL CHANGES", cellSec.cr.ho, ""], ["MAST DIST", cellSec.cr.dist, cellSec.cr.distUnit || ""]]
-                        delegate: RailRow {
-                            required property var modelData
-                            label: modelData[0]
-                            value: modelData[1] !== undefined ? String(modelData[1]) : "--"
-                            unit: modelData[2]
-                            valueColor: cellSec.cellColor
+            // Cellular LTE Lens Tab
+            Item {
+                id: lteTab
+                visible: view.lensTab === "lte"
+                anchors.fill: parent
+                readonly property var cr: Lte.cellRows
+
+                Column {
+                    x: 16; y: 14
+                    width: parent.width - 32
+                    spacing: 10
+
+                    Text {
+                        text: qsTr("Cellular LTE Link")
+                        color: Theme.textMain
+                        font.family: Theme.fontDisplay; font.pixelSize: 13; font.weight: Font.Bold
+                    }
+
+                    Text {
+                        visible: !lteTab.cr.live
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: qsTr("No live cellular telemetry reported. Connect an LTEtelem module under Setup → Cellular Link.")
+                        color: Theme.textMuted
+                        font.family: Theme.fontUi; font.pixelSize: 12
+                    }
+
+                    Column {
+                        visible: !!lteTab.cr.live
+                        width: parent.width
+                        spacing: 6
+                        Repeater {
+                            model: [
+                                ["Serving Cell", lteTab.cr.cell, ""],
+                                ["Freq · PCI", lteTab.cr.band, ""],
+                                ["RSSI", lteTab.cr.rssi, " dBm"],
+                                ["RSRP · SINR", lteTab.cr.sig, " dBm · dB"],
+                                ["Neighbours", lteTab.cr.nb, ""],
+                                ["Handovers", lteTab.cr.ho, ""],
+                                ["Mast Distance", lteTab.cr.dist, " " + (lteTab.cr.distUnit || "")]
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: parent.width; height: 32; radius: Theme.radiusSm
+                                color: Theme.bgRecessed; border.width: 1; border.color: Theme.borderSubtle
+                                Text { x: 10; anchors.verticalCenter: parent.verticalCenter; text: Theme.tr(modelData[0]); color: Theme.textMuted; font.family: Theme.fontUi; font.pixelSize: 12; font.weight: Font.Medium }
+                                Text { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: (modelData[1] !== undefined ? String(modelData[1]) : "--") + modelData[2]; color: Theme.textMain; font.family: Theme.fontData; font.pixelSize: 12; font.weight: Font.DemiBold }
+                            }
                         }
                     }
                 }
@@ -1383,77 +1455,66 @@ Item {
         }
     }
 
-    // ── All 4 Hidden Lateral Slide-Out Drawers on the Left Edge (EKF STATUS · SENSORS · FFT · GCS OPTIONS) ──
-    EkfPanel {
-        x: Ekf.enabled ? 0 : -width
-        visible: x > -width
-        height: view.height
-        z: 14
-        Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-    }
-    SensorsPanel {
-        x: Sensors.enabled ? 0 : -width
-        visible: x > -width
-        height: view.height
-        z: 14
-        Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-    }
-    FftPanel {
-        x: Fft.enabled ? 0 : -width
-        visible: x > -width
-        height: view.height
-        z: 14
-        Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-    }
-    GcsSidebar {
-        id: side
-        x: view.sidebarOpen ? 0 : -width
-        y: 0
-        height: view.height
-        z: 14
-        visible: x > -width
-        Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-        onClearTrail: { Gcs.clearTrails(); miniMap.clearTrail(); scene.clearTrail() }
-        onCloseRequested: view.sidebarOpen = false
-    }
-
-    Column {
-        x: view.leftDrawerW
-        y: Math.max(Theme.gutter, Math.min(Math.round((view.height - height) / 2), miniFrame.y - height - 10))
+    // Quick Left-Edge Side Handle Button to open/close the Lateral Lens rapidly (no rotated text!)
+    Rectangle {
+        id: lensSideToggle
+        objectName: "lensSideToggle"
+        x: view.lensOpen ? (lensPanel.x + lensPanel.width + 2) : 0
+        y: Math.max(Theme.chromeTop + 76, Math.min(Math.round((view.height - height) / 2), miniFrame.y - height - 16))
+        width: 30
+        height: 68
+        topRightRadius: Theme.radiusLg
+        bottomRightRadius: Theme.radiusLg
+        topLeftRadius: view.lensOpen ? Theme.radiusSm : 0
+        bottomLeftRadius: view.lensOpen ? Theme.radiusSm : 0
+        color: sideToggleMouse.containsMouse ? Theme.toggleBgHover : Theme.glassIslandStrong
+        border.color: view.collisionActive ? Theme.statusRed : (view.lensOpen || sideToggleMouse.containsMouse ? Theme.borderHover : Theme.borderIsland)
+        border.width: 1
         z: 16
-        spacing: 6
-        Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+        Behavior on x { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: 120 } }
 
-        // Operational drawer first (prominent), separated from engineering diagnostics
-        EdgeTab {
-            label: "GCS OPTIONS"
-            primary: true
-            tip: view.sidebarOpen ? "Close GCS OPTIONS" : "Open GCS OPTIONS"
-            open: view.sidebarOpen
-            onClicked: view.sidebarOpen = !view.sidebarOpen
+        // Accent vertical indicator
+        Rectangle {
+            x: 3
+            y: 16
+            width: 3
+            height: parent.height - 32
+            radius: 1.5
+            color: view.collisionActive ? Theme.statusRed : (view.lensOpen ? Theme.accentBlue : Theme.textMuted)
+            opacity: view.lensOpen || view.collisionActive ? 1.0 : 0.45
         }
-        Rectangle { visible: UiPrefs.showEdgeTabs; width: 16; height: 1; x: 4; color: Theme.borderInput }
-        EdgeTab {
-            visible: UiPrefs.showEdgeTabs
-            label: "EKF STATUS"
-            tip: Ekf.enabled ? "Close EKF STATUS" : "Open EKF STATUS"
-            open: Ekf.enabled
-            onClicked: Ekf.enabled = !Ekf.enabled
+
+        Column {
+            anchors.centerIn: parent
+            anchors.horizontalCenterOffset: 2
+            spacing: 6
+
+            // Alert / traffic dot when Lens is closed
+            Rectangle {
+                visible: !view.lensOpen && (view.collisionActive || Vehicle.nearestTraffic.length > 0 || (Vehicle.connected && Vehicle.ekfVariance > 0.5))
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 7; height: 7; radius: 3.5
+                color: view.collisionActive || (Vehicle.connected && Vehicle.ekfVariance > 0.8) ? Theme.statusRed
+                     : (Vehicle.connected && Vehicle.ekfVariance > 0.5) ? Theme.accentOrange : Theme.accentBlue
+            }
+
+            SvgIcon {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 14; height: 14; viewBox: 12
+                parts: [{ d: view.lensOpen ? "M8 2.5 L4 6 L8 9.5" : "M4 2.5 L8 6 L4 9.5", stroke: 2.0, cap: "round", join: "round" }]
+                color: view.lensOpen || sideToggleMouse.containsMouse ? Theme.textMain : Theme.textMutedBright
+            }
         }
-        EdgeTab {
-            visible: UiPrefs.showEdgeTabs
-            label: "SENSORS"
-            tip: Sensors.enabled ? "Close SENSORS" : "Open SENSORS"
-            open: Sensors.enabled
-            onClicked: Sensors.enabled = !Sensors.enabled
+
+        MouseArea {
+            id: sideToggleMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: view.lensOpen ? view.closeLens() : view.openLens(view.collisionActive ? "traffic" : view.lensTab)
         }
-        EdgeTab {
-            visible: UiPrefs.showEdgeTabs
-            label: "FFT"
-            tip: Fft.enabled ? "Close FFT" : "Open FFT"
-            open: Fft.enabled
-            onClicked: Fft.enabled = !Fft.enabled
-        }
+        HoverTip { text: view.lensOpen ? "Close lateral panel (Options · EKF · Sensors · FFT · ADS-B · LTE)" : "Open lateral panel (Options · EKF · Sensors · FFT · ADS-B · LTE)" }
     }
 
     Connections {

@@ -109,6 +109,8 @@ class VehicleModel : public QObject
     Q_PROPERTY(double rtkAccuracy READ rtkAccuracy NOTIFY updated)
     // ADS-B traffic table: the 4 nearest, {callsign, alt, dist} (getNearestTraffic)
     Q_PROPERTY(QVariantList nearestTraffic READ nearestTraffic NOTIFY updated)
+    // ADS-B collision alert: {active, callsign, alt, deltaH, closingSpeed, dist, bearing}
+    Q_PROPERTY(QVariantMap collisionAlert READ collisionAlert NOTIFY updated)
     Q_PROPERTY(double altOffset READ altOffset NOTIFY updated)
     /// Relative navigation: the velocity (NED, m/s) is shown instead of a synthetic latitude and longitude
     Q_PROPERTY(bool relativeMode READ relativeMode NOTIFY updated)
@@ -205,6 +207,7 @@ public:
     int vehicleCount() const { return int(m_vehicles.size()); }
     QString autopilotName() const;
     QVariantList nearestTraffic() const;
+    QVariantMap collisionAlert() const;
     double vibX() const { return m_s->vibX; }
     double vibY() const { return m_s->vibY; }
     double vibZ() const { return m_s->vibZ; }

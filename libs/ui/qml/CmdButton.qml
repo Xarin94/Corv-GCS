@@ -13,6 +13,7 @@ Rectangle {
     property bool activeMode: false
     property bool bold: false
     property bool prominent: false
+    property bool pill: false
     property int fontSize: Theme.fsXs
     property real minWidth: 0
     property string tooltip: ""
@@ -20,7 +21,7 @@ Rectangle {
 
     implicitWidth: Math.max(minWidth, row.implicitWidth + (prominent ? 24 : 20))
     implicitHeight: 28
-    radius: Theme.radiusSm
+    radius: pill ? Theme.radiusPill : Theme.radiusSm
     opacity: enabled ? 1 : 0.36
 
     color: {

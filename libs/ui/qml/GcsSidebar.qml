@@ -7,11 +7,12 @@ import Corv.Ui
 
 Rectangle {
     id: side
+    property bool embedded: false
     width: 282
     color: Theme.bgDrawer
     signal clearTrail()
     signal closeRequested()
-    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.borderAccent }
+    Rectangle { visible: !side.embedded; anchors.right: parent.right; width: 1; height: parent.height; color: Theme.borderAccent }
 
     component SectionHeader: Item {
         id: sh
@@ -173,8 +174,9 @@ Rectangle {
 
     Item {
         id: drawerHdr
+        visible: !side.embedded
         width: parent.width - 1
-        height: 38
+        height: side.embedded ? 0 : 38
         Text {
             x: 16
             anchors.verticalCenter: parent.verticalCenter

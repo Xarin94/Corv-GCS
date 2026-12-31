@@ -266,8 +266,9 @@ public:
 protected:
     void draw(QPainter *p) override;
     QColor m_color, m_target;
-    double m_track = 0, m_home = 0, m_wp = 0, m_wind = 0, m_aim = 0;   // degrees from the nose
+    double m_track = 0, m_home = 0, m_wp = 0, m_wind = 0, m_aim = 0, m_collisionBearing = 0;   // degrees from the nose
     bool m_hasTrack = false, m_hasHome = false, m_hasWp = false, m_hasWind = false, m_hasAim = false;
+    bool m_hasCollision = false, m_collisionBlink = false;
     QString m_homeText, m_wpText, m_eteText, m_windText;
 };
 

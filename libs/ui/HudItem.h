@@ -53,6 +53,7 @@ struct HudFrame {
     double W = 0, H = 0;           // HUD size
     double leftInset = 18;         // Unobstructed flight corridor left margin (clears CAS / left drawers)
     double rightInset = 20;        // Unobstructed flight corridor right margin (clears telemetry rail)
+    double topInset = 0;           // Top margin clearing floating spatial chrome (Dynamic Island)
     double bottomLeft = 0;         // the compass stays right of this
     double bottomInset = 0;        // free height under the compass
     bool tapesOn = true;           // the speed and altitude tapes (off in the simplified interface)
@@ -82,6 +83,7 @@ class HudItem : public QQuickItem
     /// Lateral insets of the unobstructed primary flight corridor (left drawers / CAS, right telemetry cards)
     Q_PROPERTY(double leftInset READ leftInset WRITE setLeftInset NOTIFY leftInsetChanged)
     Q_PROPERTY(double rightInset READ rightInset WRITE setRightInset NOTIFY rightInsetChanged)
+    Q_PROPERTY(double topInset READ topInset WRITE setTopInset NOTIFY topInsetChanged)
     /// Where the message list stands: its left edge, and the height kept free under it at the bottom
     /// (the flight view keeps it over the mini-map, following the map when a left drawer opens)
     Q_PROPERTY(double messagesLeft READ messagesLeft WRITE setMessagesLeft NOTIFY messagesLeftChanged)
@@ -127,6 +129,8 @@ public:
     void setLeftInset(double v);
     double rightInset() const { return m_rightInset; }
     void setRightInset(double v);
+    double topInset() const { return m_topInset; }
+    void setTopInset(double v);
     double messagesLeft() const { return m_messagesLeft; }
     void setMessagesLeft(double v);
     double messagesBottom() const { return m_messagesBottom; }
@@ -161,6 +165,7 @@ signals:
     void smoothingChanged();
     void leftInsetChanged();
     void rightInsetChanged();
+    void topInsetChanged();
     void messagesLeftChanged();
     void messagesBottomChanged();
     void bottomLeftChanged();
@@ -188,6 +193,7 @@ private:
     double m_tau = 0.075;
     double m_leftInset = 18;
     double m_rightInset = 20;
+    double m_topInset = 0;
     double m_messagesLeft = 0;
     double m_messagesBottom = 60;
     bool m_lightScene = false;

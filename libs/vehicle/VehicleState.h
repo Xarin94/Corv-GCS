@@ -45,6 +45,16 @@ inline void purgeTraffic(std::vector<TrafficEntry> &list, std::int64_t now)
     std::erase_if(list, [now](const TrafficEntry &t) { return now - t.ts >= 60000; });
 }
 
+struct TrafficCollisionAlert {
+    bool active = false;
+    QString callsign;
+    double alt = 0;            // other aircraft altitude, m MSL
+    double deltaH = 0;         // other alt - ownship alt, m
+    double closingSpeed = 0;   // m/s: positive when approaching, negative when receding
+    double dist = 0;           // horizontal distance, m
+    double bearing = 0;        // true bearing from ownship to traffic (arrival direction), deg
+};
+
 struct CellNeighbour {
     int pci = 0;
     unsigned earfcn = 0;
@@ -343,5 +353,58 @@ struct FleetVehicle {
 };
 
 using FleetSnapshot = std::vector<FleetVehicle>;
+
+/// Most urgent ADS-B traffic conflict: proximity (<= 2.5 km & |ΔH| <= 300 m) or
+/// predicted CPA within 60 s (miss <= 1 km, closing > 5 m/s, |ΔH| <= 450 m).
+/// `closingSpeed` is positive when approaching and negative when receding.
+inline TrafficCollisionAlert computeTrafficCollision(const VehicleState &s)
+{
+    TrafficCollisionAlert best;
+    if (!s.adsbEnabled || s.relativeMode || s.traffic.empty()) return best;
+
+    const double ownAlt = s.rawAlt + s.offsetAlt;
+    const double vxOwn = s.gs * std::sin(s.track);
+    const double vyOwn = s.gs * std::cos(s.track);
+    double bestScore = 1e18;
+
+    for (const TrafficEntry &t : s.traffic) {
+        if (t.onGround) continue;
+        if (std::abs(t.lat) < 1e-6 && std::abs(t.lon) < 1e-6) continue;
+        const GroundMeters g = latLonToMeters(t.lat, t.lon, {s.lat, s.lon});
+        const double de = g.x;
+        const double dn = -g.z;
+        const double horiz = std::hypot(de, dn);
+        if (horiz < 1.0) continue;
+
+        const double deltaH = t.alt - ownAlt;
+        const double vxT = t.velocity * std::sin(t.heading * kDeg);
+        const double vyT = t.velocity * std::cos(t.heading * kDeg);
+        const double rvx = vxT - vxOwn;
+        const double rvy = vyT - vyOwn;
+        // Positive when closing (approaching), negative when opening (receding)
+        const double closing = -(rvx * de + rvy * dn) / horiz;
+
+        const double rvSq = rvx * rvx + rvy * rvy;
+        const double tCpa = rvSq > 1e-4 ? -(de * rvx + dn * rvy) / rvSq : -1.0;
+        const double dCpa = tCpa > 0.0 ? std::hypot(de + rvx * tCpa, dn + rvy * tCpa) : horiz;
+
+        const bool closeNow = horiz <= 2500.0 && std::abs(deltaH) <= 300.0;
+        const bool cpaThreat = closing > 5.0 && tCpa > 0.0 && tCpa <= 60.0 && dCpa <= 1000.0 && std::abs(deltaH) <= 450.0;
+        if (!closeNow && !cpaThreat) continue;
+
+        const double score = cpaThreat ? tCpa : (100.0 + std::hypot(horiz, deltaH) / 100.0);
+        if (score < bestScore) {
+            bestScore = score;
+            best.active = true;
+            best.callsign = t.callsign.isEmpty() ? t.icao24 : t.callsign;
+            best.alt = t.alt;
+            best.deltaH = deltaH;
+            best.closingSpeed = closing;
+            best.dist = horiz;
+            best.bearing = std::atan2(de, dn) * kRad;
+        }
+    }
+    return best;
+}
 
 } // namespace corv

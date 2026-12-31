@@ -509,7 +509,7 @@ void HudHeading::sync(const HudFrame &f)
     const HeadingBox box = headingBox();
     resizeTo(box.length + 8, box.height + 8);
     // Its pointer on the ring
-    const double y = HudCompass::shown(f) ? HudCompass::top(f) + HudCompass::kHead - box.height - 2 : 12;
+    const double y = HudCompass::shown(f) ? HudCompass::top(f) + HudCompass::kHead - box.height - 2 : f.topInset + 12;
     place((HudCompass::shown(f) ? HudCompass::centreX(f) : f.W / 2) - box.length / 2 - 4, std::round(y) - 4);
     repaintIf(HudKey() << qint64(m_heading) << qint64(m_color.rgba()));
 }
@@ -843,7 +843,7 @@ double HudCompass::centreX(const HudFrame &f)
 
 double HudCompass::top(const HudFrame &f)
 {
-    return shown(f) ? kCompassMargin : f.H - 4;
+    return shown(f) ? f.topInset + kCompassMargin : f.H - 4;
 }
 
 void HudCompassRose::sync(const HudFrame &f)
@@ -924,9 +924,15 @@ void HudCompass::sync(const HudFrame &f)
     m_wind = m_hasWind ? rel(s.windDir) : 0;  // where it blows from
     m_windText = wind ? u"%1 m/s"_s.arg(s.windSpeed, 0, 'f', 1) : QString();
 
+    const TrafficCollisionAlert ca = computeTrafficCollision(s);
+    m_hasCollision = ca.active;
+    m_collisionBearing = ca.active ? rel(ca.bearing) : 0;
+    m_collisionBlink = ca.active && (std::int64_t(f.nowMs / 350.0) % 2 == 0);
+
     resizeTo(2 * (kRadius + kCompassSide), 2 * kRadius + kHead + 10);
     place(centreX(f) - kRadius - kCompassSide, std::round(top(f)));
     repaintIf(HudKey() << qint64(m_track) << qint64(m_hasTrack) << qint64(m_home) << qint64(m_hasHome) << qint64(m_wp) << qint64(m_wind) << qint64(m_hasWind) << qint64(m_aim) << qint64(m_hasAim)
+                       << qint64(m_hasCollision) << qint64(m_collisionBearing) << qint64(m_collisionBlink)
                        << m_homeText << m_wpText << m_eteText << m_windText << qint64(m_color.rgba()));
 }
 
@@ -951,6 +957,30 @@ void HudCompass::draw(QPainter *p)
             p->drawLine(QPointF(0, -kRadius + 23), QPointF(0, -kRadius + 34));
             fillPolygon(p, c, {{0, -kRadius + 42}, {-4.5, -kRadius + 33}, {4.5, -kRadius + 33}});
         });
+        p->restore();
+    }
+    // Flashing red arrival arrow on the compass rose pointing from the threatening ADS-B aircraft toward ownship
+    if (m_hasCollision) {
+        p->save();
+        p->rotate(m_collisionBearing);
+        const QColor red = m_collisionBlink ? QColor(0xFF, 0x2D, 0x2D) : QColor(0xB9, 0x1C, 0x1C);
+        // Highlighted warning arc on the compass rim at arrival sector
+        if (m_collisionBlink) {
+            p->setPen(QPen(QColor(0, 0, 0, 210), 6.5, Qt::SolidLine, Qt::RoundCap));
+            p->drawArc(QRectF(-kRadius, -kRadius, 2 * kRadius, 2 * kRadius), (90 - 18) * 16, 36 * 16);
+            p->setPen(QPen(red, 3.8, Qt::SolidLine, Qt::RoundCap));
+            p->drawArc(QRectF(-kRadius, -kRadius, 2 * kRadius, 2 * kRadius), (90 - 18) * 16, 36 * 16);
+        }
+        // Bold inward arrow from arrival direction toward ownship (pulses bright/dark so direction is never lost)
+        p->setPen(QPen(QColor(0, 0, 0, 220), 5.4, Qt::SolidLine, Qt::RoundCap));
+        p->drawLine(QPointF(0, -kRadius - 8), QPointF(0, -kRadius + 22));
+        p->setPen(QPen(red, 3.2, Qt::SolidLine, Qt::RoundCap));
+        p->drawLine(QPointF(0, -kRadius - 8), QPointF(0, -kRadius + 22));
+        fillPolygon(p, QColor(0, 0, 0, 220), {{0, -kRadius + 34}, {-9.5, -kRadius + 18}, {9.5, -kRadius + 18}});
+        fillPolygon(p, red, {{0, -kRadius + 32}, {-7.5, -kRadius + 19}, {7.5, -kRadius + 19}});
+        if (m_collisionBlink) {
+            fillPolygon(p, QColor(0xFF, 0xFF, 0xFF, 230), {{0, -kRadius + 28}, {-3.5, -kRadius + 21}, {3.5, -kRadius + 21}});
+        }
         p->restore();
     }
     inColor(p, kInk, [&](const QColor &c, double) { fillPolygon(p, c, {{0, -9}, {6.5, 8}, {0, 4.5}, {-6.5, 8}}); });
@@ -1000,7 +1030,7 @@ void HudCompass::draw(QPainter *p)
 // Three cells: arming, the mode in green (engaged), the guidance in cyan. A
 // new mode stands in a white frame for ten seconds, as on an Airbus FMA.
 
-double HudFma::top(const HudFrame &f) { return HudCompass::shown(f) ? 12 : 46; }   // under the heading, if that is up here
+double HudFma::top(const HudFrame &f) { return f.topInset + (HudCompass::shown(f) ? 12 : 46); }   // under the heading, if that is up here
 
 void HudFma::sync(const HudFrame &f)
 {

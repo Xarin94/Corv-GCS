@@ -103,6 +103,13 @@ void HudItem::setRightInset(double v)
     emit rightInsetChanged();
 }
 
+void HudItem::setTopInset(double v)
+{
+    if (v == m_topInset) return;
+    m_topInset = v;
+    emit topInsetChanged();
+}
+
 void HudItem::setMessagesLeft(double v)
 {
     if (v == m_messagesLeft) return;
@@ -215,6 +222,7 @@ void HudItem::frame(double nowMs)
     f.H = height();
     f.leftInset = m_leftInset;
     f.rightInset = m_rightInset;
+    f.topInset = m_topInset;
     f.bottomLeft = m_bottomLeft;
     f.bottomInset = m_bottomInset;
     f.tapesOn = m_tapesEnabled;
