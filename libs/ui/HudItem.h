@@ -55,6 +55,7 @@ struct HudFrame {
     double rightInset = 20;        // Unobstructed flight corridor right margin (clears telemetry rail)
     double bottomLeft = 0;         // the compass stays right of this
     double bottomInset = 0;        // free height under the compass
+    bool tapesOn = true;           // the speed and altitude tapes (off in the simplified interface)
     double maxAgl = -1;            // the height that may be flown here, m above the ground (-1: no limit)
     bool maxFirm = true;           // ... set by a prohibition, not by a conditional zone
     std::optional<LatLon> gcsTarget;   // GCS OPTIONS -> TARGET
@@ -88,6 +89,8 @@ class HudItem : public QQuickItem
     /// Room of the navigation compass, bottom centre: nothing of it left of bottomLeft, bottomInset free under it
     Q_PROPERTY(double bottomLeft READ bottomLeft WRITE setBottomLeft NOTIFY bottomLeftChanged)
     Q_PROPERTY(double bottomInset READ bottomInset WRITE setBottomInset NOTIFY bottomInsetChanged)
+    /// Draw the speed and altitude tapes
+    Q_PROPERTY(bool tapesEnabled READ tapesEnabled WRITE setTapesEnabled NOTIFY tapesEnabledChanged)
     /// The height limit marked on the altitude tape and the mission's speed on the speed tape (-1: none)
     Q_PROPERTY(double maxAgl MEMBER m_maxAgl NOTIFY limitsChanged)
     Q_PROPERTY(bool maxFirm MEMBER m_maxFirm NOTIFY limitsChanged)
@@ -132,6 +135,8 @@ public:
     void setBottomLeft(double v);
     double bottomInset() const { return m_bottomInset; }
     void setBottomInset(double v);
+    bool tapesEnabled() const { return m_tapesEnabled; }
+    void setTapesEnabled(bool v);
     double modeLineBottom() const { return m_modeLineBottom; }
     bool tapesShown() const { return m_tapesShown; }
     bool lightScene() const { return m_lightScene; }
@@ -160,6 +165,7 @@ signals:
     void messagesBottomChanged();
     void bottomLeftChanged();
     void bottomInsetChanged();
+    void tapesEnabledChanged();
     void limitsChanged();
     void tapesShownChanged();
     void modeLineBottomChanged();
@@ -187,6 +193,7 @@ private:
     bool m_lightScene = false;
     double m_bottomLeft = 0;
     double m_bottomInset = 0;
+    bool m_tapesEnabled = true;
     double m_maxAgl = -1;
     bool m_maxFirm = true;
     double m_missionSpeed = -1;

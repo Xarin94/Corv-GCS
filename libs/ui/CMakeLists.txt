@@ -1,4 +1,4 @@
-set_source_files_properties(qml/Theme.qml qml/Icons.qml qml/BatteryState.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/Theme.qml qml/Icons.qml qml/BatteryState.qml qml/UiPrefs.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_library(corv_ui STATIC)
 qt_add_qml_module(corv_ui
@@ -64,6 +64,7 @@ qt_add_qml_module(corv_ui
         qml/GcsSidebar.qml
         qml/Icons.qml
         qml/BatteryState.qml
+        qml/UiPrefs.qml
         qml/BatteryPanel.qml
         qml/SvgIcon.qml
         qml/OutlinedText.qml

@@ -15,7 +15,8 @@ start open, the others folded.
 |---------|----------------|
 | [Vehicle](#vehicle) | what is connected |
 | [ACTIONS](#actions) | set home here, clear the trail, read the mission, reboot the autopilot |
-| [GCS OPTIONS](#gcs-options) | ADS-B traffic, rotor load, restricted zones, frame preview, people and vehicles, mute the GCS |
+| [GCS OPTIONS](#gcs-options) | simplified interface, ADS-B traffic, rotor load, restricted zones, frame preview, people and vehicles, mute the GCS |
+| [INTERFACE](#interface) | one switch for each optional part of the screens |
 | [TARGET](#target) | a reference point to fly to, with an arrow and a distance |
 | [RTL OPTIONS](#rtl-options) | return-to-launch and Smart RTL parameters |
 | [BATTERY THRESHOLDS](#battery-thresholds) | the cell voltages the battery colours go by |
@@ -50,6 +51,7 @@ The box at the top, always in sight.
 
 | Option | Default | |
 |--------|---------|---|
+| **SIMPLIFIED INTERFACE** | off | Hides the engineering and detail parts of the screens listed under [INTERFACE](#interface), leaving the flight instruments, the map and the commands. Turned off, everything is shown again. It reads as on only while all the switches of INTERFACE are at the simplified setting. **Remembered between sessions.** |
 | **SHOW ADS-B TRAFFIC** | on | Manned-aircraft traffic in the 3D view, on the mini-map and in the traffic table. The same switch as SYS CONFIG → AIRSPACE → ADS-B TRAFFIC. See [ADS-B traffic](flight-screen.md#ads-b-traffic). |
 | **SHOW ROTOR LOAD** | on | The rotor load schematic beside the mini-map. The same switch as SYS CONFIG → ROTOR LOAD → SCHEMATIC. See [rotor load](sys-config.md#rotor-load). |
 | **RESTRICTED ZONES** | off | UAS geographical zones within 50 km of the vehicle and the mission on the mini-map, the FLIGHT PLAN map and the 3D terrain, with flags beside the altitude cells, TERR ALT flashing above a height limit (120 m in Europe, 400 ft in the US) and an alarm on arming inside a zone. The same switch as SYS CONFIG → UAS GEO ZONES. **Remembered between sessions.** See [restricted zones](flight-screen.md#restricted-zones). |
@@ -57,6 +59,27 @@ The box at the top, always in sight.
 | **PEOPLE AND VEHICLES** | off | In the packages that carry the detector: looks for people and vehicles in the FPV stream and puts them on the ground, in the 3D view and on the 2D map, with distance, height difference and speed. See [people and vehicles](flight-screen.md#people-and-vehicles). |
 | **LTE OVERLAY** | on | The CELLULAR LINK card of the flight screen's right column, on the cellular link. The cell sites on the maps have their own switch in CELLULAR LINK. See [LTE cells](flight-screen.md#lte-cells). |
 | **MUTE GCS OUTPUT** | off | Stops **everything the GCS sends** to the vehicle: heartbeats, commands, mode changes, parameter writes, joystick RC override, RTK corrections, mission uploads. The GCS keeps receiving and displaying. For listening in on a vehicle flown by another ground station without interfering, or for replaying a link. The HUD says *GCS output MUTED — no messages will be sent*. **It is remembered between sessions**: if buttons seem to do nothing, check here first. Note that with the output muted the vehicle sees no GCS heartbeat, which can trigger its GCS failsafe if one is configured. |
+
+## INTERFACE
+
+One switch for each optional part of the screens; **SIMPLIFIED INTERFACE** sets them all at once, and
+each can then be turned back on by itself. Nothing hidden stops working: the keys stay, a button that is
+on stays in sight, and a drawer left open is closed. Remembered between sessions.
+
+| Switch | Shown in the simplified interface | What it hides |
+|--------|:---:|---------------|
+| **NAVIGATION DETAILS** | no | latitude and longitude, cross-track error and time to the waypoint in the NAVIGATION card (mission bar, home and target stay) |
+| **SPEED AND ALTITUDE TAPES** | no | the two tapes of the HUD; the FLIGHT card on the right then shows both figures |
+| **HORIZON AND TRAJECTORY BUTTONS** | no | the two buttons of the view tools (keys `T` and `P` still work) |
+| **FPS COUNTER** | no | the frames per second under the view tools |
+| **EKF · SENSORS · FFT TABS** | no | the three engineering drawers on the left edge (the EKF chip in the top bar still opens EKF STATUS) |
+| **ALTITUDE REFERENCE BUTTON** | no | the MSL / HAE / REL / AGL button of the bottom bar |
+| **MISSION SPEED FIELD** | no | the SPD field and SET button of the bottom bar |
+| **VEHICLE ID SELECTOR** | no | the vehicle chip of the top bar; it shows by itself with more than one vehicle |
+| **TARGET · RTL · LOG SECTIONS** | no | those three sections of this panel (BATTERY THRESHOLDS stays) |
+
+The ADS-B, rotor load, restricted zones, frame preview, people and vehicles and LTE switches of GCS
+OPTIONS are separate and are not changed by SIMPLIFIED INTERFACE.
 
 ## TARGET
 

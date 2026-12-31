@@ -111,7 +111,7 @@ draws them, so the picture reads at a glance:
 - **VS**, the vertical speed (m/s), is a figure under the speed tape.
 - **Mode line** (top centre): ARMED / DISARMED, the flight mode, and with a mission or a
   target the waypoint being flown and the cross-track error. A new mode stands in a white frame for 10 s.
-- **Navigation compass** (bottom centre, heading up): the **heading** in the box over it; **H** is home,
+- **Navigation compass** (top right, over the telemetry column; heading up): the **heading** in the box over it; **H** is home,
   the cyan diamond the waypoint, the red disc the
   [target](side-panel.md#target), the hollow diamond the ground track. The small white arrow inside the
   ring is the **wind**: it stands where the wind blows from and points at the aircraft. Beside the compass

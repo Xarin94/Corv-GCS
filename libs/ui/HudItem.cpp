@@ -131,6 +131,13 @@ void HudItem::setBottomInset(double v)
     emit bottomInsetChanged();
 }
 
+void HudItem::setTapesEnabled(bool v)
+{
+    if (v == m_tapesEnabled) return;
+    m_tapesEnabled = v;
+    emit tapesEnabledChanged();
+}
+
 void HudItem::setLightScene(bool v)
 {
     if (v == m_lightScene) return;
@@ -210,6 +217,7 @@ void HudItem::frame(double nowMs)
     f.rightInset = m_rightInset;
     f.bottomLeft = m_bottomLeft;
     f.bottomInset = m_bottomInset;
+    f.tapesOn = m_tapesEnabled;
     f.maxAgl = m_maxAgl;
     f.maxFirm = m_maxFirm;
     f.missionSpeed = m_missionSpeed;
@@ -240,14 +248,14 @@ void HudItem::frame(double nowMs)
     f.color = f.armed ? (m_lightScene ? kArmedLight : kArmed) : (m_lightScene ? kDisarmedLight : kDisarmed);
     f.target = m_lightScene ? kTargetLight : kTarget;
 
-    // Bank right = the horizon turns left; clip the ladder between the FMA and the compass
+    // Bank right = the horizon turns left; clip the ladder under the FMA
     const double ladderTop = HudFma::top(f) + HudFma::kHeight + 6;
     if (const double b = HudFma::top(f) + HudFma::kHeight; b != m_modeLineBottom) {
         m_modeLineBottom = b;
         emit modeLineBottomChanged();
     }
     m_ladderClip->setPosition(QPointF(0, ladderTop));
-    m_ladderClip->setSize(QSizeF(f.W, std::max(1.0, HudCompass::top(f) - ladderTop - 6)));
+    m_ladderClip->setSize(QSizeF(f.W, std::max(1.0, f.H - 4 - ladderTop - 6)));
     m_rollFrame->setPosition(QPointF(std::round(f.W / 2), std::round(f.H / 2 - ladderTop)));
     m_rollFrame->setRotation(-f.pose.roll * kRad);
     for (auto [clip, kind] : {std::pair{m_speedClip, HudTape::Speed}, std::pair{m_altClip, HudTape::Altitude}}) {

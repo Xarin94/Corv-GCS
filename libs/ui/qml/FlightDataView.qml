@@ -43,6 +43,14 @@ Item {
         function onEnabledChanged() { if (Fft.enabled) view.sidebarOpen = false }
     }
 
+    // Engineering tabs hidden: a drawer left open closes
+    Connections {
+        target: UiPrefs
+        function onStateChanged() {
+            if (!UiPrefs.showEdgeTabs) { Ekf.enabled = false; Sensors.enabled = false; Fft.enabled = false }
+        }
+    }
+
     readonly property bool leftBarOpen: Ekf.enabled || Sensors.enabled || Fft.enabled
     readonly property real leftDrawerW: leftBarOpen ? Theme.ekfBarW : (sidebarOpen ? side.width : 0)
     onVisibleChanged: { Ekf.shown = visible; Sensors.shown = visible; Fft.shown = visible }
@@ -637,6 +645,7 @@ Item {
                       : rotorFloat.visible ? rotorFloat.x + rotorFloat.width
                       : miniFrame.x + (view.swapped ? miniFrame.width + mapZoom.width + 10 : miniFrame.width)
             bottomInset: flight.stripLift + (lidarStrip.visible ? 40 : 0) + (rosStrip.visible ? 40 : 0) + (sarStrip.visible ? 40 : 0)
+            tapesEnabled: UiPrefs.showTapes
             maxAgl: GeoZones.maxAgl
             maxFirm: GeoZones.maxFirm
             missionSpeed: Plan.missionSpeed
@@ -952,10 +961,11 @@ Item {
                 }
                 SquareButton { icon: Icons.satellite; active: !scene.schematic; tooltip: "Satellite imagery (M) — off: schematic isoline view"; onClicked: scene.schematic = !scene.schematic }
                 SquareButton { label: scene.thirdPerson ? "3P" : "1P"; active: scene.thirdPerson; tooltip: "Toggle 1st/3rd person camera (C)"; onClicked: scene.thirdPerson = !scene.thirdPerson }
-                SquareButton { icon: Icons.tilt; active: hud.pitchLocked; tooltip: "Horizon-lock view — pitch always level (T)"; onClicked: hud.pitchLocked = !hud.pitchLocked }
-                SquareButton { icon: Icons.trajectory; active: scene.trajectory; tooltip: "Predicted trajectory corridor (P)"; onClicked: scene.trajectory = !scene.trajectory }
+                SquareButton { visible: UiPrefs.showViewTools || hud.pitchLocked; icon: Icons.tilt; active: hud.pitchLocked; tooltip: "Horizon-lock view — pitch always level (T)"; onClicked: hud.pitchLocked = !hud.pitchLocked }
+                SquareButton { visible: UiPrefs.showViewTools || scene.trajectory; icon: Icons.trajectory; active: scene.trajectory; tooltip: "Predicted trajectory corridor (P)"; onClicked: scene.trajectory = !scene.trajectory }
                 Text {
                     objectName: "fpsText"
+                    visible: UiPrefs.showFps
                     width: 36
                     horizontalAlignment: Text.AlignHCenter
                     text: (scene.fps > 0 ? scene.fps.toFixed(0) : "--") + " fps"
@@ -1229,13 +1239,13 @@ Item {
                     }
                     RailRow {
                         objectName: "railEte"
-                        visible: rail.navActive && Vehicle.groundspeed > 0.5
+                        visible: UiPrefs.showNavDetail && rail.navActive && Vehicle.groundspeed > 0.5
                         label: "TIME TO WP"
                         value: view.fmtTime(Vehicle.wpDist / Vehicle.groundspeed)
                         tip: "Time to the active waypoint at the present ground speed"
                     }
                     RailRow {
-                        visible: rail.navActive
+                        visible: UiPrefs.showNavDetail && rail.navActive
                         label: "CROSS-TRACK"
                         value: (Vehicle.xtrackError >= 0 ? "+" : "−") + Math.abs(Vehicle.xtrackError).toFixed(1)
                         unit: "m"
@@ -1260,11 +1270,11 @@ Item {
                         tip: "Distance to the GCS target; the arrow points at it, relative to the nose"
                     }
 
-                    Rectangle { width: parent.width; height: 1; color: Theme.borderSection }
+                    Rectangle { visible: UiPrefs.showNavDetail; width: parent.width; height: 1; color: Theme.borderSection }
 
                     // Compact side-by-side LAT · LON in GPS mode; 3-axis velocity rows in relative mode
                     Row {
-                        visible: !Vehicle.relativeMode
+                        visible: UiPrefs.showNavDetail && !Vehicle.relativeMode
                         width: parent.width
                         spacing: 8
                         Repeater {
@@ -1294,7 +1304,7 @@ Item {
                     }
 
                     Repeater {
-                        model: Vehicle.relativeMode ? [["VN · NORTH", Vehicle.vn], ["VE · EAST", Vehicle.ve], ["VD · DOWN", Vehicle.vd]] : []
+                        model: UiPrefs.showNavDetail && Vehicle.relativeMode ? [["VN · NORTH", Vehicle.vn], ["VE · EAST", Vehicle.ve], ["VD · DOWN", Vehicle.vd]] : []
                         delegate: RailRow {
                             required property var modelData
                             label: modelData[0]
@@ -1422,20 +1432,23 @@ Item {
             open: view.sidebarOpen
             onClicked: view.sidebarOpen = !view.sidebarOpen
         }
-        Rectangle { width: 16; height: 1; x: 4; color: Theme.borderInput }
+        Rectangle { visible: UiPrefs.showEdgeTabs; width: 16; height: 1; x: 4; color: Theme.borderInput }
         EdgeTab {
+            visible: UiPrefs.showEdgeTabs
             label: "EKF STATUS"
             tip: Ekf.enabled ? "Close EKF STATUS" : "Open EKF STATUS"
             open: Ekf.enabled
             onClicked: Ekf.enabled = !Ekf.enabled
         }
         EdgeTab {
+            visible: UiPrefs.showEdgeTabs
             label: "SENSORS"
             tip: Sensors.enabled ? "Close SENSORS" : "Open SENSORS"
             open: Sensors.enabled
             onClicked: Sensors.enabled = !Sensors.enabled
         }
         EdgeTab {
+            visible: UiPrefs.showEdgeTabs
             label: "FFT"
             tip: Fft.enabled ? "Close FFT" : "Open FFT"
             open: Fft.enabled

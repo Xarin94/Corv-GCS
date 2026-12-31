@@ -61,6 +61,7 @@ Rectangle {
             Rectangle {
                 id: altBtn
                 objectName: "btnAltRef"
+                visible: UiPrefs.showAltRef
                 width: bar.tight ? 88 : 128
                 height: 24
                 radius: Theme.radiusSm
@@ -128,7 +129,7 @@ Rectangle {
         // As wide as the right group is wider than the left: the commands stand in the middle of the window
         Item {
             visible: bar.width >= 1500
-            Layout.preferredWidth: actGrp.width + safetyBox.width + 2 * mainRow.spacing + 1 - stateCol.width
+            Layout.preferredWidth: Math.max(0, (actGrp.visible ? actGrp.width + 2 * mainRow.spacing + 1 : 0) + safetyBox.width - stateCol.width)
         }
         Item { Layout.fillWidth: true; Layout.minimumWidth: 4 }
 
@@ -277,6 +278,7 @@ Rectangle {
         // ── MISSION SPEED ──
         Row {
             id: actGrp
+            visible: UiPrefs.showMissionSpeed
             Layout.alignment: Qt.AlignVCenter
             spacing: 5
 
@@ -341,7 +343,7 @@ Rectangle {
             }
         }
 
-        VDiv {}
+        VDiv { visible: UiPrefs.showMissionSpeed }
 
         // ── SAFETY: pre-arm readiness + ARM / DISARM ──
         Rectangle {

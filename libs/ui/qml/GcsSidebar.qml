@@ -282,6 +282,13 @@ Rectangle {
             // 2. Display & HUD/map overlays
             Section {
                 title: "GCS OPTIONS"
+                Check {
+                    objectName: "simplifiedCheck"
+                    text: "SIMPLIFIED INTERFACE"
+                    tip: "Hides the engineering and detail parts of the screens (the list under INTERFACE) to leave the flight instruments, the map and the commands. Everything stays one switch away."
+                    checked: UiPrefs.simplified
+                    onToggled: (on) => UiPrefs.setSimplified(on)
+                }
                 Check { text: "SHOW ADS-B TRAFFIC"; checked: SysConfig.adsbEnabled; onToggled: (on) => SysConfig.adsbEnabled = on }
                 Check {
                     id: rotorChk
@@ -350,9 +357,26 @@ Rectangle {
                 Check { text: "MUTE GCS OUTPUT"; checked: Gcs.gcsMuted; onToggled: (on) => Gcs.gcsMuted = on }
             }
 
+            // Which optional parts of the screens are shown (SIMPLIFIED INTERFACE sets them all)
+            Section {
+                title: "INTERFACE"
+                defaultOpen: false
+                Repeater {
+                    model: UiPrefs.items
+                    delegate: Check {
+                        required property var modelData
+                        text: modelData.label
+                        tip: modelData.tip
+                        checked: UiPrefs.shown(modelData.key)
+                        onToggled: (on) => UiPrefs.setShown(modelData.key, on)
+                    }
+                }
+            }
+
             // 3. Secondary operational parameters (collapsed by default for clean scanning)
             Section {
                 title: "TARGET"
+                visible: UiPrefs.showSideAdvanced
                 defaultOpen: false
                 Field { id: targetLat; k: "LAT"; fieldWidth: 118; placeholder: "47.2603" }
                 Field { id: targetLon; k: "LON"; fieldWidth: 118; placeholder: "11.3439" }
@@ -379,6 +403,7 @@ Rectangle {
             }
             Section {
                 title: "RTL OPTIONS"
+                visible: UiPrefs.showSideAdvanced
                 defaultOpen: false
                 Repeater {
                     id: rtlFields
@@ -436,6 +461,7 @@ Rectangle {
             // 4. Diagnostics & replay (collapsed by default)
             Section {
                 title: "MESSAGE LOG"
+                visible: UiPrefs.showSideAdvanced
                 defaultOpen: false
                 Rectangle {
                     width: parent.width

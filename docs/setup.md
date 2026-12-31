@@ -119,6 +119,22 @@ link, while the serial port stays with the GCS.
 - On a slow radio the parameters ArduConfigurator reads take their share of the link.
 - Flashing the firmware still needs the autopilot's USB cable, and the GCS disconnected from it.
 
+#### ArduPilot Methodic Configurator
+
+[ArduPilot Methodic Configurator](https://github.com/ArduPilot/MethodicConfigurator) is a desktop program
+(Python) that reads the vehicle's parameters and changes them step by step. It cannot use the WebSocket
+output; it takes a **UDP Client** one:
+
+1. **OUTPUT TYPE → UDP Client**, **HOST** `127.0.0.1`, **PORT** `14550`, **WRITE ACCESS** on, **ADD OUTPUT**.
+2. In the Methodic Configurator connection window choose `udp:127.0.0.1:14550` (or start it with
+   `--device udp:127.0.0.1:14550`).
+
+It connects, reads the firmware version and all the parameters and writes them back as it does over a
+cable. Without **WRITE ACCESS** it cannot connect (its first request, AUTOPILOT_VERSION, never reaches
+the vehicle). The **UDP Server** output does not work for it: that one sends only to whoever has written
+first, and Methodic Configurator waits for the heartbeat before it writes. The same cautions as for
+ArduConfigurator apply, and here nothing limits the output to ArduPilot: use it on one only.
+
 ### RTK / GPS inject
 
 Corrections for centimetre positioning, forwarded to the vehicle as `GPS_RTCM_DATA`.

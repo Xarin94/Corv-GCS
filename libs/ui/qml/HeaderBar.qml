@@ -238,6 +238,7 @@ Rectangle {
             objectName: "vehicleSelector"
             anchors.verticalCenter: parent.verticalCenter
             readonly property bool hasVehicles: Vehicle.vehicleCount > 0
+            visible: UiPrefs.showVehicleId || Vehicle.vehicleCount > 1
             width: vehBtnRow.implicitWidth + 18
             height: 26
             radius: Theme.radiusSm

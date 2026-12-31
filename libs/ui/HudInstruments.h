@@ -258,6 +258,8 @@ public:
     static constexpr double kRadius = 60;
     static constexpr double kHead = 34;   // over the ring, for the heading
     static bool shown(const HudFrame &f);
+    /// Horizontal centre of the rose on the HUD
+    static double centreX(const HudFrame &f);
     /// Top edge on the HUD, or the HUD's bottom margin while the compass is not shown.
     static double top(const HudFrame &f);
 

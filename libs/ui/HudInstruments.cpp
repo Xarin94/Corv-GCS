@@ -33,7 +33,6 @@ const QColor kGround(196, 146, 92);        // tan: earth (AC 25-11B table 5-1)
 const QColor kRed(0xEF, 0x44, 0x44);      // flight envelope limit
 const QColor kOrange(0xF5, 0x9E, 0x0B);   // ... that a permission lifts
 const QColor kWindow(10, 12, 14, 225);     // behind the figures
-const QColor kPlate(0, 0, 0, 92);          // behind the scales
 constexpr double kShadowOffset = 1.1;
 constexpr double kShadowWidth = 3.2;
 constexpr double kLineWidth = 1.85;
@@ -511,7 +510,7 @@ void HudHeading::sync(const HudFrame &f)
     resizeTo(box.length + 8, box.height + 8);
     // Its pointer on the ring
     const double y = HudCompass::shown(f) ? HudCompass::top(f) + HudCompass::kHead - box.height - 2 : 12;
-    place(f.W / 2 - box.length / 2 - 4, std::round(y) - 4);
+    place((HudCompass::shown(f) ? HudCompass::centreX(f) : f.W / 2) - box.length / 2 - 4, std::round(y) - 4);
     repaintIf(HudKey() << qint64(m_heading) << qint64(m_color.rgba()));
 }
 
@@ -629,6 +628,7 @@ QRectF HudTape::rect(const HudFrame &f, Kind k)
 {
     const double cx = std::round(f.W / 2), cy = std::round(f.H / 2), off = std::round(datumOffset(f));
     const double half = std::round(std::min(150.0, f.H * 0.2));
+    if (!f.tapesOn) return {};
     if (k == Speed) {
         if (cx - off - kWindowW < f.leftInset) return {};
         return {cx - off - kWidth, cy - half, kWidth, 2 * half};
@@ -657,7 +657,6 @@ void HudTapeStrip::draw(QPainter *p)
 {
     const bool speed = m_kind == HudTape::Speed;
     const double w = width(), edge = speed ? w : 0, out = speed ? -1 : 1;
-    p->fillRect(QRectF(0, 0, w, height()), kPlate);
     p->setFont(hudFont(12));
     withShadow(p, [&](const QColor &c, double lw) {
         QPainterPath ticks;
@@ -827,18 +826,24 @@ QString distanceText(double m)
     return m >= 1000 ? u"%1 km"_s.arg(m / 1000, 0, 'f', m >= 10000 ? 1 : 2) : u"%1 m"_s.arg(std::lround(m));
 }
 constexpr double kCompassSide = 118;   // room for the figures on each side of the rose
-constexpr double kCompassMargin = 16;
+constexpr double kCompassMargin = 12;  // from the top and from the right edge of the HUD
+constexpr double kFmaHalf = 266;       // the mode line is 520 wide, centred: the compass stays clear of it
 } // namespace
 
 bool HudCompass::shown(const HudFrame &f)
 {
-    const double left = f.W / 2 - kRadius - kCompassSide;
-    return f.H - f.bottomInset >= 640 && left >= f.bottomLeft + 8;
+    return f.H >= 640 && centreX(f) - kRadius - kCompassSide >= f.W / 2 + kFmaHalf;
+}
+
+/// Top right, over the telemetry column
+double HudCompass::centreX(const HudFrame &f)
+{
+    return std::round(f.W - kCompassMargin - kRadius - kCompassSide);
 }
 
 double HudCompass::top(const HudFrame &f)
 {
-    return shown(f) ? f.H - f.bottomInset - kCompassMargin - 2 * kRadius - kHead : f.H - 4;
+    return shown(f) ? kCompassMargin : f.H - 4;
 }
 
 void HudCompassRose::sync(const HudFrame &f)
@@ -849,7 +854,7 @@ void HudCompassRose::sync(const HudFrame &f)
     setTint(f.color);
     resizeTo(size, size);
     setTransformOrigin(QQuickItem::Center);
-    place(std::round(f.W / 2) - size / 2, std::round(HudCompass::top(f)) + HudCompass::kHead - 4);
+    place(HudCompass::centreX(f) - size / 2, std::round(HudCompass::top(f)) + HudCompass::kHead - 4);
     setRotation(-f.pose.yaw * kRad);
     repaintIf(HudKey());
 }
@@ -920,7 +925,7 @@ void HudCompass::sync(const HudFrame &f)
     m_windText = wind ? u"%1 m/s"_s.arg(s.windSpeed, 0, 'f', 1) : QString();
 
     resizeTo(2 * (kRadius + kCompassSide), 2 * kRadius + kHead + 10);
-    place(std::round(f.W / 2) - kRadius - kCompassSide, std::round(top(f)));
+    place(centreX(f) - kRadius - kCompassSide, std::round(top(f)));
     repaintIf(HudKey() << qint64(m_track) << qint64(m_hasTrack) << qint64(m_home) << qint64(m_hasHome) << qint64(m_wp) << qint64(m_wind) << qint64(m_hasWind) << qint64(m_aim) << qint64(m_hasAim)
                        << m_homeText << m_wpText << m_eteText << m_windText << qint64(m_color.rgba()));
 }
