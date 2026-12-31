@@ -89,13 +89,11 @@ constexpr double kLookMinSweepS = 0.12;
 constexpr double kHomePoleM = 100;
 constexpr double kHomeRingM = 25;
 
-// Corridor (TrajectoryCorridor3D.js)
+// Predicted trajectory line (distinct mint-emerald green, compact time ticks scaled with speed)
 constexpr int kCorridorPoints = 40;
-constexpr double kHalfWidthNear = 1.0, kHalfWidthFar = 6.0;
 constexpr double kAltDrop = 1.2;
-constexpr double kStartOffset = -8;
 constexpr double kTickIntervalS = 5;
-constexpr float kBorderAlpha = 0.95f, kFillAlpha = 0.28f, kEndAlpha = 0.35f;
+constexpr float kBorderAlpha = 0.95f, kEndAlpha = 0.35f;
 
 // LTE cell sites
 constexpr double kCellPoleM = 10;
@@ -128,14 +126,14 @@ constexpr float kZeroPlaneOpacity = 0.45f;
 const QColor kZeroPlaneColour(0x8f, 0xb4, 0xc4);
 
 struct Palette {
-    QColor trail, route, activeLeg, home, ownship, traffic, circle, area, corridor, perimeter, poi;
+    QColor trail, route, activeLeg, trajectory, home, ownship, traffic, circle, area, corridor, perimeter, poi;
     QColor label;        // every label in this colour (invalid: the colour of its symbol)
     QColor labelHalo;
     float labelHaloPx;
 };
-const Palette kDark{QColor(0xff3b30), QColor(0x44ff44), QColor(0xd8ffd0), QColor(0xff8800), QColor(0xffffff), QColor(0xff2a2a),
+const Palette kDark{QColor(0xff3b30), QColor(0x44ff44), QColor(0xd8ffd0), QColor(0x00f5b8), QColor(0xff8800), QColor(0xffffff), QColor(0xff2a2a),
                     QColor(0x4488ff), QColor(0xff6600), QColor(0xcc44ff), QColor(0xffaa00), QColor(0xff66aa), QColor(), QColor(0, 0, 0, 217), 3.5f};
-const Palette kLight{QColor(0xe3261c), QColor(0x0a8f2a), QColor(0x05561b), QColor(0xd96a00), QColor(0x10324a), QColor(0xe3261c),
+const Palette kLight{QColor(0xe3261c), QColor(0x0a8f2a), QColor(0x05561b), QColor(0x00897b), QColor(0xd96a00), QColor(0x10324a), QColor(0xe3261c),
                      QColor(0x1c5fd8), QColor(0xd65400), QColor(0x9a2ccc), QColor(0xb87800), QColor(0xd02c78), QColor(0x0a37a6), QColor(0, 0, 0, 153), 1.6f};
 
 QColor segmentColour(const Palette &pal, const QString &segType)
@@ -1401,40 +1399,39 @@ private:
         const int n = int(pts.size());
         const QVector3D d0 = pts[1] - pts[0];
         const float l0 = std::max(1e-3f, std::hypot(d0.x(), d0.z()));
-        const float backX = -(d0.x() / l0) * float(kStartOffset), backZ = -(d0.z() / l0) * float(kStartOffset);
-        QColor col = pal.route;
-        std::vector<QVector3D> left(n), right(n);
+        // Scale lead-in with ground speed so slow vehicles do not push the line far ahead
+        const double startOff = -std::clamp(s.gs * 0.25, 1.0, 8.0);
+        const float backX = -(d0.x() / l0) * float(startOff), backZ = -(d0.z() / l0) * float(startOff);
+        // Distinct green from the mission route (pal.route)
+        const QColor col = pal.trajectory;
+        // Compact speed-scaled time ticks (5 s intervals) instead of a wide ribbon
+        const double tickHalfW = std::clamp(s.gs * 0.04, 0.25, 1.4);
+        std::vector<QVector3D> center(n);
         std::vector<float> fade(n);
         double nextTick = kTickIntervalS;
         for (int i = 0; i < n; ++i) {
-            const QVector3D d = i < n - 1 ? pts[i + 1] - pts[i] : pts[i] - pts[i - 1];
-            const float len = std::max(1e-3f, std::hypot(d.x(), d.z()));
-            const float px = -d.z() / len, pz = d.x() / len;   // starboard
             const float y = pts[i].y() - float(kAltDrop);
             const float cx = pts[i].x() + backX, cz = pts[i].z() + backZ;
+            center[i] = QVector3D(cx, y, cz);
             const double along = double(i) / (n - 1);
-            const double hw = kHalfWidthNear + (kHalfWidthFar - kHalfWidthNear) * along;
-            const double bank = path[std::size_t(i)].bank;
-            const float wH = float(hw * std::cos(bank)), wV = float(hw * std::sin(bank));
-            left[i] = QVector3D(cx + px * wH, y - wV, cz + pz * wH);
-            right[i] = QVector3D(cx - px * wH, y + wV, cz - pz * wH);
-            const double fadeOut = m_videoMode == 2 ? 1 : 1 - (1 - kEndAlpha) * along;   // in full over the picture
+            const double fadeOut = m_videoMode == 2 ? 1.0 : 1.0 - (1.0 - kEndAlpha) * along;
             const double fadeIn = std::min(i / 4.0, 1.0);
             fade[i] = float(fadeOut * fadeIn);
             if (path[std::size_t(i)].t >= nextTick - 1e-6) {
-                m_corridorLines.push_back(LineSeg::make(left[i], right[i], col, 2.5f, 0, 0, kBorderAlpha * fade[i]));
+                const QVector3D d = i < n - 1 ? pts[i + 1] - pts[i] : pts[i] - pts[i - 1];
+                const float len = std::max(1e-3f, std::hypot(d.x(), d.z()));
+                const float px = -d.z() / len, pz = d.x() / len;
+                const double bank = path[std::size_t(i)].bank;
+                const float wH = float(tickHalfW * std::cos(bank)), wV = float(tickHalfW * std::sin(bank));
+                const QVector3D lPt(cx + px * wH, y - wV, cz + pz * wH);
+                const QVector3D rPt(cx - px * wH, y + wV, cz - pz * wH);
+                m_corridorLines.push_back(LineSeg::make(lPt, rPt, col, 2.5f, 0.2f, 1.5f, kBorderAlpha * fade[i]));
                 nextTick += kTickIntervalS;
             }
         }
         for (int i = 1; i < n; ++i) {
             const float a = kBorderAlpha * 0.5f * (fade[i - 1] + fade[i]);
-            m_corridorLines.push_back(LineSeg::make(left[i - 1], left[i], col, 3, 0, 0, a));
-            m_corridorLines.push_back(LineSeg::make(right[i - 1], right[i], col, 3, 0, 0, a));
-            auto v = [&](const QVector3D &p, float f) {
-                return FillVertex{{p.x(), p.y(), p.z()}, {float(col.redF()), float(col.greenF()), float(col.blueF()), kFillAlpha * f}};
-            };
-            const FillVertex l0v = v(left[i - 1], fade[i - 1]), l1v = v(left[i], fade[i]), r0v = v(right[i - 1], fade[i - 1]), r1v = v(right[i], fade[i]);
-            m_corridorFill.insert(m_corridorFill.end(), {l0v, l1v, r1v, l0v, r1v, r0v});
+            m_corridorLines.push_back(LineSeg::make(center[i - 1], center[i], col, 3.5f, 0.25f, 2.0f, a));
         }
     }
 
