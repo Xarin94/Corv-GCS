@@ -33,7 +33,8 @@ public:
     ~FpvStream() override;
 
 public slots:
-    void start(const QString &url, int targetFps);
+    /// `run` comes back in the signals: one still on its way from the stream before is told by it.
+    void start(const QString &url, int targetFps, int run = 0);
     void stop();
     /// Width over height of the DJI camera's picture (telemetry): what to cut out of the
     /// controller's screen. 0: not known.
@@ -41,11 +42,11 @@ public slots:
 
 signals:
     /// Not started yet: what the pilot has to do for it.
-    void waiting(const QString &hint);
+    void waiting(const QString &hint, int run);
     /// The first picture of the stream is in the mailbox.
-    void started(const QString &description, int width, int height);
+    void started(const QString &description, int width, int height, int run);
     /// The stream could not start or ended on its own; error may be empty.
-    void ended(bool wasStarted, const QString &error);
+    void ended(bool wasStarted, const QString &error, int run);
 
 private:
     void onAccessUnit(const AccessUnit &au, qint64 timestampUs);
@@ -57,6 +58,7 @@ private:
 
     VideoSource *m_client = nullptr;
     DjiLive *m_live = nullptr;       // once made it stays: DJI Fly does not connect again by itself
+    int m_run = 0;
     bool m_djiScreen = false;
     double m_aspect = 0;
     VideoDecoder m_decoder;

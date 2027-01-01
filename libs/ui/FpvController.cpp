@@ -40,8 +40,8 @@ FpvController::FpvController(const VehicleHub *hub, QObject *parent) : QObject(p
     m_thread.setObjectName(u"video"_s);
     m_stream->moveToThread(&m_thread);
     connect(&m_thread, &QThread::finished, m_stream, &QObject::deleteLater);
-    connect(m_stream, &FpvStream::started, this, [this](const QString &description, int w, int h) {
-        if (!m_connecting) return;   // stopped meanwhile
+    connect(m_stream, &FpvStream::started, this, [this](const QString &description, int w, int h, int run) {
+        if (!m_connecting || run != m_run) return;   // stopped meanwhile
         m_connecting = false;
         m_connected = true;
         m_info = u"%1×%2 · %3"_s.arg(w).arg(h).arg(description);
@@ -50,13 +50,13 @@ FpvController::FpvController(const VehicleHub *hub, QObject *parent) : QObject(p
         emit changed();
         if (!quiet) showStatus(u"Stream connected"_s);
     });
-    connect(m_stream, &FpvStream::waiting, this, [this](const QString &hint) {
-        if (!m_connecting) return;
+    connect(m_stream, &FpvStream::waiting, this, [this](const QString &hint, int run) {
+        if (!m_connecting || run != m_run) return;
         m_hint = hint;
         if (!m_quiet) showStatus(hint, false, true);
     });
-    connect(m_stream, &FpvStream::ended, this, [this](bool wasStarted, const QString &error) {
-        if (!m_connecting && !m_connected) return;
+    connect(m_stream, &FpvStream::ended, this, [this](bool wasStarted, const QString &error, int run) {
+        if ((!m_connecting && !m_connected) || run != m_run) return;
         const bool unseen = std::exchange(m_quiet, false) || m_mode == 0;
         m_connecting = m_connected = false;
         m_mode = 0;
@@ -192,6 +192,19 @@ void FpvController::click()
     }
 }
 
+void FpvController::settingsChanged()
+{
+    emit urlChanged();
+    if ((!m_connecting && !m_connected) || (url() == m_startedUrl && fps() == m_startedFps)) return;
+    LOG_I("fpv") << "settings changed: from" << m_startedUrl << "to" << url();
+    // Back to the 3D view until the new one comes: DJI Fly may have to be told to start it
+    const bool seen = m_mode != 0 || connecting();
+    m_mode = 0;
+    m_aspectTimer.stop();
+    m_info.clear();
+    start(!seen);
+}
+
 void FpvController::setBackground(bool on)
 {
     if (on == m_background) return;
@@ -219,7 +232,10 @@ void FpvController::start(bool quiet)
     if (!quiet) showStatus(u"Connecting to camera..."_s);
     tellAspect();
     if (source() == Source::DjiScreen) m_aspectTimer.start();
-    QMetaObject::invokeMethod(m_stream, [s = m_stream, url = url(), fps = fps()] { s->start(url, fps); }, Qt::QueuedConnection);
+    m_startedUrl = url();
+    m_startedFps = fps();
+    ++m_run;
+    QMetaObject::invokeMethod(m_stream, [s = m_stream, url = m_startedUrl, fps = m_startedFps, run = m_run] { s->start(url, fps, run); }, Qt::QueuedConnection);
 }
 
 void FpvController::stop()

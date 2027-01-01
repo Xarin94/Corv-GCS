@@ -61,16 +61,17 @@ bool FpvStream::openDecoder(bool hardware)
     return false;
 }
 
-void FpvStream::start(const QString &url, int targetFps)
+void FpvStream::start(const QString &url, int targetFps, int run)
 {
     reset();
+    m_run = run;
     m_framePeriodMs = 1000.0 / std::clamp(targetFps, 1, 60);
     LOG_I("fpv") << "starting" << url << "at up to" << std::clamp(targetFps, 1, 60) << "fps";
     m_djiScreen = url == QLatin1String(AdbScreen::kUrl);
     if (m_djiScreen) m_client = new AdbScreen(this);
     else if (url == QLatin1String(DjiLive::kUrl)) m_client = m_live = m_live ? m_live : new DjiLive(this);
     else m_client = new RtspClient(url, this);
-    connect(m_client, &VideoSource::waiting, this, &FpvStream::waiting);
+    connect(m_client, &VideoSource::waiting, this, [this](const QString &hint) { emit waiting(hint, m_run); });
     connect(m_client, &VideoSource::playing, this, [this] {
         LOG_I("fpv") << "stream" << (m_client->codec() == VideoCodec::H265 ? "H265" : "H264") << "over" << m_client->transport().toUpper();
         if (openDecoder(true)) m_watchdog->start(kFirstFrameTimeoutMs);
@@ -91,7 +92,7 @@ void FpvStream::end(const QString &error)
     const bool was = m_started;
     LOG_W("fpv") << "stream ended" << (error.isEmpty() ? u"(closed by the camera)"_s : error);
     reset();
-    emit ended(was, error);
+    emit ended(was, error, m_run);
 }
 
 void FpvStream::onAccessUnit(const AccessUnit &au, qint64 timestampUs)
@@ -159,7 +160,7 @@ void FpvStream::show(VideoFramePtr f, qint64 arrivalMs)
     if (m_started) return;
     m_started = true;
     m_watchdog->stop();
-    emit started(m_decoder.description(), w, h);
+    emit started(m_decoder.description(), w, h, m_run);
 }
 
 } // namespace corv

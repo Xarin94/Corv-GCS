@@ -67,8 +67,8 @@ public:
     Q_INVOKABLE void stop();
     /// PEOPLE AND VEHICLES is on: the stream runs behind any view, and is tried again when it ends.
     void setBackground(bool on);
-    /// fpv-settings changed in SETUP -> CAMERA.
-    void settingsChanged() { emit urlChanged(); }
+    /// fpv-settings changed in SETUP -> CAMERA: a stream that is on, or being connected, starts again from there.
+    void settingsChanged();
 
 signals:
     void changed();
@@ -96,6 +96,9 @@ private:
     bool m_statusError = false;
     QTimer m_statusTimer, m_aspectTimer, m_retryTimer;
     double m_aspect = 0;
+    QString m_startedUrl;            // what the stream was started with
+    int m_startedFps = 0;
+    int m_run = 0;                   // the signals of an earlier start are not this one's
 };
 
 } // namespace corv

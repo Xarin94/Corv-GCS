@@ -316,7 +316,7 @@ The video for the [FPV button](flight-screen.md#fpv-video):
 
 | Field | |
 |-------|---|
-| **SOURCE** | *DJI Fly live stream (USB)*, the standard one: the [camera's picture alone](dji.md#live-view) from a DJI controller on the USB cable. *RTSP camera*: SIYI and similar, on the network. *Auto*: the first while the telemetry of the DJI controller comes over the cable, the second otherwise. *DJI controller screen (USB)*: the screen, with the figures and buttons of DJI Fly on it. |
+| **SOURCE** | *DJI Fly live stream (USB)*, the standard one: the [camera's picture alone](dji.md#live-view) from a DJI controller on the USB cable. *RTSP camera*: SIYI and similar, on the network. *Auto*: the first while the telemetry of the DJI controller comes over the cable, the second otherwise. *DJI controller screen (USB)*: the screen, with the figures and buttons of DJI Fly on it. Changed while the video is on, it goes over to the new one at once. |
 | **ADDRESS** | The address in use. For DJI Fly it is the one to write there, `rtmp://127.0.0.1:1935/live/dji`; for a camera the one the three fields below make, `rtsp://IP:PORT/PATH`. It can be selected and copied. |
 | **IP ADDRESS**, **RTSP PORT**, **STREAM PATH** | Of an RTSP camera only: 192.168.144.25, 8554 and /main.264, those of SIYI. |
 | **TARGET FPS** | 30 (1–60): the most frames shown a second. A stream that sends more is decoded in full and thinned out. |
