@@ -22,6 +22,12 @@ Window {
     onHeightChanged: Theme.winH = height
     Component.onCompleted: { Theme.winW = width; Theme.winH = height }
 
+    function openSetup(pageName) {
+        setupPage.current = pageName
+        header.currentTab = 2
+    }
+    function openLinkSetup() { openSetup(Vehicle.linkType === "LTE" ? "CELLULAR LINK" : "CONNECTION") }
+
     // 100% Full-Bleed Flight Data workspace (renders behind floating islands & dock!)
     FlightDataView {
         id: flightView
@@ -31,6 +37,9 @@ Window {
         windowHeight: win.height
         windowTop: 0
         z: 0
+        onBattRequested: batteryPanel.open = !batteryPanel.open
+        onGnssRequested: win.openSetup("RTK / GPS INJECT")
+        onLinkRequested: win.openLinkSetup()
     }
 
     // Framed workspaces (Flight Plan, Setup, Sys Config) safely clear top islands & bottom dock
@@ -78,14 +87,8 @@ Window {
         onToggleHorizonLock: flightView.hud.pitchLocked = !flightView.hud.pitchLocked
         onOpenUpdate: updateDialog.open = true
         onPaletteRequested: commandPalette.open ? commandPalette.close() : commandPalette.show()
-        onLinkRequested: {
-            setupPage.current = Vehicle.linkType === "LTE" ? "CELLULAR LINK" : "CONNECTION"
-            header.currentTab = 2
-        }
-        onGnssRequested: {
-            setupPage.current = "RTK / GPS INJECT"
-            header.currentTab = 2
-        }
+        onLinkRequested: win.openLinkSetup()
+        onGnssRequested: win.openSetup("RTK / GPS INJECT")
         battOpen: batteryPanel.open
         onBattRequested: batteryPanel.open = !batteryPanel.open
         onEkfRequested: {
@@ -154,7 +157,7 @@ Window {
         objectName: "commandPalette"
         z: 92
         onOpenTab: (i) => header.openTab(i)
-        onOpenSetup: (pageName) => { setupPage.current = pageName; header.currentTab = 2 }
+        onOpenSetup: (pageName) => win.openSetup(pageName)
         onOpenLens: (tabKey) => { header.currentTab = 0; flightView.openLens(tabKey) }
         onToggleTheme: { Theme.light = !Theme.light; flightView.scene.lightTheme = Theme.light }
         onToggleBattery: batteryPanel.open = !batteryPanel.open

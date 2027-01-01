@@ -8,6 +8,7 @@
 #pragma once
 
 #include "core/Geo.h"
+#include "vehicle/Proximity.h"
 
 #include <QColor>
 #include <QString>
@@ -223,6 +224,7 @@ struct VehicleState {
 
     std::optional<double> rangefinderDist;
     bool rangefinderNoContact = false;   // it is there and sees no ground (Ecosystem::rangeOverMaxIsNothing)
+    ProximityReadings proximity;         // what rangefinders and proximity sensors have in reach
 
     // NAV_CONTROLLER_OUTPUT
     double navRoll = 0, navPitch = 0, navBearing = 0, targetBearing = 0, wpDist = 0;

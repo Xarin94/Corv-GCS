@@ -31,7 +31,7 @@ This page goes through it element by element.
 | Bottom right, beside the right column | The view buttons (FPV, satellite, 1P / 3P, horizon lock, trajectory) and the FPS | [View buttons](#view-buttons) |
 | Centre | The Basic-T HUD over the 3D view | [The HUD](#the-hud) |
 | Right | The right column: FLIGHT (2-column Speed/Altitude matrix), NAVIGATION, TRAFFIC, CELLULAR LINK | [Right column](#right-column) |
-| Top left | Annunciators: red warnings (pulsing), amber cautions (3× onset pulse, then steady) | [Annunciators](#annunciators) |
+| Top left | Annunciators: red warnings (pulsing), amber cautions (3× onset pulse, then steady), PROXIMITY in yellow | [Annunciators](#annunciators) |
 | Under the annunciators | Zone flags: NO-FLY, MAX n m, ALT LIMIT, when RESTRICTED ZONES is on | [Restricted zones](#restricted-zones) |
 | Left edge | EKF STATUS tab; open, a bar with three charts of the estimator's last 20 s | [EKF status](#ekf-status) |
 | Left edge, under it | SENSORS tab; open, the readings of the vehicle's own sensors | [Sensors](#sensors) |
@@ -256,7 +256,11 @@ At the top left, one pill per condition flags anything wrong: red
 **warnings** first, amber **cautions** under them, then the [restricted zone](#restricted-zones) flags. They are the conditions Mission Planner checks, read from `SYS_STATUS` sensor health,
 `HEARTBEAT`, `EKF_STATUS_REPORT`, `VIBRATION`, `GPS_RAW_INT`, `RADIO_STATUS` and the autopilot's text
 messages (a text-triggered flag holds 10 s). Some carry a live value under the label (satellites,
-HDOP, RSSI or link quality).
+HDOP, RSSI or link quality, battery charge and voltage, EKF variance).
+
+The battery, EKF, GPS and link flags also have buttons: **RTL Now** (battery and EKF, while the vehicle
+is armed and takes commands) sends it home at once, **Cells**, **Open EKF**, **GNSS** and **Link** open
+the page with the detail.
 
 **Warnings** (red):
 
@@ -266,7 +270,7 @@ HDOP, RSSI or link quality).
 | **RC** | RC receiver unhealthy, radio / throttle failsafe |
 | **GPS GLITCH** | the EKF reports the GPS glitching |
 | **GPS JAM** / **SPOOF** | the GNSS receiver reports jamming / spoofing |
-| **GPS** | GPS unhealthy or no fix |
+| **GPS** | GPS unhealthy, no fix, or no more data from a receiver that was sending |
 | **VIBE** | vibration above 60 m/s², or accelerometer clipping (held 10 s) |
 | **IMU**, **COMPASS**, **BARO**, **AHRS**, **AIRSPD**, **MOTOR** | that sensor or subsystem reported unhealthy |
 | **FENCE** | geofence breached |
@@ -287,6 +291,14 @@ HDOP, RSSI or link quality).
 | **LOG** | onboard logging failing |
 | **LIDAR**, **OPT FLOW**, **PROX** | rangefinder, optical flow, proximity sensor unhealthy |
 
+**PROXIMITY** (yellow) is not a fault: a rangefinder or a proximity sensor has something in reach. It
+lists every direction where that is so (FORWARD, FORWARD RIGHT… BACK, UP, DOWN) with the distance as it
+comes, the nearest one when several sensors look the same way, and goes when nothing is nearer than the
+sensor's own maximum (`max_distance`) or the sensor has been silent for 3 s. `< 0.20 m` means closer than
+the sensor can measure. It reads `DISTANCE_SENSOR` and `OBSTACLE_DISTANCE`, so a sensor with a long reach
+shows it early and a downward rangefinder shows the ground itself, parked too. A click hides the
+directions in reach now, each until it is out of reach.
+
 A warning hides its own milder caution (EKF, VIBE, GPS → 2D FIX / HDOP, BATT → BATT LOW, LINK), so a
 fault never shows twice. The ArduPilot pages on
 [pre-arm checks](https://ardupilot.org/copter/docs/common-prearm-safety-checks.html),
@@ -294,7 +306,7 @@ fault never shows twice. The ArduPilot pages on
 [EKF](https://ardupilot.org/copter/docs/common-apm-navigation-extended-kalman-filter-overview.html)
 explain each one.
 
-**Click a flag to silence it**: it stays hidden until the next connection. Silencing a warning also
+**Click a flag to silence it**: it stays hidden until the next connection (PROXIMITY: see above). Silencing a warning also
 hides its milder caution; silencing a caution still lets the warning through if the condition gets
 worse. In the demo flight (no vehicle) a random flag lights now and then, to show where they appear.
 
@@ -351,8 +363,7 @@ sits at the bottom left.
 Above a height limit the **TERR ALT** figure flashes red as well. Click a flag to silence it until the
 next connection.
 
-**Arming inside a zone** brings a second alarm: a banner under the mode banner for 10 s (a click
-closes it) and the same line in the HUD messages — red **ARMED IN A NO-FLY ZONE** with the zone's
+**Arming inside a zone** also writes a line in the HUD messages — red **ARMED IN A NO-FLY ZONE** with the zone's
 name, amber **ARMED IN A RESTRICTED ZONE** where conditions apply, amber **ARMED UNDER A n m
 CEILING** in a zone that allows less than the general limit. It is raised by the vehicle arming,
 whether from the GCS or from the radio, not by connecting to a vehicle that is already armed.
@@ -452,7 +463,7 @@ says what levels to worry about.
   land).
 - **Zone arming alarm**: with [RESTRICTED ZONES](#restricted-zones) on, arming inside a zone shows
   ARMED IN A NO-FLY ZONE (red), ARMED IN A RESTRICTED ZONE or ARMED UNDER A n m CEILING (amber)
-  under the mode banner for 10 s.
+  among the messages; the zone's flag is with the annunciators.
 - **Command result toast**: every command the autopilot answers (`COMMAND_ACK`) shows briefly as
   `COMMAND: RESULT` — green ACCEPTED / IN_PROGRESS, red DENIED / FAILED / TEMPORARILY_REJECTED.
 

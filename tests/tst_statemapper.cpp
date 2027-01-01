@@ -8,6 +8,7 @@
 #include <QtEndian>
 #include <algorithm>
 #include <cstring>
+#include <initializer_list>
 #include <iterator>
 
 using namespace corv;
@@ -67,6 +68,59 @@ private slots:
         };
         QCOMPARE(alt(ADSB_ALTITUDE_TYPE_PRESSURE_QNH), 3000.0);
         QVERIFY(std::abs(alt(ADSB_ALTITUDE_TYPE_GEOMETRIC) - (3000 - geoid::undulation(46, 11))) < 0.01);
+    }
+
+    void proximity()
+    {
+        StateMapper mapper;
+        VehicleState s;
+        mavlink_message_t m;
+        const float q[4] = {};
+        const auto sensor = [&](int id, int orientation, int cm, std::int64_t t, int quality = 0) {
+            mavlink_msg_distance_sensor_pack(1, 1, &m, 0, 20, 4000, std::uint16_t(cm), MAV_DISTANCE_SENSOR_LASER, std::uint8_t(id),
+                                             std::uint8_t(orientation), 0, 0, 0, q, std::uint8_t(quality));
+            mapper.apply(msgAt(m, t), s);
+        };
+        const auto seen = [&](std::int64_t t) {
+            QStringList l;
+            for (const ProximityReading &r : s.proximity.nearest(t)) l << directionName(r.direction) + ' ' + r.text();
+            return l.join(u", ");
+        };
+        // ArduPilot sends the maximum itself where there is nothing, a rangefinder can go over it
+        sensor(10, MAV_SENSOR_ROTATION_NONE, 4000, 10000);
+        sensor(0, MAV_SENSOR_ROTATION_PITCH_270, 4500, 10000);
+        QCOMPARE(seen(10000), QString());
+        sensor(0, MAV_SENSOR_ROTATION_PITCH_270, 180, 10100);
+        sensor(17, MAV_SENSOR_ROTATION_YAW_315, 320, 10100);
+        QCOMPARE(seen(10200), QStringLiteral("FORWARD LEFT 3.2 m, DOWN 1.8 m"));
+        // Two in one direction: the nearer. Closer than it can measure. 0 and an invalid signal: no reading
+        sensor(1, MAV_SENSOR_ROTATION_PITCH_270, 95, 10200);
+        sensor(17, MAV_SENSOR_ROTATION_YAW_315, 12, 10200);
+        QCOMPARE(seen(10200), QStringLiteral("FORWARD LEFT < 0.20 m, DOWN 0.95 m"));
+        sensor(1, MAV_SENSOR_ROTATION_PITCH_270, 0, 10300);
+        sensor(17, MAV_SENSOR_ROTATION_YAW_315, 300, 10300, 1);
+        QCOMPARE(seen(10300), QStringLiteral("DOWN 1.8 m"));
+        QCOMPARE(seen(10100 + ProximityReadings::kStaleMs), QString());   // not repeated: gone
+        // An orientation without a name is left out
+        sensor(3, MAV_SENSOR_ROTATION_PITCH_315, 300, 20000);
+        QCOMPARE(seen(20000), QString());
+
+        // A ring of 5 degree sectors: 350 and 20 degrees are forward, 90 right; 0 is touching, 65535 not known
+        const auto ring = [&](std::initializer_list<std::pair<int, int>> at, int frame, std::int64_t t) {
+            std::uint16_t cm[72];
+            std::fill(std::begin(cm), std::end(cm), std::uint16_t(1001));
+            for (const auto &[deg, v] : at) cm[deg / 5] = std::uint16_t(v);
+            mavlink_msg_obstacle_distance_pack(1, 1, &m, 0, MAV_DISTANCE_SENSOR_LASER, cm, 5, 20, 1000, 5.f, 0.f, std::uint8_t(frame));
+            mapper.apply(msgAt(m, t), s);
+        };
+        ring({{350, 700}, {20, 640}, {90, 0}, {180, 65535}}, MAV_FRAME_BODY_FRD, 30000);
+        QCOMPARE(seen(30000), QStringLiteral("FORWARD 6.4 m, RIGHT < 0.20 m"));
+        ring({}, MAV_FRAME_BODY_FRD, 30100);
+        QCOMPARE(seen(30100), QString());
+        // Counted from north while the nose looks east: what is east is forward
+        s.yaw = 1.5707963;
+        ring({{90, 500}}, MAV_FRAME_GLOBAL, 30200);
+        QCOMPARE(seen(30200), QStringLiteral("FORWARD 5.0 m"));
     }
 
     void rpmSensors()

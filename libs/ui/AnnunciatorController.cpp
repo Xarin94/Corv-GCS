@@ -70,24 +70,41 @@ const QHash<QString, QVariantList> &glyphTable()
 // clang-format on
 
 enum Level { Warn, Caut };
+using Value = AnnunciatorController::Value;
+
 struct Alert {
     const char *id;
     Level lvl;
     const char *icon, *label, *title;
-    int val = 0;                 // 0 none, 1 link, 2 GPS sats + HDOP, 3 HDOP
-    const char *demoVal = nullptr;
+    Value val = Value::None;
+    const char *demoVal = nullptr;   // lines; a tab sets what follows at the right edge
 };
+
+/// The page a card's button opens: where the operator sees more of the same thing.
+const char *pageOf(Value v)
+{
+    switch (v) {
+    case Value::Link: return "link";
+    case Value::Gps:
+    case Value::Hdop: return "gnss";
+    case Value::Battery: return "batt";
+    case Value::Ekf: return "ekf";
+    default: return "";
+    }
+}
+
+const QString kNear = u"near"_s;
 
 // Display order within each list: a fault always appears in the same slot
 const Alert kAlerts[] = {
     {"failsafe", Warn, "failsafe", "FAILSAFE", "Autopilot in failsafe (system status CRITICAL / EMERGENCY)"},
-    {"linkLost", Warn, "link", "LINK", "No heartbeat for 3 s", 1, "RSSI --"},
+    {"linkLost", Warn, "link", "LINK", "No heartbeat for 3 s", Value::Link, "RSSI --"},
     {"rc", Warn, "rc", "RC", "RC receiver unhealthy / radio failsafe"},
-    {"ekf", Warn, "ekf", "EKF", "EKF variance > 0.8"},
-    {"gpsGlitch", Warn, "glitch", "GPS GLITCH", "EKF reports GPS glitching", 2, "7 SAT\nHDOP 2.8"},
-    {"gpsJam", Warn, "jam", "GPS JAM", "GNSS receiver reports signal jamming", 2, "4 SAT\nHDOP 4.6"},
-    {"gpsSpoof", Warn, "spoof", "SPOOF", "GNSS receiver reports signal spoofing", 2, "12 SAT\nHDOP 0.9"},
-    {"gps", Warn, "gps", "GPS", "GPS unhealthy or no fix", 2, "3 SAT\nHDOP 9.9"},
+    {"ekf", Warn, "ekf", "EKF", "EKF variance > 0.8", Value::Ekf, "VARIANCE 0.92"},
+    {"gpsGlitch", Warn, "glitch", "GPS GLITCH", "EKF reports GPS glitching", Value::Gps, "7 SAT\nHDOP 2.8"},
+    {"gpsJam", Warn, "jam", "GPS JAM", "GNSS receiver reports signal jamming", Value::Gps, "4 SAT\nHDOP 4.6"},
+    {"gpsSpoof", Warn, "spoof", "SPOOF", "GNSS receiver reports signal spoofing", Value::Gps, "12 SAT\nHDOP 0.9"},
+    {"gps", Warn, "gps", "GPS", "GPS unhealthy, silent or no fix", Value::Gps, "3 SAT\nHDOP 9.9"},
     {"vibe", Warn, "vibe", "VIBE", "Vibration > 60 or accelerometer clipping"},
     {"imu", Warn, "imu", "IMU", "Gyro / accelerometer unhealthy"},
     {"mag", Warn, "mag", "COMPASS", "Compass unhealthy"},
@@ -95,24 +112,26 @@ const Alert kAlerts[] = {
     {"ahrs", Warn, "ahrs", "AHRS", "Attitude estimate unhealthy"},
     {"aspd", Warn, "aspd", "AIRSPD", "Airspeed sensor unhealthy"},
     {"motor", Warn, "motor", "MOTOR", "Motor output unhealthy"},
-    {"batt", Warn, "batt", "BATT", "Battery unhealthy / critical / failsafe"},
+    {"batt", Warn, "batt", "BATT", "Battery unhealthy / critical / failsafe", Value::Battery, "12% · 13.6V"},
     {"fence", Warn, "fence", "FENCE", "Geofence breach"},
 
-    {"ekfVar", Caut, "ekf", "EKF", "EKF variance > 0.5"},
+    {"ekfVar", Caut, "ekf", "EKF", "EKF variance > 0.5", Value::Ekf, "VARIANCE 0.61"},
     {"vibeHi", Caut, "vibe", "VIBE", "Vibration > 30"},
-    {"gps2d", Caut, "gps", "2D FIX", "GPS 2D fix only", 2, "5 SAT\nHDOP 3.1"},
-    {"hdop", Caut, "gps", "HDOP", "GPS HDOP > 2.0", 3, "HDOP 2.6"},
+    {"gps2d", Caut, "gps", "2D FIX", "GPS 2D fix only", Value::Gps, "5 SAT\nHDOP 3.1"},
+    {"hdop", Caut, "gps", "HDOP", "GPS HDOP > 2.0", Value::Hdop, "HDOP 2.6"},
     {"prearm", Caut, "prearm", "PREARM", "Pre-arm checks failing"},
     {"magCal", Caut, "cal", "MAG CAL", "Compass calibration in progress"},
     {"imuCal", Caut, "cal", "IMU CAL", "Accelerometer / gyro calibration in progress"},
     {"baroCal", Caut, "cal", "BARO CAL", "Barometer calibration in progress"},
-    {"battLow", Caut, "batt", "BATT LOW", "Battery low"},
-    {"linkWeak", Caut, "link", "LINK", "Telemetry link quality < 50% or RSSI low", 1, "RSSI 41"},
+    {"battLow", Caut, "batt", "BATT LOW", "Battery low", Value::Battery, "24% · 14.4V"},
+    {"linkWeak", Caut, "link", "LINK", "Telemetry link quality < 50% or RSSI low", Value::Link, "RSSI 41"},
     {"terrain", Caut, "terrain", "TERRAIN", "Terrain data unhealthy / missing"},
     {"logging", Caut, "log", "LOG", "Onboard logging unhealthy"},
     {"lidar", Caut, "lidar", "LIDAR", "Rangefinder unhealthy"},
     {"flow", Caut, "flow", "OPT FLOW", "Optical flow unhealthy"},
     {"prox", Caut, "prox", "PROX", "Proximity sensor unhealthy"},
+    {"near", Caut, "prox", "PROXIMITY", "A rangefinder or a proximity sensor has something in reach: where, and how far",
+     Value::Near, "FORWARD\t3.2 m\nDOWN\t1.8 m"},
 };
 
 // MAV_SYS_STATUS_SENSOR bits
@@ -129,6 +148,7 @@ constexpr double kHdopUnknown = 99.9;   // GpsReceivers: the receiver does not r
 constexpr int kLinkWeakPct = 50, kRssiWeak = 60;   // RADIO_STATUS rssi is 0-254
 constexpr std::int64_t kStaleMs = 5000, kHeartbeatLostMs = 3000, kClipHoldMs = 10000, kTextHoldMs = 10000;
 constexpr std::int64_t kDemoOnMs = 3200, kDemoOffMs = 1000;
+constexpr std::int64_t kNearHoldMs = 700;   // at the edge of its reach a sensor sees and does not, in turns
 
 // STATUSTEXT → alert, first match wins; "cleared" texts are excluded up front
 const std::vector<std::pair<QRegularExpression, const char *>> &textRules()
@@ -170,17 +190,81 @@ const QHash<QString, QStringList> &twins()
     return t;
 }
 
-QString valueOf(int kind, const VehicleState &s)
+struct BatteryGrade {
+    int pct = -1;      // as the vehicle tells, else from the voltage; -1: not known
+    int level = 0;     // 0 good or not known, 1 low, 2 critical
+};
+
+/// Same thresholds as BatteryState.qml (per-cell voltage and percentage derived from the same span)
+BatteryGrade batteryGrade(const VehicleState &s)
+{
+    const auto &st = Settings::instance();
+    const double vMin = st.value(u"bat-cell-vmin"_s, 3.30).toDouble();
+    const double vMax = st.value(u"bat-cell-vmax"_s, 4.20).toDouble();
+    const double vWarn = st.value(u"bat-cell-vwarn"_s, 3.50).toDouble();
+    const double vCrit = st.value(u"bat-cell-vcrit"_s, 3.30).toDouble();
+    const int fixedCells = std::clamp(st.value(u"bat-cells"_s, 0).toInt(), 0, 24);
+    const int cells = s.batteryCells > 0 ? s.batteryCells : fixedCells;
+    const double vSpan = std::max(0.1, vMax - vMin);
+    const double critFrac = std::clamp((vCrit - vMin) / vSpan, 0.18, 0.80);
+    const double warnFrac = std::clamp((vWarn - vMin) / vSpan, critFrac + 0.16, 0.92);
+    const double vCell = (s.batteryVoltage > 0 && cells > 0) ? s.batteryVoltage / cells : 0.0;
+    BatteryGrade g;
+    g.pct = s.batteryRemaining >= 0 ? s.batteryRemaining
+          : (vCell > 0 ? int(std::lround(std::clamp((vCell - vMin) / vSpan * 100.0, 0.0, 100.0))) : -1);
+    if ((vCell > 0 && vCell <= vCrit) || (g.pct >= 0 && g.pct / 100.0 <= critFrac)) g.level = 2;
+    else if ((vCell > 0 && vCell <= vWarn) || (g.pct >= 0 && g.pct / 100.0 <= warnFrac)) g.level = 1;
+    return g;
+}
+
+QString valueOf(Value kind, const VehicleState &s)
 {
     switch (kind) {
-    case 1: return s.rssi && !ecosystemOf(s).signalInPercent ? u"RSSI %1"_s.arg(*s.rssi) : u"LQ %1%"_s.arg(std::lround(s.linkQuality));
-    case 2: return u"%1 SAT\nHDOP %2"_s.arg(s.gpsNumSat).arg(s.gpsHdop, 0, 'f', 1);
-    case 3: return u"HDOP %1"_s.arg(s.gpsHdop, 0, 'f', 1);
+    case Value::Link: return s.rssi && !ecosystemOf(s).signalInPercent ? u"RSSI %1"_s.arg(*s.rssi) : u"LQ %1%"_s.arg(std::lround(s.linkQuality));
+    case Value::Gps:
+        if (wallMs() - s.gpsDataTime >= kStaleMs) return u"NO DATA"_s;
+        return u"%1 SAT\nHDOP %2"_s.arg(s.gpsNumSat).arg(s.gpsHdop, 0, 'f', 1);
+    case Value::Hdop: return u"HDOP %1"_s.arg(s.gpsHdop, 0, 'f', 1);
+    case Value::Battery: {
+        QStringList parts;
+        if (const int pct = batteryGrade(s).pct; pct >= 0) parts << u"%1%"_s.arg(pct);
+        if (s.batteryVoltage > 0) parts << u"%1V"_s.arg(s.batteryVoltage, 0, 'f', 1);
+        return parts.join(u" · "_s);
+    }
+    case Value::Ekf: return wallMs() - s.ekfDataTime < kStaleMs ? u"VARIANCE %1"_s.arg(s.ekfVariance, 0, 'f', 2) : QString();
     default: return {};
     }
 }
 
 } // namespace
+
+// ── The cards as a model ─────────────────────────────────────────────────────
+
+void AnnunciatorModel::sync(const QVariantList &list)
+{
+    const auto idAt = [](const QVariantList &l, qsizetype i) { return l[i].toMap().value(u"id"_s).toString(); };
+    QSet<QString> wanted;
+    for (qsizetype i = 0; i < list.size(); ++i) wanted.insert(idAt(list, i));
+    for (qsizetype i = m_items.size() - 1; i >= 0; --i) {
+        if (wanted.contains(idAt(m_items, i))) continue;
+        beginRemoveRows({}, int(i), int(i));
+        m_items.removeAt(i);
+        endRemoveRows();
+    }
+    // What is left is in the order of the table, as the new list is
+    for (qsizetype i = 0; i < list.size(); ++i) {
+        if (i >= m_items.size() || idAt(m_items, i) != idAt(list, i)) {
+            beginInsertRows({}, int(i), int(i));
+            m_items.insert(i, list[i]);
+            endInsertRows();
+        } else if (m_items[i] != list[i]) {
+            m_items[i] = list[i];
+            emit dataChanged(index(int(i)), index(int(i)));
+        }
+    }
+}
+
+// ── AnnunciatorController ────────────────────────────────────────────────────
 
 AnnunciatorController::AnnunciatorController(VehicleHub *hub, QObject *parent) : QObject(parent), m_hub(hub)
 {
@@ -190,6 +274,7 @@ AnnunciatorController::AnnunciatorController(VehicleHub *hub, QObject *parent) :
     connect(m_hub, &VehicleHub::connectionChanged, this, [this](bool connected, const QString &) {
         if (!connected) return;
         m_silenced.clear();
+        m_nearHidden.clear();
         update();
     });
     // Another vehicle on screen: its clipping is not compared with the other's, and what was said of that one goes
@@ -198,6 +283,8 @@ AnnunciatorController::AnnunciatorController(VehicleHub *hub, QObject *parent) :
         m_lastClipChange = 0;
         m_timed.clear();
         m_silenced.clear();
+        m_near.clear();
+        m_nearHidden.clear();
         update();
     }, Qt::QueuedConnection);
     m_timer.setInterval(100);
@@ -221,6 +308,12 @@ void AnnunciatorController::silence(const QString &id)
 {
     if (id.isEmpty()) return;
     LOG_I("annun") << "silenced by the operator:" << id;
+    if (id == kNear && !m_hub->snapshot()->isDemo()) {
+        // Only what is in reach now: the same wall next time, or another side, is news again
+        for (const auto &[direction, n] : m_near) m_nearHidden.insert(direction);
+        update();
+        return;
+    }
     m_silenced.insert(id);
     for (const QString &t : twins().value(id)) m_silenced.insert(t);
     if (id == m_demoId) {
@@ -228,6 +321,23 @@ void AnnunciatorController::silence(const QString &id)
         m_demoNextAt = wallMs() + kDemoOffMs;
     }
     update();
+}
+
+void AnnunciatorController::stepNear(const VehicleState &s, std::int64_t now)
+{
+    if (s.connected)
+        for (const ProximityReading &r : s.proximity.nearest(now)) m_near.insert_or_assign(r.direction, Near{r, now});
+    std::erase_if(m_near, [&](const auto &n) { return !s.connected || now - n.second.seen > kNearHoldMs; });
+    m_nearHidden.removeIf([this](int direction) { return !m_near.contains(direction); });
+}
+
+QString AnnunciatorController::valueText(Value kind, const VehicleState &s) const
+{
+    if (kind != Value::Near) return valueOf(kind, s);
+    QStringList lines;
+    for (const auto &[direction, n] : m_near)
+        if (!m_nearHidden.contains(direction)) lines << directionName(direction) + '\t'_L1 + n.reading.text();
+    return lines.join('\n'_L1);
 }
 
 QSet<QString> AnnunciatorController::evaluate(std::int64_t now)
@@ -251,7 +361,9 @@ QSet<QString> AnnunciatorController::evaluate(std::int64_t now)
         if (!m_demoId.isEmpty()) on.insert(m_demoId);
         return unsilenced();
     }
+    stepNear(s, now);
     if (!s.connected) return unsilenced();
+    if (m_near.size() > std::size_t(m_nearHidden.size())) on.insert(kNear);
 
     const bool hbFresh = now - s.lastHeartbeatTime < kHeartbeatLostMs;
     if (s.lastHeartbeatTime && !hbFresh) on.insert(u"linkLost"_s);
@@ -287,30 +399,15 @@ QSet<QString> AnnunciatorController::evaluate(std::int64_t now)
         if (s.gpsFix < 2) on.insert(u"gps"_s);
         else if (s.gpsFix == 2) on.insert(u"gps2d"_s);
         else if (s.gpsHdop > kHdopCaut && s.gpsHdop < kHdopUnknown) on.insert(u"hdop"_s);
+    } else if (s.gpsDataTime && hbFresh) {
+        on.insert(u"gps"_s);   // the vehicle talks, its receiver does not any more; one without GPS never did
     }
     if (now - s.gnssIntegrityTime < kStaleMs) {
         if (s.gnssJamming >= 2) on.insert(u"gpsJam"_s);   // mitigated or detected
         if (s.gnssSpoofing >= 2) on.insert(u"gpsSpoof"_s);
     }
     if (s.magCalTime && now - s.magCalTime < kStaleMs) on.insert(u"magCal"_s);
-    {
-        // Same thresholds as BatteryState.qml (per-cell voltage and percentage derived from the same span)
-        const auto &st = Settings::instance();
-        const double vMin = st.value(u"bat-cell-vmin"_s, 3.30).toDouble();
-        const double vMax = st.value(u"bat-cell-vmax"_s, 4.20).toDouble();
-        const double vWarn = st.value(u"bat-cell-vwarn"_s, 3.50).toDouble();
-        const double vCrit = st.value(u"bat-cell-vcrit"_s, 3.30).toDouble();
-        const int fixedCells = std::clamp(st.value(u"bat-cells"_s, 0).toInt(), 0, 24);
-        const int cells = s.batteryCells > 0 ? s.batteryCells : fixedCells;
-        const double vSpan = std::max(0.1, vMax - vMin);
-        const double critFrac = std::clamp((vCrit - vMin) / vSpan, 0.18, 0.80);
-        const double warnFrac = std::clamp((vWarn - vMin) / vSpan, critFrac + 0.16, 0.92);
-        const double vCell = (s.batteryVoltage > 0 && cells > 0) ? s.batteryVoltage / cells : 0.0;
-        const int pct = s.batteryRemaining >= 0 ? s.batteryRemaining
-                      : (vCell > 0 ? int(std::lround(std::clamp((vCell - vMin) / vSpan * 100.0, 0.0, 100.0))) : -1);
-        if ((vCell > 0 && vCell <= vCrit) || (pct >= 0 && pct / 100.0 <= critFrac)) on.insert(u"batt"_s);
-        else if ((vCell > 0 && vCell <= vWarn) || (pct >= 0 && pct / 100.0 <= warnFrac)) on.insert(u"battLow"_s);
-    }
+    if (const int level = batteryGrade(s).level) on.insert(level == 2 ? u"batt"_s : u"battLow"_s);
     // Link quality only exists where SYS_STATUS does (MSP never sends it)
     const bool lqWeak = now - s.sysStatusTime < kStaleMs && s.linkQuality < kLinkWeakPct;
     if (hbFresh && (lqWeak || (s.rssi && *s.rssi < kRssiWeak))) on.insert(u"linkWeak"_s);
@@ -353,11 +450,23 @@ void AnnunciatorController::update()
     for (const Alert &a : kAlerts) {
         const QString id = QLatin1String(a.id);
         if (!on.contains(id)) continue;
+        // "FORWARD\t3.2 m": the names on the left of the card, the figures at its right edge
+        QStringList left, right;
+        const QString value = demo ? QString::fromUtf8(a.demoVal ? a.demoVal : "") : valueText(a.val, *snap);
+        for (const QString &line : value.split('\n'_L1)) {
+            left << line.section('\t'_L1, 0, 0);
+            if (line.contains('\t'_L1)) right << line.section('\t'_L1, 1);
+        }
+        const bool near = a.val == Value::Near;
         const QVariantMap item{{u"id"_s, id},
                                {u"label"_s, QLatin1String(a.label)},
                                {u"icon"_s, QLatin1String(a.icon)},
-                               {u"title"_s, u"%1\nClick to silence until the next connection"_s.arg(QLatin1String(a.title))},
-                               {u"value"_s, a.val ? (demo ? QString::fromUtf8(a.demoVal ? a.demoVal : "") : valueOf(a.val, *snap)) : QString()}};
+                               {u"title"_s, (near ? u"%1\nClick to hide it until that is out of reach"_s
+                                                  : u"%1\nClick to silence until the next connection"_s).arg(QLatin1String(a.title))},
+                               {u"value"_s, left.join('\n'_L1)},
+                               {u"figures"_s, right.join('\n'_L1)},
+                               {u"tone"_s, near ? u"yellow"_s : QString()},
+                               {u"page"_s, demo ? QString() : QLatin1String(pageOf(a.val))}};
         (a.lvl == Warn ? warns : cauts) << item;
     }
     // Changes go to the debug log (not the demo's)
@@ -368,7 +477,8 @@ void AnnunciatorController::update()
             if (was == is) continue;
             const QString lvl = a.lvl == Warn ? u"warning"_s : u"caution"_s;
             if (is) {
-                const QString val = a.val ? u" (%1)"_s.arg(valueOf(a.val, *snap).replace('\n'_L1, ' '_L1)) : QString();
+                QString val = valueText(a.val, *snap).replace('\n'_L1, ' '_L1).replace('\t'_L1, ' '_L1);
+                if (!val.isEmpty()) val = u" (%1)"_s.arg(val);
                 if (a.lvl == Warn) LOG_W("annun") << "WARNING on:" << a.label << val << "—" << a.title;
                 else LOG_I("annun") << "caution on:" << a.label << val << "—" << a.title;
             } else {
@@ -380,6 +490,8 @@ void AnnunciatorController::update()
     if (warns != m_warnings || cauts != m_cautions) {
         m_warnings = warns;
         m_cautions = cauts;
+        m_warningModel.sync(warns);
+        m_cautionModel.sync(cauts);
         emit listChanged();
     }
 }

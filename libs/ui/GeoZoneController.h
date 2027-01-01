@@ -15,7 +15,7 @@
 // altitude tape (red NO-FLY, MAX n m over a ceiling or the general limit;
 // amber ZONE, MAX n m under a ceiling; a click silences one until the next
 // connection), overHeight (TERR ALT flashes), and on arming inside a zone the
-// arming alarm, a banner for 10 s and a HUD message.
+// arming alarm, a HUD message.
 #pragma once
 
 #include "scene/GeoZone.h"
@@ -50,7 +50,6 @@ class GeoZoneController : public QObject
     /// an alert only), and whether a prohibition sets it, not a conditional zone
     Q_PROPERTY(double maxAgl READ maxAgl NOTIFY statusChanged)
     Q_PROPERTY(bool maxFirm READ maxFirm NOTIFY statusChanged)
-    Q_PROPERTY(QVariantMap armAlert READ armAlert NOTIFY armAlertChanged)
 
 public:
     GeoZoneController(VehicleHub *hub, PlanController *plan, QObject *parent);
@@ -72,20 +71,17 @@ public:
     bool overHeight() const { return m_overHeight; }
     double maxAgl() const { return m_maxAgl; }
     bool maxFirm() const { return m_maxFirm; }
-    QVariantMap armAlert() const { return m_armAlert; }
 
     Q_INVOKABLE void importFile(const QUrl &file);
     Q_INVOKABLE void removeImport(const QString &file);
     /// Forget the downloaded zones and fetch them again (imports are kept).
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void silence(const QString &id);
-    Q_INVOKABLE void closeArmAlert();
 
 signals:
     void enabledChanged();
     void dataChanged();
     void statusChanged();
-    void armAlertChanged();
     void hudMessage(const QString &text, const QString &level);
     void toast(const QString &text);
 
@@ -103,7 +99,7 @@ private:
     QString m_sourcesText;
     int m_pending = 0;
     int m_version = 0;
-    QTimer m_evalTimer, m_missionTimer, m_armTimer;
+    QTimer m_evalTimer, m_missionTimer;
     qint64 m_lastQueryAt = 0;
     bool m_haveCentre = false;
     double m_centreLat = 0, m_centreLon = 0;
@@ -111,7 +107,6 @@ private:
     bool m_overHeight = false;
     double m_maxAgl = -1;
     bool m_maxFirm = false;
-    QVariantMap m_armAlert;
     int m_wasArmed = -1;          // -1 until the first evaluation of a link
     QSet<QString> m_silenced;
 };

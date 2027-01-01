@@ -4,6 +4,7 @@ add_library(corv_vehicle STATIC
     FlightModes.h FlightModes.cpp
     SceneOrigin.h SceneOrigin.cpp
     GpsReceivers.h GpsReceivers.cpp
+    Proximity.h Proximity.cpp
     RelativeNav.h RelativeNav.cpp
     StateMapper.h StateMapper.cpp
     AltRef.h AltRef.cpp

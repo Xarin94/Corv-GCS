@@ -11,6 +11,7 @@
 #include <QRegularExpression>
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <numeric>
 
 using namespace Qt::StringLiterals;
@@ -205,10 +206,20 @@ void StateMapper::sensors(const mavlink_message_t &m, VehicleState &s, std::int6
     case MAVLINK_MSG_ID_DISTANCE_SENSOR: {
         mavlink_distance_sensor_t d;
         mavlink_msg_distance_sensor_decode(&m, &d);
+        if (d.signal_quality == 1) s.proximity.forget(d.id, d.orientation);   // 1: an invalid signal, 0: not told
+        else s.proximity.sensor(d.id, d.orientation, d.current_distance, d.min_distance, d.max_distance, now);
         if (d.orientation != MAV_SENSOR_ROTATION_PITCH_270) break;
         s.rangefinderDist = d.current_distance / 100.0;
         s.rangefinderNoContact = ecosystemOf(s).rangeOverMaxIsNothing && d.current_distance > d.max_distance;
         if (s.rangefinderNoContact) s.rangefinderDist.reset();
+        break;
+    }
+    case MAVLINK_MSG_ID_OBSTACLE_DISTANCE: {
+        mavlink_obstacle_distance_t o;
+        mavlink_msg_obstacle_distance_decode(&m, &o);
+        // MAV_FRAME_GLOBAL counts from north, the body frames from the nose
+        const double fromNose = o.angle_offset - (o.frame == MAV_FRAME_GLOBAL ? s.yaw * 180 / std::numbers::pi : 0);
+        s.proximity.map(o.distances, o.increment_f > 0 ? o.increment_f : o.increment, fromNose, o.min_distance, o.max_distance, now);
         break;
     }
     case MAVLINK_MSG_ID_TERRAIN_REPORT: {

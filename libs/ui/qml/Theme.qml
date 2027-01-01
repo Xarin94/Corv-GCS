@@ -70,6 +70,7 @@ QtObject {
     readonly property color hudGreen: light ? "#12833D" : "#3DD68C"
     readonly property color accentOrange: light ? "#B45F06" : "#FFB020"
     readonly property color accentActive: accentOrange
+    readonly property color accentYellow: light ? "#8A6D00" : "#FFE24A"   // something near (PROXIMITY), not a fault
     readonly property color modeManual: light ? "#475569" : "#C3CAD3"
     readonly property color accentRed: light ? "#C81E1E" : "#FF4D4D"
     readonly property color statusRed: light ? "#C81E1E" : "#FF6B6B"

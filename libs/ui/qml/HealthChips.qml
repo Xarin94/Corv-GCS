@@ -23,28 +23,8 @@ Row {
     readonly property bool lte: Vehicle.linkType === "LTE"
     readonly property bool hasGps: hasState && !(lte && Vehicle.gpsReceiver === 0)
 
-    // Aggregate alert state for Dynamic Flight Island escalation
+    // The worst of the four: the outline of the Dynamic Flight Island
     readonly property int maxAlertLevel: Math.max(linkChip.level, gnssChip.level, battChip.level, ekfChip.level)
-    readonly property string alertSource: {
-        if (battChip.level >= 2) return "batt"
-        if (ekfChip.level >= 2) return "ekf"
-        if (linkChip.level >= 2 && Vehicle.connected) return "link"
-        if (gnssChip.level >= 2 && hasState) return "gnss"
-        if (battChip.level === 1) return "batt"
-        if (ekfChip.level === 1) return "ekf"
-        if (linkChip.level === 1) return "link"
-        if (gnssChip.level === 1) return "gnss"
-        return ""
-    }
-    readonly property string alertSummary: {
-        switch (alertSource) {
-        case "batt": return qsTr("Battery") + " " + battChip.value + (battChip.volts ? " · " + battChip.volts : "")
-        case "ekf":  return qsTr("EKF variance") + " " + (ekfChip.known ? ekfChip.v.toFixed(2) : ekfChip.value)
-        case "link": return qsTr("Link") + " " + linkChip.value
-        case "gnss": return qsTr("GNSS") + " " + gnssChip.value
-        default:     return ""
-        }
-    }
 
     component SignalBars: Row {
         id: sb

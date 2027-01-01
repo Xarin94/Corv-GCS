@@ -27,6 +27,9 @@ Item {
     property bool collisionBlink: true
     property real windowHeight: 900
     property real windowTop: 0
+    signal battRequested()
+    signal gnssRequested()
+    signal linkRequested()
 
     readonly property var colAlert: Vehicle.collisionAlert
     readonly property bool collisionActive: !!colAlert.active && !Replay.loaded
@@ -490,7 +493,18 @@ Item {
                 id: casCol
                 width: parent.width
                 spacing: 6
-                AnnunciatorColumn { id: annunCol; width: Theme.annunW; height: implicitHeight }
+                AnnunciatorColumn {
+                    id: annunCol
+                    objectName: "annunColumn"
+                    width: Theme.annunW; height: implicitHeight
+                    onActionRequested: (action) => {
+                        if (action === "rtl") Gcs.returnToLaunch()
+                        else if (action === "ekf") view.openLens("ekf")
+                        else if (action === "batt") view.battRequested()
+                        else if (action === "gnss") view.gnssRequested()
+                        else view.linkRequested()
+                    }
+                }
                 ZoneAnnunciators { width: Theme.annunW }
             }
         }
@@ -580,8 +594,8 @@ Item {
             }
         }
 
-        // Center-top transient notifications: cleanly below Dynamic Island & HUD mode line
-        readonly property real bannerBaseY: Math.max(Theme.chromeTop + 42, hud.visible ? hud.modeLineBottom + 12 : Theme.chromeTop + 42)
+        // Centre-top: only what has no card in the alert column on the left (mode change, FPV, traffic collision)
+        readonly property real bannerBaseY: Math.max(Theme.chromeTop + 8, hud.visible ? hud.modeLineBottom + 12 : 0)
 
         ModeBanner {
             id: modeBanner
@@ -613,29 +627,6 @@ Item {
             }
         }
 
-        Rectangle {
-            id: zoneArm
-            z: 8
-            readonly property var a: GeoZones.armAlert
-            visible: !!a.title
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: flight.bannerBaseY + (modeBanner.visible ? 42 : 0) + (fpvPill.visible ? 40 : 0)
-            width: Math.max(zaTitle.implicitWidth, zaDetail.implicitWidth) + 40
-            height: zaCol.implicitHeight + 18
-            radius: Theme.radiusLg
-            color: a.level === "warn" ? Qt.rgba(0.45, 0.05, 0.06, 0.94) : Qt.rgba(0.38, 0.24, 0.02, 0.94)
-            border.color: a.level === "warn" ? Theme.accentRed : Theme.accentOrange
-            border.width: 1
-            Column {
-                id: zaCol
-                anchors.centerIn: parent; spacing: 3
-                Text { id: zaTitle; anchors.horizontalCenter: parent.horizontalCenter; text: Theme.tr(zoneArm.a.title || ""); color: "#FFFFFF"; font.family: Theme.fontDisplay; font.pixelSize: Theme.fsMd; font.weight: Font.Bold }
-                Text { id: zaDetail; anchors.horizontalCenter: parent.horizontalCenter; text: Theme.tr(zoneArm.a.detail || ""); color: "#E2E8F0"; font.family: Theme.fontUi; font.pixelSize: Theme.fsXs }
-            }
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: GeoZones.closeArmAlert() }
-            HoverTip { text: "Click to close" }
-        }
-
         // Flashing Red ADS-B Collision Alert Banner (public repo: callsign, other alt, ΔH, signed ΔV + approaching / − receding)
         Rectangle {
             id: collisionBanner
@@ -643,7 +634,7 @@ Item {
             visible: view.collisionActive
             z: 14
             anchors.horizontalCenter: parent.horizontalCenter
-            y: flight.bannerBaseY + (modeBanner.visible ? 42 : 0) + (fpvPill.visible ? 40 : 0) + (zoneArm.visible ? zoneArm.height + 8 : 0)
+            y: flight.bannerBaseY + (modeBanner.visible ? 42 : 0) + (fpvPill.visible ? 40 : 0)
             width: colAlertRow.implicitWidth + 30
             height: 48
             radius: Theme.radiusLg

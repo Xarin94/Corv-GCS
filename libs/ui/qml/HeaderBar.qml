@@ -1,6 +1,6 @@
 // Spatial Cockpit top floating chrome:
 //   left    Brand + Ctrl+K Command Palette pill · Workspace segmented pill
-//   centre  Dynamic Flight Island (Armed · Mode · Mission WP · HealthChips + auto-alert action banner)
+//   centre  Dynamic Flight Island (Armed · Mode · Mission WP · HealthChips; the alerts are in the column of FLIGHT DATA)
 //   right   Focus Density switcher (Zen · Ops · Eng) · Multi-Vehicle · Update · Theme
 // Transparent over the full-bleed 3D Flight Data scene; subtle solid backdrop on Plan / Setup / Sys Config.
 import QtQuick
@@ -218,7 +218,7 @@ Item {
         }
     }
 
-    // ── CENTER: DYNAMIC FLIGHT ISLAND (Mode · Mission · HealthChips + Auto-Alert Escalation) ──
+    // ── CENTER: DYNAMIC FLIGHT ISLAND (Mode · Mission · HealthChips) ──
     Rectangle {
         id: island
         objectName: "dynamicIsland"
@@ -306,93 +306,6 @@ Item {
                 onGnssRequested: header.gnssRequested()
                 onBattRequested: header.battRequested()
                 onEkfRequested: header.ekfRequested()
-            }
-        }
-    }
-
-    // Dynamic Flight Island auto-escalation action strip (appears only on caution/warning during flight)
-    Rectangle {
-        id: alertStrip
-        objectName: "islandAlertStrip"
-        readonly property bool shown: header.flightScreen && health.maxAlertLevel >= 1 && health.alertSummary.length > 0 && !header.battOpen && Vehicle.connected
-        visible: shown
-        anchors.horizontalCenter: island.horizontalCenter
-        y: island.y + island.height + 6
-        width: alertRow.implicitWidth + 20
-        height: 32
-        radius: Theme.radiusPill
-        color: health.maxAlertLevel >= 2
-               ? (Theme.light ? Qt.rgba(220 / 255, 38 / 255, 38 / 255, 0.94) : Qt.rgba(127 / 255, 29 / 255, 29 / 255, 0.94))
-               : (Theme.light ? Qt.rgba(180 / 255, 83 / 255, 9 / 255, 0.94) : Qt.rgba(120 / 255, 53 / 255, 15 / 255, 0.94))
-        border.width: 1
-        border.color: health.maxAlertLevel >= 2 ? Theme.statusRed : Theme.accentOrange
-        z: 7
-
-        Row {
-            id: alertRow
-            anchors.centerIn: parent
-            spacing: 10
-
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "⚠  " + health.alertSummary
-                color: "#FFFFFF"
-                font.family: Theme.fontUi
-                font.pixelSize: 12
-                font.weight: Font.Bold
-            }
-
-            Rectangle {
-                visible: header.canCommand && Vehicle.armed && (health.alertSource === "batt" || health.alertSource === "ekf")
-                anchors.verticalCenter: parent.verticalCenter
-                width: rtlAct.implicitWidth + 14
-                height: 22
-                radius: Theme.radiusPill
-                color: "#FFB020"
-                Text {
-                    id: rtlAct
-                    anchors.centerIn: parent
-                    text: qsTr("RTL Now")
-                    color: "#0B0D0F"
-                    font.family: Theme.fontUi
-                    font.pixelSize: 11
-                    font.weight: Font.Bold
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: Gcs.returnToLaunch()
-                }
-            }
-
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                width: inspAct.implicitWidth + 14
-                height: 22
-                radius: Theme.radiusPill
-                color: Qt.rgba(1, 1, 1, 0.18)
-                Text {
-                    id: inspAct
-                    anchors.centerIn: parent
-                    text: health.alertSource === "batt" ? qsTr("Cells")
-                        : health.alertSource === "ekf" ? qsTr("Open EKF")
-                        : health.alertSource === "gnss" ? qsTr("GNSS")
-                        : qsTr("Link")
-                    color: "#FFFFFF"
-                    font.family: Theme.fontUi
-                    font.pixelSize: 11
-                    font.weight: Font.DemiBold
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (health.alertSource === "batt") header.battRequested()
-                        else if (health.alertSource === "ekf") header.ekfRequested()
-                        else if (health.alertSource === "gnss") header.gnssRequested()
-                        else header.linkRequested()
-                    }
-                }
             }
         }
     }

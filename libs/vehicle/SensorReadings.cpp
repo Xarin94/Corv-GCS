@@ -3,6 +3,7 @@
 #include "link/dji/DjiNames.h"
 #include "vehicle/FlightModes.h"
 #include "vehicle/GpsReceivers.h"
+#include "vehicle/Proximity.h"
 
 #include <QStringList>
 #include <algorithm>
@@ -39,23 +40,6 @@ bool placed(const QString &name)
     for (const char *n : {dji::kEkfDiff, dji::kEkfGyroBias, dji::kEkfAccelBias, dji::kEkfGround, dji::kGnssJam, dji::kGnssSignal})
         if (name == QLatin1String(n)) return true;
     return false;
-}
-
-QString direction(int orientation)
-{
-    switch (orientation) {
-    case MAV_SENSOR_ROTATION_NONE: return u"FORWARD"_s;
-    case MAV_SENSOR_ROTATION_YAW_45: return u"FORWARD RIGHT"_s;
-    case MAV_SENSOR_ROTATION_YAW_90: return u"RIGHT"_s;
-    case MAV_SENSOR_ROTATION_YAW_135: return u"BACK RIGHT"_s;
-    case MAV_SENSOR_ROTATION_YAW_180: return u"BACK"_s;
-    case MAV_SENSOR_ROTATION_YAW_225: return u"BACK LEFT"_s;
-    case MAV_SENSOR_ROTATION_YAW_270: return u"LEFT"_s;
-    case MAV_SENSOR_ROTATION_YAW_315: return u"FORWARD LEFT"_s;
-    case MAV_SENSOR_ROTATION_PITCH_90: return u"UP"_s;
-    case MAV_SENSOR_ROTATION_PITCH_270: return u"DOWN"_s;
-    default: return u"DISTANCE"_s;
-    }
 }
 
 template <std::size_t N>
@@ -381,7 +365,7 @@ Card SensorReadings::View::distance() const
     bool down = false;
     for (const auto &d : all(MAVLINK_MSG_ID_DISTANCE_SENSOR, mavlink_msg_distance_sensor_decode)) {
         const bool out = d.max_distance > 0 && d.current_distance > d.max_distance;
-        const QString name = direction(d.orientation);
+        const QString name = directionName(d.orientation);
         c.rows << (out ? Row{name, u"OUT OF RANGE"_s, {}, {}} : Row{name, num(d.current_distance / 100.0, 2), u"m"_s, {}});
         if (d.orientation != MAV_SENSOR_ROTATION_PITCH_270) continue;
         down = true;

@@ -28,7 +28,6 @@ constexpr double kRequeryKm = 5;
 constexpr double kMissionSpacingKm = 10;   // mission points closer than this to one already asked share its circle
 constexpr qint64 kRefreshMs = 10 * 60 * 1000;
 constexpr double kAirborneAgl = 3;
-constexpr int kArmAlertMs = 10000;
 
 GeoZonesPtr g_shown;
 int g_shownVersion = 0;
@@ -72,9 +71,6 @@ GeoZoneController::GeoZoneController(VehicleHub *hub, PlanController *plan, QObj
     m_missionTimer.setInterval(1500);
     connect(&m_missionTimer, &QTimer::timeout, this, &GeoZoneController::query);
     if (m_plan) connect(m_plan, &PlanController::routeChanged, &m_missionTimer, qOverload<>(&QTimer::start));
-    m_armTimer.setSingleShot(true);
-    m_armTimer.setInterval(kArmAlertMs);
-    connect(&m_armTimer, &QTimer::timeout, this, &GeoZoneController::closeArmAlert);
     if (m_hub) {
         // A new link or another vehicle: one met already armed is not an arming; silenced alerts speak again
         const auto fresh = [this] {
@@ -221,14 +217,6 @@ void GeoZoneController::silence(const QString &id)
     evaluate();
 }
 
-void GeoZoneController::closeArmAlert()
-{
-    if (m_armAlert.isEmpty()) return;
-    m_armAlert.clear();
-    m_armTimer.stop();
-    emit armAlertChanged();
-}
-
 void GeoZoneController::evaluate()
 {
     auto clear = [this] {
@@ -280,12 +268,9 @@ void GeoZoneController::evaluate()
         emit statusChanged();
     }
 
-    // Armed inside a zone: the banner and the HUD line
+    // Armed inside a zone: the HUD line (its card is in the alert column as long as it is broken)
     if (m_wasArmed == 0 && s->armed) {
         if (const auto a = geozone::armingAlert(e.here, ground, e.limit)) {
-            m_armAlert = QVariantMap{{u"level"_s, a->level}, {u"title"_s, a->title}, {u"detail"_s, a->detail}};
-            m_armTimer.start();
-            emit armAlertChanged();
             emit hudMessage(a->title + u": "_s + a->detail, a->level == "warn"_L1 ? u"error"_s : u"warning"_s);
             if (a->level == "warn"_L1) LOG_W("geozones") << a->title << ":" << a->detail;
             else LOG_I("geozones") << a->title << ":" << a->detail;
